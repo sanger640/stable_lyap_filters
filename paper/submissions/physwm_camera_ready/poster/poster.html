@@ -116,7 +116,7 @@ footer { padding: 9.6mm 36mm 13.2mm; display: flex; justify-content: space-betwe
 <div class="col">
   <section>
     <h2><span class="n">4</span> Where the spread goes</h2>
-    <p>In physics, futures differ only because starts and commands differ, and diverge only near the boundary between outcomes.</p>
+    <p>Physics is deterministic: futures differ only because starts and commands differ, and split only near the boundary between outcomes, as in a coin toss or a double pendulum.</p>
     <div class="why">
       <div class="st"><b>Stochastic: right amount, wrong place</b>The right <i>amount</i> of spread (0.98 of physics), but in every direction, almost as much on safe states as on forks (1.3× vs 4.8× in physics). Its fresh per-step noise is a likely factor.</div>
       <div class="de"><b>Deterministic: right place, no gap</b>Spread comes only from perturbed inputs, as in physics: mostly along one axis, 32× larger on forks. Squared-error training averages the outcomes, so the gap closes. <b>The more fixable failure.</b></div>
@@ -124,18 +124,19 @@ footer { padding: 9.6mm 36mm 13.2mm; display: flex; justify-content: space-betwe
   </section>
   <section>
     <h2><span class="n">5</span> Branching fidelity can be trained</h2>
-    <p><b>Uncertain starts:</b> put the uncertainty where it is, in the robot's knowledge of the scene; perturb the start, roll out deterministically. <b>Curate with the split test:</b> find each training scene's rare branch without labels and oversample it.</p>
+    <p><b>Uncertain starts:</b> put the uncertainty where it is, in the robot's knowledge of the scene; perturb the start, roll out deterministically.</p>
+    <p><b>Curate with the split test:</b> find each training scene's rare branch without labels and oversample it.</p>
     <div class="setlab">forks caught · two fresh test sets</div>
     <div class="bars">
       <div class="bar"><div>uncertain starts</div><div class="track"><div class="fill" style="width:72%;background:var(--ink)"></div><span class="v" style="left:52%;color:#fff">72 / 82%</span></div></div>
       <div class="bar"><div>+ rare-branch oversampling</div><div class="track"><div class="fill" style="width:82%;background:var(--orange)"></div><span class="v" style="left:62%;color:#fff">82 / 85%</span></div></div>
     </div>
-    <p class="note">False alarms 7–11%. About 60 forks per set, so each rate is ±9–12 points; the second gain is within noise. A generative model given the same uncertain starts still catches 0%.</p>
+    <p class="note">False alarms 7–11%; each rate is ±9–12 points (about 60 forks per set), so the second gain is within noise. Generative model with uncertain starts: 0%.</p>
   </section>
   <section>
     <h2><span class="n">6</span> Forks mark the safe-set edge</h2>
     <p>People judge a stack precarious by <b>imagining it a few times</b> with slightly different guesses of where things are and seeing the outcomes disagree (the <b>intuitive physics engine</b>). The probe is this check with measured errors. When one branch is irreversible, as for toppling blocks, a fork marks the <b>edge of the safe set</b>, found without failure labels.</p>
-    <svg class="bnd" style="width:78%" viewBox="0 0 600 300" role="img" aria-label="State space split into a safe region (neighbour stays) and an unsafe region (topples) by a curved boundary; three uncertainty circles: fully safe (no fork), straddling the boundary (fork), fully unsafe (no fork, always fails)">
+    <svg class="bnd" style="width:66%" viewBox="0 0 600 300" role="img" aria-label="State space split into a safe region (neighbour stays) and an unsafe region (topples) by a curved boundary; three uncertainty circles: fully safe (no fork), straddling the boundary (fork), fully unsafe (no fork, always fails)">
         <path d="M0 0 H 285 C 300 70, 245 150, 275 300 H 0 Z" fill="#e3f0f1"/>
         <path d="M285 0 C 300 70, 245 150, 275 300 H 600 V 0 Z" fill="#f8e9dc"/>
         <path d="M285 0 C 300 70, 245 150, 275 300" fill="none" stroke="#c96a14" stroke-width="4"/>
@@ -156,13 +157,13 @@ footer { padding: 9.6mm 36mm 13.2mm; display: flex; justify-content: space-betwe
           <text x="268" y="240" font-size="20" font-weight="700" fill="#1b2430">fork</text><text x="268" y="261" font-size="15" fill="#5d6873">futures split</text>
           <text x="470" y="240" font-size="20" font-weight="700" fill="#1b2430">no fork</text><text x="470" y="261" font-size="15" fill="#5d6873">always fails</text></g>
       </svg>
-    <p class="note">A proxy, not a failure detector: two harmless branches give a false alarm; an action that always fails, or gradual harm (spills), never splits. Our follow-up builds a label-free safety filter on it.</p>
+    <p class="note">A proxy, not a failure detector: harmless forks are false alarms; always-failing actions and gradual harm (spills) never split. Our follow-up builds a label-free safety filter on it.</p>
   </section>
   <section>
     <h2><span class="n">7</span> Takeaways</h2>
     <div class="take">
       <div><b>Report branching fidelity</b>beside average error: does the model fork where physics does?</div>
-      <div><b>Uncertainty in the start</b>Deterministic dynamics from perturbed starts keep the branch; the stochastic model spreads everywhere.</div>
+      <div><b>Deterministic beats stochastic</b>With uncertain starts, as in physics (60–72% vs 18%). Why the stochastic model fails needs deeper study.</div>
       <div><b>Train for rare branches</b>The probe's own split test finds them without labels.</div>
       <div><b>Forks flag the safe-set edge</b>in rigid-body tasks; pair them with a harm signal.</div>
     </div>
