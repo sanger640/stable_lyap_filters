@@ -1,0 +1,21 @@
+{
+ "name": "OSP1: rare-branch oversampling without perturbed starts (plain deterministic world model)",
+ "registered": "2026-11-05 19:40 EST, before any OSP1 model is trained; user request 2026-11-05 ('yes do this test')",
+ "question": "The paper's split-test curation gains (72 -> 82% on panel 7, 82 -> 85% on panel 6; RCTL1: US - E_fast +16.4 / +7.3 points) are all on the uncertain-start model (cell E family: 50/50 G-operator or rendered perturbed starts). Does the same label-free oversampling help a plain deterministic model that starts every future from the camera latent of the true scene, so its futures differ only through execution error?",
+ "seen_before": "RCTL1 and Phase 1e results (E_fast, US with perturbed starts on panels 6 and 7); no plain-start model has been trained in the Phase-1 framework.",
+ "arms": {
+  "P_fast": "eval/fast_train.py with plain=True (start = z0 for every future, no G operator, no rendered perturbed start), US's fast recipe exactly (batch 128 x 7,500 steps, lr x2, compile, seed 0, Phase-1 enriched data, input noise, hold weighting), sampler uniform over all futures",
+  "PUS_fast": "same, sampler = US's rule (50% rare-mode futures from results/program_b/phase1e/modes.json, 50% majority-mode futures of states that have a rare mode); only the sampler differs from P_fast"
+ },
+ "evaluation": "fresh panels 7 (160 states, 67 forks) and 6 (152, 55), the same state lists as Phase 1e; fork = 2-62 of 64 oracle topples; R0 alarm (persistent_mode_alarm on hold-10 / hold-30 endings) as eval/recipe_control.grade_panel, except all 64 rollouts start from z0 (no G), each with its own execution-error actions (wm.panel_actions with the bench snippets). R1 not computed (needs the G-based floor).",
+ "decision_rule (R0, forks caught)": {
+  "oversampling_helps_without_perturbed_starts": "PUS_fast - P_fast >= +5 points on BOTH panels, with false alarms no more than 5 points higher",
+  "no_gain_without_perturbed_starts": "PUS_fast - P_fast <= +2 points on BOTH panels",
+  "otherwise": "mixed",
+  "noise_note": "one seed per model; one fork = 1.5 (panel 7) / 1.8 (panel 6) points"
+ },
+ "reported": "both arms' caught / false alarms per panel beside RCTL1's E_fast and US (perturbed starts); possibly-undertrained flags (ft.undertrained).",
+ "scheduling": "single GPU process; the GPU is full (LCBFJ1 pool + value training), so scripts/run_osp1.sh waits for the value-training chain (scripts/run_train_k5.sh) to exit, then trains P_fast, PUS_fast (about 3.7 h each with FAST_TRAIN_Z_ON_CPU=1) and grades.",
+ "paper_action": "if it lands before the PhysWM camera-ready (2026-11-09 AoE) and the user wants it: one appendix sentence; otherwise RSS paper.",
+ "files": "results/osp1/result.json, panel{6,7}_rows.json, run.log, chain.log; models results/program_b/osp1/model_{P_fast,PUS_fast}.pt; eval/osp1.py, eval/fast_train.py (plain=True)"
+}
