@@ -3,7 +3,7 @@
 # One GPU worker pool at a time (data uses 6 DINOv2 workers; nothing else on the GPU).
 cd "$(dirname "$0")/.."
 PY=/home/corey/wksp/dp_venv/bin/python
-export MUJOCO_GL=egl PYTHONUNBUFFERED=1
+export MUJOCO_GL=egl PYTHONUNBUFFERED=1 POUR_WORKERS=16
 echo "start $(date)"
 $PY eval/pour_wm.py record wm 52000 150 > results/pour/record_wm.log 2>&1
 $PY eval/pour_wm.py record pca 52150 50 > results/pour/record_pca.log 2>&1; echo "recorded $(date)"

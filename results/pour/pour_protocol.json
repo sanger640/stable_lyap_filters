@@ -29,5 +29,28 @@
  "stage1_amendment": {
   "registered": "2026-11-08 07:55 EST, during data generation, before any model is trained",
   "change": "model actions = the two commands per model step (8-D, as model_OIL) instead of 18-D proprioceptive actions; reason: the value trainer (eval/lsf.py), the undo-test labels (eval/irrm2.py) and the filter (eval/cbf_filter.py) all call the world model with 8-D actions, so stage 2 can reuse them unchanged. Data, model size, loss, starts and the gate are unchanged."
+ },
+ "stage2": {
+  "registered": "2026-11-08 08:12 EST, before stage 1's verdict and before any stage-2 value, calibration or episode exists",
+  "condition": "runs only if stage 1 passes (W1 and W2); scripts/run_pour2.sh waits for the verdict",
+  "method": "Jenga's label-free filter unchanged (eval/irrm2.py undo-test labels, eval/lsf.py sac value, eval/cbf_filter.py lfc000 edit), applied to pour through eval/pour_value.py adapters: model_POUR; perception noise = Gauss-TE starts (scale 2 in the undo test, 1 in the value / filter, as Jenga's G scales); no hand mask; value ensemble = model_POUR + 2 more seeds (same recipe, seeds 1, 2); lflsf state margin recomputed on pour (hold-still spread at 4x); undo-test threshold THR = q98 of the per-draw residuals of the expert's own move on transport decisions (label-free, the role of Jenga's pre-grasp reference).",
+  "values": {
+   "fx": "irreversible fragility: flat NSI target (consistent irreversibility neutral) on the undo-test labels at NL = 16 (1.6 s) -> value_pnsif16.pt (the cross-task method)",
+   "irr": "plain irreversibility: target tanh((THR - r_max) / s) on the same labels -> value_pirr16.pt (the ours90-style baseline at the matched horizon)",
+   "uni": "labelled UNISafe: Jenga's recipe (lsf classifier on failure labels + sac, frag mode, uncertainty term, ALEA 8) on spill labels (sticky, >= 2 new balls out since the future's start, recomputed by replaying the training futures) -> value_punisafe.pt"
+  },
+  "gates_reported": "margin: irrm2_result_nsif16.json (held Spearman / AUC on the gate episodes' decisions); values: AUROC of -V(z, g) for decisions 1-3 chunks before an episode's first spill vs never-spilling episodes (vgate_*.json). Reported, not blocking.",
+  "gamma": "ACAL1's label-free rule transferred: for fx and irr, gamma (0.001 grid, 0.01-0.99) at which the filter's check (min over 8 noisy one-step imaginations of V(z', g') <= (1 - gamma) V(z, g)) fails on 7.4% of the expert's own moves (Jenga's 2x calibration share), on 1500 seeded decisions of calibration episodes seeds 54000-54099 (expert alone, 2x). UNISafe: its published switch at eps 0.30 (Jenga's lsfa030).",
+  "test": "600 fresh paired episodes, seeds 55000-55599, 2x noise, same perception draws and execution noise for every arm (eval/pour_filter.py): policy (expert alone), fx (lfc edit, value_pnsif16, gamma_fx, safety-actor fallback as Jenga's lfc000), irr (same with value_pirr16, gamma_irr), uni (UNISafe switch).",
+  "hypotheses": {
+   "P1": "fx spills in fewer episodes than the policy alone (exact McNemar, one-sided p < 0.05)",
+   "P2": "fx success non-inferior to the policy alone (one-sided 95% lower bound of the paired difference > -5 pp)",
+   "P3": "fx non-inferior to UNISafe (spill upper bound < +3 pp AND success lower bound > -5 pp)",
+   "P4": "fx non-inferior to plain irreversibility (same rule) - the cross-task claim 'comparable to plain irreversibility'"
+  },
+  "verdict_rule": "P1 and P2 pass -> the label-free filter works on the pour task. P3 / P4 are the baseline comparisons, reported either way.",
+  "reported": "per arm: success, spill, mean spilled balls, chunks edited per episode, edit size; discordant pairs; value gates; calibration files",
+  "if_fail": "report; diagnose; any revision is registered before it runs (user mandate: exhaust pour before the edge-push task)",
+  "files": "results/pour/stage2_result.json, stage2_analysis.log, rollouts/test_*.jsonl, calib_{fx,irr}.json, vgate_*.json, irr_thr.json, irrm2_result_*.json, s2/*.log"
  }
 }

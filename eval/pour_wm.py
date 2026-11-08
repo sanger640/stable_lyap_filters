@@ -23,6 +23,17 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "eval"), str(ROOT / "src")]
 import pour_task as P  # noqa: E402
 
+
+def _offline_hub():
+    """torch.hub asks GitHub for a repo's default branch on every load (HTTP 503 seen 2026-11-08); pin 'main', which is the
+    cached facebookresearch_dinov2_main, so long unattended runs never need the network"""
+    import torch.hub as th
+    if getattr(th, "_pour_offline", False):
+        return
+    orig = th._parse_repo_info
+    th._parse_repo_info = lambda github: (*github.split("/")[:2], "main") if ":" not in github else orig(github)
+    th._pour_offline = True
+
 V1 = ROOT / "results/program_b/pour_v1"
 RUNS = V1 / "runs"
 PCA_FILE = V1 / "pca_pour.pt"
@@ -207,6 +218,7 @@ class Latent:
     def __init__(self, device="cuda"):
         import torch
         from jenga_runtime import DEFAULT_CHECKPOINT, load_world_model
+        _offline_hub()
         s = torch.load(PCA_FILE, map_location=device)
         self.mean, self.basis, self.z_mean, self.z_std = (s[k].to(device) for k in ("mean", "basis", "z_mean", "z_std"))
         self.encoder = load_world_model(DEFAULT_CHECKPOINT, device).encoder; self.device = device
@@ -237,7 +249,7 @@ def pca(tag="pca", n_states=400):
         with np.load(p) as f:
             keys += [(p, i) for i in range(len(f["chunk_index"]))]
     pick = [keys[i] for i in rng.permutation(len(keys))[:n_states]]
-    enc = load_world_model(DEFAULT_CHECKPOINT, "cuda").encoder
+    _offline_hub(); enc = load_world_model(DEFAULT_CHECKPOINT, "cuda").encoder
     s1 = torch.zeros(384, dtype=torch.float64, device="cuda"); s2 = torch.zeros(384, 384, dtype=torch.float64, device="cuda"); n = 0
     frames = []
     for p, i in pick:
