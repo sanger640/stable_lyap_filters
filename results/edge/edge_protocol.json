@@ -8,5 +8,21 @@
   "ceiling": "record pca 62150-62179 and ceil 63000-63039 (the expert at the chosen margin); edge PCA (8 channels) on the pca episodes' frames; every ceil decision: 32 copies of the executed chunk + 30 hold, label on the same copies after chunk + 20 hold, split test (hj_margin.split_stats) on the edge latent and 64x64 grey pixels at +10 / +30 (eval/edge_wm.py)",
   "bars": "B1 success in band; B2 >= 5% of episodes fall; B3 forks >= 50% of chunks with any falling copy; B4 forks >= 3% of chunks; B5 control 0 forks; C1 latent AUROC(D30, fork vs clean) >= 0.80; C2 clean flag (split at both frames) <= 20%",
   "decision": "all pass -> stage 1 (label-free edge world model with the pour stage-1 recipe, gated W1/W2 on fresh seeds), registered before training; any fail -> report and diagnose before any revision"
+ },
+ "stage0_result": {
+  "verdict": "PASS",
+  "margin_mm": 15,
+  "margin_rule": "25: 40/40, 20: 40/40, 15: 33/40, 10: 19/40, 5: 1/40",
+  "fork_check": "32 episodes: 28 success, 4 fell; 181 chunks, 39 forks (21.6%), 93% of chunks with any falling copy, 3 certain; forks in push 35 / retreat 4; control 0 forks in 47 chunks",
+  "ceiling": "238 decisions, 52 forks / 183 clean: latent AUROC 0.96, forks flagged 96%, clean flagged 17%; grey 0.96 / 96% / 5% (Jenga: 97.5% / 3.7%)",
+  "pca_explained": 0.6569
+ },
+ "stage1": {
+  "registered": "2026-11-08 11:43 EST, before any stage-1 data, model or number",
+  "question": "does a label-free world model of the edge scene imagine the real fall forks (split test on its futures) without flagging clean pushes?",
+  "data": "label-free: expert alone at the 15 mm margin, 2x noise; recordings wm 64000-64599 (episodes < 64540 train, >= 64540 val). Futures (eval/edge_wm.py data): random decisions, up to 3000 train / 300 val states, 8 futures each from the true state with the box shifted by a perception draw (xy sd 1.8 mm, yaw sd 1.5 deg), the expert's plan (H8 / H15 alternating) with 2x snippets, the stage-0 camera, 384 px frames at step3_data.FRAME_INDEX, DINOv2 tokens -> the stage-0 edge PCA",
+  "model": "model_EDGE: pour_wm.train unchanged (fast_train, deterministic, batch 128 x 7500, from scratch), Gauss-TE starts fitted on this data (50/50 with rendered perturbed starts), 8-D actions (two commands per model step)",
+  "gate": "fresh episodes 63100-63139 (tag gate), every recorded decision whose box is still on the table. Real label: 32 copies of the executed chunk with fresh 2x snippets + 20 hold, fork = 1-31 of 32 fallen. Model score: 64 futures from Gauss-TE starts around the camera latent, the expert's plan H15 with execution snippets x s (s = 1, 2); split test at hold 10 and 30; score = Ashman's D at 30 (s = 2), flag = split at both. W1: AUROC(D30, real fork) >= 0.70. W2: flag rate <= 20% on clean push states (push phase, 0 of 32 fall). Pass both -> stage 2 (registered before it runs). Fail -> report, diagnose, register a revision before training it.",
+  "reported": "flag rates on forks / non-forks / clean pushes at s = 1, 2; AUROC at s = 1"
  }
 }
