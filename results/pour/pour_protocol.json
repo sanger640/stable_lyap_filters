@@ -52,5 +52,40 @@
   "reported": "per arm: success, spill, mean spilled balls, chunks edited per episode, edit size; discordant pairs; value gates; calibration files",
   "if_fail": "report; diagnose; any revision is registered before it runs (user mandate: exhaust pour before the edge-push task)",
   "files": "results/pour/stage2_result.json, stage2_analysis.log, rollouts/test_*.jsonl, calib_{fx,irr}.json, vgate_*.json, irr_thr.json, irrm2_result_*.json, s2/*.log"
+ },
+ "stage1_result": {
+  "graded": "2026-11-08 10:25 EST",
+  "verdict": "FAIL",
+  "W1_auroc_s2": 0.6066,
+  "W2_flag_clean_pour_s2": 0.2743,
+  "s1": {
+   "auroc_D30_vs_fork": 0.4863,
+   "flag_rate_forks": 0.2097,
+   "flag_rate_nonfork": 0.0459,
+   "flag_rate_clean_pour": 0.0686
+  },
+  "s2": {
+   "auroc_D30_vs_fork": 0.6066,
+   "flag_rate_forks": 0.4194,
+   "flag_rate_nonfork": 0.0917,
+   "flag_rate_clean_pour": 0.2743
+  },
+  "states": 738,
+  "forks": 62,
+  "clean_pour_states": 175,
+  "val_latent_error": {
+   "hold10": 0.01333,
+   "hold30": 0.01269
+  },
+  "notes": "all 62 forks lie in the full-tilt hold (phase steps 40-72); within the pour phase AUROC is 0.49 (s1) / 0.59 (s2); Ashman's D is ~3 in every phase including transport, so the split score does not track spill. Stage 2 not run (chain exited)."
+ },
+ "diag1": {
+  "registered": "2026-11-08 10:33 EST, after stage 1 FAIL, before any real-future rendering",
+  "question": "is the failure the world model or the representation? Split test on REAL futures rendered from the fixed camera.",
+  "states": "gate episodes 53000-53039, every decision in the full-tilt window (not moving, phase steps 40-84), where all 62 gate forks lie",
+  "futures": "32 simulator copies of the executed chunk with fresh 2x snippets (new rng) + 30 hold; label on the same copies (stage-0 definition: >= 2 new balls spilled after chunk + 20 hold; fork = 1-31 of 32); frames after chunk + 10 and + 30 hold",
+  "scores": "hj_margin.split_stats on the pour PCA latent (the world model's latent) and, for reference, 64x64 grey pixels; AUROC of Ashman's D at +30 (fork vs clean = 0 of 32); flag = split at both frames; flag rate on clean states",
+  "decision": "latent AUROC >= 0.80 and clean flag <= 20% -> representation is fine, revise the world model (stage 1b: label-free rare-branch oversampling as the paper's US model, more futures per full-tilt state), gated on fresh seeds; latent AUROC < 0.70 -> the camera tokens cannot see a spill: revise the scene/camera (larger, higher-contrast balls, camera framing the bowl rim) and redo stages 0-1 on fresh seeds; otherwise both.",
+  "note": "diagnostic only; no model is selected on it"
  }
 }
