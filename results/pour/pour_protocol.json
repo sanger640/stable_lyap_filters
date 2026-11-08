@@ -25,5 +25,9 @@
   "model": "model_POUR: fast_train (deterministic, batch 128 x 7500 steps, cell-E loss and hold weighting) from scratch on the train futures; starts = 50/50 rendered perturbed starts and object-free Gauss-TE samples fitted on this data's (z0k - z0) (phase2_p0.fit_te); actions = the two commands per model step + start proprioception (site xyz, tilt command) + commanded xyz relative to it (18-D).",
   "gate": "fresh episodes seeds 53000-53039 (tag gate), every recorded chunk. Real label: stage 0's fork check (32 copies of the executed chunk with fresh 2x snippets + 20 hold; fork = 1-31 of 32 copies spill >= 2 new balls). Model score: 64 futures from Gauss-TE starts around the camera latent, the expert's plan H15 with execution snippets x s; split test (hj_margin.split_stats) at hold steps 10 and 30; score = Ashman's D at step 30 (s = 2), flag = split at both steps. W1: AUROC(D30, real fork) >= 0.70. W2: flag rate <= 20% on clean pour states (pour phase, tilt at or ramping to full: phase steps 40-84, 0 of 32 copies spill). Pass both -> model_POUR for stage 2. Fail -> report, then register a revised world-model recipe (e.g. the probe's label-free rare-branch oversampling, as the paper's US model) before training it, gated on fresh seeds.",
   "reported": "flag rates on forks / non-forks / clean pours at s = 1 and 2; AUROC at s = 1; val latent error at hold 10 / 30; PCA explained variance; whether training is still improving (fast_train.undertrained)"
+ },
+ "stage1_amendment": {
+  "registered": "2026-11-08 07:55 EST, during data generation, before any model is trained",
+  "change": "model actions = the two commands per model step (8-D, as model_OIL) instead of 18-D proprioceptive actions; reason: the value trainer (eval/lsf.py), the undo-test labels (eval/irrm2.py) and the filter (eval/cbf_filter.py) all call the world model with 8-D actions, so stage 2 can reuse them unchanged. Data, model size, loss, starts and the gate are unchanged."
  }
 }

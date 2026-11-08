@@ -50,14 +50,11 @@ def start_vec(sim):
     return np.r_[sim.data.site_xpos[sim.site], tilt_cmd(sim)].astype(np.float32)
 
 
-def augment(actions, start):
-    """actions (K, 38, 4) -> per model step (K, 19, 18): the two commands, the start proprioception, commanded xyz relative to it
-    (phase1d_models.augment with proprio, the pour start vector)"""
+def augment(actions, start=None):
+    """actions (K, 38, 4) -> per model step (K, 19, 8): the two commands, as model_OIL (no proprioception; amendment
+    2026-11-08 07:55, before training: the 8-D layout keeps lsf.py / irrm2.py / cbf_filter.py's model calls unchanged)"""
     import step3_world_model as wm
-    a = np.asarray(actions, np.float32).reshape(len(actions), wm.STEPS, 2, 4)
-    g = np.asarray(start, np.float32)
-    rel = (a[..., :3] - g[:3]).reshape(len(actions), wm.STEPS, 6)
-    return np.concatenate([a.reshape(len(actions), wm.STEPS, 8), np.broadcast_to(g, (len(actions), wm.STEPS, 4)), rel], -1).astype(np.float32)
+    return np.asarray(actions, np.float32).reshape(len(actions), wm.STEPS, 8)
 
 
 # ------------------------------------------------------------------------------------------------ record
