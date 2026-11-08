@@ -80,12 +80,32 @@
   "notes": "all 62 forks lie in the full-tilt hold (phase steps 40-72); within the pour phase AUROC is 0.49 (s1) / 0.59 (s2); Ashman's D is ~3 in every phase including transport, so the split score does not track spill. Stage 2 not run (chain exited)."
  },
  "diag1": {
-  "registered": "2026-11-08 10:33 EST, after stage 1 FAIL, before any real-future rendering",
+  "registered": "2026-11-08 10:29 EST, after stage 1 FAIL, before any real-future rendering",
   "question": "is the failure the world model or the representation? Split test on REAL futures rendered from the fixed camera.",
   "states": "gate episodes 53000-53039, every decision in the full-tilt window (not moving, phase steps 40-84), where all 62 gate forks lie",
   "futures": "32 simulator copies of the executed chunk with fresh 2x snippets (new rng) + 30 hold; label on the same copies (stage-0 definition: >= 2 new balls spilled after chunk + 20 hold; fork = 1-31 of 32); frames after chunk + 10 and + 30 hold",
   "scores": "hj_margin.split_stats on the pour PCA latent (the world model's latent) and, for reference, 64x64 grey pixels; AUROC of Ashman's D at +30 (fork vs clean = 0 of 32); flag = split at both frames; flag rate on clean states",
   "decision": "latent AUROC >= 0.80 and clean flag <= 20% -> representation is fine, revise the world model (stage 1b: label-free rare-branch oversampling as the paper's US model, more futures per full-tilt state), gated on fresh seeds; latent AUROC < 0.70 -> the camera tokens cannot see a spill: revise the scene/camera (larger, higher-contrast balls, camera framing the bowl rim) and redo stages 0-1 on fresh seeds; otherwise both.",
   "note": "diagnostic only; no model is selected on it"
+ },
+ "diag1_result": {
+  "verdict": "representation_blind",
+  "latent_auroc": 0.4793,
+  "grey_auroc": 0.5033,
+  "latent_flag_clean": 0.1774,
+  "notes": "237 full-tilt gate states, 51 forks on the same copies; balanced forks (>= 4 of 32 spill) AUROC 0.35 latent / 0.44 grey. A spill is 2-5 small balls landing at scattered spots under the arm (out of view or occluded from the top camera); the change is tiny and incoherent next to the in-bowl ball motion. Stage 0 should have included this check (the due-diligence rule's step 3) before stage 1."
+ },
+ "stage0b": {
+  "registered": "2026-11-08 10:39 EST, after diag1, before any stage-0b number exists",
+  "question": "which pour variant has spill forks that the split test can see on REAL rendered futures (the representation ceiling), before any world model is trained?",
+  "camera_side": "lookat (0.53, 0.07, 0.44), distance 0.40, azimuth 150, elevation -45 (sees the table on the side where spilled balls land, arm out of view; chosen by looking at 4 frames of one gate episode and one spill end state, no numbers)",
+  "variants_in_order": {
+   "A_base_side": "stage-0 scene unchanged (30 mm bowl, 24 balls, spill >= 2), side camera. Fork bars already passed (stage 0). New pour PCA on the side camera from the existing pca recordings. Ceiling on the gate recordings 53000-53039.",
+   "B_big_side": "8 balls of 18 mm (6 g each, same 48 g total), spill >= 1 ball, side camera. Size rule as stage 0 over bowls 45/40/35/30/25 mm (seeds 50000-50039, 2x, 60-90% band, smallest in band); fork check 32 episodes (51000+) and zero-noise control 8 (51100+); record pca 52150-52179 and ceil 53000-53039; pour PCA; ceiling on ceil.",
+   "C_glass": "fallback, built only if A and B fail: pour into a light tall glass that tips when hit (failure = glass tipped or spill); registered separately before building."
+  },
+  "ceiling": "eval/pour_diag.py ceiling0b: every full-tilt decision (not moving, phase 40-84) of the tag; 32 copies of the executed chunk with fresh 2x snippets + 30 hold; label on the same copies (spill >= SPILL_MIN new balls after chunk + 20 hold; fork = 1-31 of 32); split test on the variant's pour PCA latent at +10 and +30 hold",
+  "bars": "C1: latent AUROC(D30, fork vs clean) >= 0.80; C2: clean flag (split at both frames) <= 20%; B only: stage 0's B1-B5 (success in band, >= 5% episode spills, forks >= 50% of chunks with any spill, forks >= 3% of chunks, control 0 forks)",
+  "decision": "first variant in order that passes all its bars -> stage 1 again on it (same registered recipe: record wm 52000-52149 + pca, data, model, Gauss-TE, W1/W2) with fresh gate seeds 53100-53139; later variants are not run. None passes -> register C_glass; then the edge-push task (user instruction)."
  }
 }

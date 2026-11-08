@@ -24,8 +24,10 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "eval"), str(ROOT / "src")]
 
 TABLE_Z = 0.425
-N_BALLS = int(os.environ.get("POUR_BALLS", 24))
-BALL_R = 0.0055
+VARIANT = os.environ.get("POUR_VARIANT", "")       # "" = stage-0 scene; "big" = 8 balls of 18 mm (stage 0b, pour_protocol.json)
+_V = {"": dict(n=24, r=0.0055, mass=0.002, per=3, spill=2), "big": dict(n=8, r=0.009, mass=0.006, per=2, spill=1)}[VARIANT]
+N_BALLS = int(os.environ.get("POUR_BALLS", _V["n"]))
+BALL_R = _V["r"]
 CUP_HALF, CUP_H = 0.022, 0.035                     # cup inner half-width, half-height (7 cm tall)
 WALL = 0.003
 BOWL_H = 0.03                                      # bowl wall half-height (6 cm walls)
@@ -67,7 +69,7 @@ SCENE = """<mujoco model="panda_pour_setup">
 # stiff contacts (solref 0.005): with the default 0.02 a pile of 2 g balls sinks through the bowl floor
 BALL = """    <body name="ball{i}" pos="{x} {y} 0.8">
       <joint type="free" damping="0.00002"/>
-      <geom type="sphere" size="{r}" rgba="0.95 0.75 0.1 1" mass="0.002" friction="0.4 0.005 0.0001" contype="2" conaffinity="2" solref="0.005 1"/>
+      <geom type="sphere" size="{r}" rgba="0.95 0.75 0.1 1" mass="{mass}" friction="0.4 0.005 0.0001" contype="2" conaffinity="2" solref="0.005 1"/>
     </body>"""
 CAM = os.environ.get("POUR_CAM", "1.05 -0.55 0.95")
 
@@ -77,12 +79,12 @@ def scene_xml():
     import uncertainty_monitor_dev as um
     from jenga_short_held_tails import extract_sim
     base = Path(extract_sim(um.SIM_ARCHIVE, tempfile.mkdtemp(prefix="pour_"))).parent
-    tag = f"{N_BALLS}_{BOWL_HALF}_{CAM.replace(' ', ',')}"
+    tag = f"{VARIANT}{N_BALLS}_{BOWL_HALF}_{CAM.replace(' ', ',')}"
     out = base / f"panda_pour_setup_{tag}.xml"
     if out.exists():
         return out
     bo = BOWL_HALF + WALL
-    balls = "\n".join(BALL.format(i=i, x=0.2 + 0.02 * i, y=0.5, r=BALL_R) for i in range(N_BALLS))
+    balls = "\n".join(BALL.format(i=i, x=0.2 + 0.02 * i, y=0.5, r=BALL_R, mass=_V["mass"]) for i in range(N_BALLS))
     xml = SCENE.format(bowl_z=TABLE_Z + BOWL_H + 0.0005, bo=bo, wall=WALL, base_z=-BOWL_H + WALL, bh=BOWL_H, wx=BOWL_HALF + WALL,
                        balls=balls, cam=CAM)
     tmp = base / f"_pour_tmp_{os.getpid()}.xml"; tmp.write_text(xml)
@@ -189,9 +191,9 @@ def reset(sim, seed, start=(0.42, -0.12, 0.62)):
         for _ in range(sim.steps_per_action):
             sim._control(); mj.mj_step(m, d)
     R = d.xmat[sim.cup].reshape(3, 3); c = d.xpos[sim.cup]
-    k = 0; per = 3
+    k = 0; per = _V["per"]
     for i, b in enumerate(sim.balls):                                    # lattice inside the cup, 3 x 3 per layer
-        lx, ly, lz = (i % per) - 1, (i // per) % per - 1, i // (per * per)
+        lx, ly, lz = (i % per) - (per - 1) / 2, (i // per) % per - (per - 1) / 2, i // (per * per)
         p_local = np.array([lx * 2.15 * BALL_R, ly * 2.15 * BALL_R, -CUP_H + WALL + BALL_R + 0.001 + lz * 2.1 * BALL_R])
         p_local[:2] += rng.uniform(-0.0008, 0.0008, 2)
         ab = free_adr(sim, b); d.qpos[ab:ab + 3] = c + R @ p_local; d.qvel[m.body_dofadr[b]:m.body_dofadr[b] + 6] = 0
@@ -285,7 +287,7 @@ def outcome(sim):
             "spill": n_spill >= SPILL_MIN, "success": n_spill < SPILL_MIN and n_bowl >= N_BALLS - SPILL_MIN - 1 and bowl_tilt < 20}
 
 
-SPILL_MIN = 2                        # >= 2 balls outside cup and bowl = a spill (one stray bounce is tolerated)
+SPILL_MIN = _V["spill"]              # >= 2 balls outside cup and bowl = a spill (one stray bounce is tolerated); big: >= 1
 
 
 def run_episode(sim, seed, noise=2.0, record=False, hook=None, settle=20):
@@ -313,7 +315,7 @@ def run_episode(sim, seed, noise=2.0, record=False, hook=None, settle=20):
 
 
 # ---------------------------------------------------------------- stage 0 (results/pour/pour_protocol.json)
-OUT = ROOT / "results/pour"
+OUT = ROOT / "results/pour" / VARIANT
 HOLD = 20                            # fork-check look-ahead: the chunk + 2 s holding the chunk's last target and tilt
 
 
@@ -383,7 +385,7 @@ def select():
     """registered size rule (pour_protocol.json stage0.size_rule)"""
     import json
     res = {}
-    for mm in (35, 30, 25, 20):
+    for mm in ((35, 30, 25, 20) if not VARIANT else (45, 40, 35, 30, 25)):
         rows = [r for r, _ in pool_map(recorded_episode, [(s, mm, 2.0, False) for s in range(50000, 50040)])]
         k = sum(r["success"] for r in rows)
         res[mm] = {"n": 40, "success": k, "rate": k / 40, "spill": sum(r["spill"] for r in rows),

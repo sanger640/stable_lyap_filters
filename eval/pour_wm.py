@@ -34,11 +34,14 @@ def _offline_hub():
     th._parse_repo_info = lambda github: (*github.split("/")[:2], "main") if ":" not in github else orig(github)
     th._pour_offline = True
 
-V1 = ROOT / "results/program_b/pour_v1"
-RUNS = V1 / "runs"
+VIEW = os.environ.get("POUR_VIEW", "top")          # stage 0b (pour_protocol.json): "side" sees the table around the bowl
+V1 = ROOT / "results/program_b" / ("pour_v1" if (P.VARIANT, VIEW) == ("", "top") else f"pour_{P.VARIANT or 'base'}_{VIEW}")
+RUNS = ROOT / "results/program_b" / (f"pour_{P.VARIANT}" if P.VARIANT else "pour_v1") / "runs"
 PCA_FILE = V1 / "pca_pour.pt"
-BOWL_MM = 30                                       # stage 0's size rule (results/pour/select.json)
-CAMERA = dict(lookat=(0.56, 0.06, 0.47), distance=0.5, azimuth=180.0, elevation=-55.0)
+BOWL_MM = (30 if not P.VARIANT else json.loads((P.OUT / "select.json").read_text())["chosen_bowl_mm"]   # stage 0's size rule
+           if (P.OUT / "select.json").exists() or not P.VARIANT else round(P.BOWL_HALF * 1000))
+CAMERA = {"top": dict(lookat=(0.56, 0.06, 0.47), distance=0.5, azimuth=180.0, elevation=-55.0),
+          "side": dict(lookat=(0.53, 0.07, 0.44), distance=0.40, azimuth=150.0, elevation=-45.0)}[VIEW]
 SEED = 20261700
 K = 8
 YAW_SD = np.radians(1.5)                           # bowl yaw perception sd

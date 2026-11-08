@@ -2,7 +2,9 @@
 the split test on REAL futures (32 simulator copies of the executed chunk with fresh 2x snippets + 30 hold, the stage-0 fork
 check extended by 10 steps) rendered from the fixed camera: does the pour PCA latent (the world model's latent) split where
 the copies' spill outcomes split? Same test on 64x64 grey pixels for reference.
-usage: POUR_WORKERS=16 python3 eval/pour_diag.py ceiling -> results/pour/diag1_rows.json, diag1_result.json"""
+Stage 0b (pour_protocol.json stage0b) reuses it per variant / camera view on any recorded tag (POUR_VARIANT, POUR_VIEW).
+usage: POUR_WORKERS=16 python3 eval/pour_diag.py ceiling             -> results/pour/diag1_rows.json, diag1_result.json
+       POUR_VARIANT=.. POUR_VIEW=.. python3 eval/pour_diag.py ceiling0b <tag> -> <P.OUT>/ceiling_<view>.json"""
 import json
 import os
 from pathlib import Path
@@ -25,7 +27,7 @@ def window(r):
 
 
 def ceiling_job(args):
-    seed, i = args
+    seed, i = args[:2]; tag = args[2] if len(args) > 2 else "gate"
     import mujoco
     import uncertainty_monitor_dev as um
     g = globals()
@@ -33,7 +35,7 @@ def ceiling_job(args):
         P.set_bowl(W.BOWL_MM); sim = P.PourSim()
         g["_W"] = (sim, mujoco.Renderer(sim.model, height=384, width=384), W.camera(mujoco), W.Latent())
     sim, r, cam, latent = g["_W"]
-    S = dict(np.load(W.RUNS / "gate" / f"ep{seed}.npz")); snippets = np.load(um.BENCH)["snippets"]
+    S = dict(np.load(W.RUNS / tag / f"ep{seed}.npz")); snippets = np.load(um.BENCH)["snippets"]
     rng = np.random.default_rng([20261108, 31, seed, i]); chunk = S["plan16"][i][1:9]; frames, sp = [], []
     for c in range(COPIES):
         W.restore_rec(sim, S, i); noise = snippets[rng.integers(len(snippets))] * 2.0
@@ -93,6 +95,50 @@ def ceiling():
     (OUT / "diag1_result.json").write_text(json.dumps(res, indent=1)); print(json.dumps(res, indent=1), flush=True)
 
 
+def summarize(out, path, extra=None):
+    from sklearn.metrics import roc_auc_score
+    fork = np.array([0 < r["spill"] < COPIES for r in out]); clean = np.array([r["spill"] == 0 for r in out]); m = fork | clean
+    res = {"protocol": "results/pour/pour_protocol.json stage0b", "variant": P.VARIANT or "base", "view": W.VIEW, "bowl_mm": W.BOWL_MM,
+           **(extra or {}), "states": len(out), "forks": int(fork.sum()), "clean": int(clean.sum()), "all_spill": int(sum(r["spill"] == COPIES for r in out))}
+    for name in ("latent", "grey"):
+        D30 = np.array([r[f"{name}_h30"]["D"] for r in out]); fl = np.array([r[f"{name}_h10"]["ok"] and r[f"{name}_h30"]["ok"] for r in out])
+        ok = 0 < fork.sum() < m.sum()
+        res[name] = {"auroc_D30_fork_vs_clean": round(float(roc_auc_score(fork[m], D30[m])), 4) if ok else None,
+                     "flag_forks": round(float(fl[fork].mean()), 4) if fork.any() else None,
+                     "flag_clean": round(float(fl[clean].mean()), 4) if clean.any() else None}
+    a = res["latent"]
+    res["C1_auroc_ge_0.80"] = bool(a["auroc_D30_fork_vs_clean"] is not None and a["auroc_D30_fork_vs_clean"] >= 0.80)
+    res["C2_clean_flag_le_0.20"] = bool(a["flag_clean"] is not None and a["flag_clean"] <= 0.20)
+    path.write_text(json.dumps(res, indent=1)); print(json.dumps(res, indent=1), flush=True)
+    print(f"CEIL_PASS={int(res['C1_auroc_ge_0.80'] and res['C2_clean_flag_le_0.20'])}", flush=True)
+
+
+def ceiling0b(tag):
+    """stage 0b representation check: every recorded full-tilt decision of <tag>, labels from the same 32 copies"""
+    import torch
+    import hj_margin as hm
+    jobs = []
+    for p in sorted((W.RUNS / tag).glob("ep*.npz")):
+        with np.load(p) as S:
+            for i in range(len(S["chunk_index"])):
+                if window({"moving": bool(S["moving"][i]), "phase_k": int(S["phase_k"][i])}):
+                    jobs.append((int(p.stem[2:]), i, tag))
+    print("states", len(jobs), flush=True)
+    out = []
+    for e, i, sp, z, grey in P.pool_map(ceiling_job, jobs, procs=int(os.environ.get("POUR_WORKERS", 16))):
+        row = {"ep": e, "i": i, "spill": sum(x >= P.SPILL_MIN for x in sp), "new_spilled": sp}
+        for name, X in (("latent", z), ("grey", grey)):
+            for j, f in enumerate(("h10", "h30")):
+                s = hm.split_stats(torch.as_tensor(X[:, j][None], device="cuda"))
+                row[f"{name}_{f}"] = {"ok": bool(s["ok"][0]), "D": float(s["D"][0]), "gain": float(s["gain"][0])}
+        out.append(row)
+    P.OUT.mkdir(parents=True, exist_ok=True)
+    (P.OUT / f"ceiling_{W.VIEW}_rows.json").write_text(json.dumps(out))
+    summarize(out, P.OUT / f"ceiling_{W.VIEW}.json", {"tag": tag})
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "ceiling":
         ceiling()
+    elif sys.argv[1] == "ceiling0b":
+        ceiling0b(sys.argv[2])
