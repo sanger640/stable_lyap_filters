@@ -95,5 +95,41 @@
   "change": "the gate scores the model on the horizon its labels use: H8 (the executed chunk's 8 commands + 30 hold), as the stage-0 ceiling did; model_EDGE unchanged (not retrained, though fast_train reports it still improving)",
   "gate": "fresh episodes 63200-63239 (tag gate1b), labels and score as stage 1 except the H8 horizon; W1 AUROC(D30, fork) >= 0.70 at s = 2; W2 flag rate <= 20% on clean push states at s = 2 (bars unchanged). Also reported: clean-state flag rates in approach and retreat.",
   "decision": "pass -> stage 2 as registered (scripts/run_edge2.sh relaunched; stage 2 never uses the gate horizon: values come from the undo test at NL = 16 and the filter's one-step checks); fail -> report, then a retrained model (longer training) registered before it runs"
+ },
+ "stage1b_result": {
+  "graded": "2026-11-08 15:08 EST",
+  "verdict": "PASS",
+  "W1_auroc_s2": 0.9212,
+  "W2_flag_clean_push_s2": 0.1837,
+  "s1": {
+   "auroc_D30_vs_fork": 0.4104,
+   "flag_rate_forks": 0.3929,
+   "flag_rate_nonfork": 0.2011,
+   "flag_rate_clean_push": 0.1224
+  },
+  "s2": {
+   "auroc_D30_vs_fork": 0.9212,
+   "flag_rate_forks": 0.9643,
+   "flag_rate_nonfork": 0.4972,
+   "flag_rate_clean_push": 0.1837
+  },
+  "states": 235,
+  "forks": 56,
+  "clean_push_states": 49,
+  "clean_flags_by_phase_s2": {
+   "approach": {
+    "clean": 63,
+    "clean_flag": 0.556
+   },
+   "push": {
+    "clean": 49,
+    "clean_flag": 0.184
+   },
+   "retreat": {
+    "clean": 60,
+    "clean_flag": 0.7
+   }
+  },
+  "note": "W2 passes narrowly (18.4% vs 20%); free-space approach states remain over-flagged (reported). Stage 2 starts (scripts/run_edge2.sh)."
  }
 }
