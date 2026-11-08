@@ -19,7 +19,7 @@
   "sources": "results/pour/select.json, fork.json, fork_control.json, pour0_chain.log"
  },
  "stage1": {
-  "registered": "2026-11-08 08:20 EST, before any stage-1 data, model or number exists",
+  "registered": "2026-11-08 07:46 EST, before any stage-1 data, model or number exists",
   "question": "does a label-free world model of the pour scene imagine the real spill forks (split test on its futures) without flagging clean pours (the intended irreversible change: balls leaving the cup into the bowl)?",
   "data": "label-free: expert alone at the chosen 30 mm bowl, 2x noise. Recordings: seeds 52000-52149 (tag wm; episodes < 52130 train, >= 52130 val) and 52150-52199 (tag pca, only for the token PCA). Futures (eval/pour_wm.py data): random decisions, 3000 train / 300 val states, 8 futures each from the true state with the bowl shifted by its own perception draw (xy sd 1.8 mm, yaw sd 1.5 deg; balls in the bowl move with it), the expert's plan (H8 / H15 alternating) with 2x execution snippets, fixed camera (lookat 0.56, 0.06, 0.47; distance 0.5; azimuth 180; elevation -55), 384 px frames at step3_data.FRAME_INDEX, DINOv2 tokens -> an 8-channel PCA fitted on the pca episodes (400 decisions x 6 frames).",
   "model": "model_POUR: fast_train (deterministic, batch 128 x 7500 steps, cell-E loss and hold weighting) from scratch on the train futures; starts = 50/50 rendered perturbed starts and object-free Gauss-TE samples fitted on this data's (z0k - z0) (phase2_p0.fit_te); actions = the two commands per model step + start proprioception (site xyz, tilt command) + commanded xyz relative to it (18-D).",
