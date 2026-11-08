@@ -48,5 +48,28 @@
   "if_fail": "report; diagnose; any revision is registered before it runs",
   "files": "results/edge/stage2_result.json, stage2_analysis.log, rollouts/test_*.jsonl, calib_{fx,irr}.json, vgate_*.json, irr_thr.json, irrm2_result_*.json, s2/*.log",
   "note": "analysis = eval/pour_analysis.py with ANALYSIS_TASK=edge (its 'spill' field is the box falling)"
+ },
+ "stage1_result": {
+  "graded": "2026-11-08 14:32 EST",
+  "verdict": "FAIL (W2)",
+  "W1_auroc_s2": 0.7842,
+  "W2_flag_clean_push_s2": 0.9302,
+  "s1": {
+   "auroc_D30_vs_fork": 0.5851,
+   "flag_rate_forks": 0.5806,
+   "flag_rate_nonfork": 0.2459,
+   "flag_rate_clean_push": 0.0465
+  },
+  "s2": {
+   "auroc_D30_vs_fork": 0.7842,
+   "flag_rate_forks": 0.9677,
+   "flag_rate_nonfork": 0.6557,
+   "flag_rate_clean_push": 0.9302
+  },
+  "states": 245,
+  "forks": 62,
+  "clean_push_states": 43,
+  "undertrained": true,
+  "diagnosis": "clean states flagged by the model at s = 2 vs the real-future split test (stage-0 ceiling rows by phase): approach 57% vs 17%, push 93% vs 26%, retreat 58% vs 12%. (1) the W2 bar (<= 20% on clean pushes) is below what real futures give (26%), so a perfect model would also fail it; (2) the model score uses the H15 plan while the real label uses the executed 8 commands + hold - in the push phase H15 pushes 7 commands further toward the edge (mismatch inherited from the pour gate); (3) fast_train reports the model still improving at 7500 steps. Stage 2 not run."
  }
 }
