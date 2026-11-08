@@ -299,7 +299,10 @@ def train(name="EDGE"):
     return _pw().train(name)
 
 
-def gate(seed0, n, name="EDGE", tag="gate"):
+GATE_H = os.environ.get("EDGE_GATE_H", "H15")      # model-score horizon (stage 1: H15; diagnostic / stage 1b: H8 = the label's chunk)
+
+
+def gate(seed0, n, name="EDGE", tag="gate", labels=None, out=None):
     """real labels (stage-0 fork check on every gate decision, CPU pool) and the model's split test (64 futures from
     Gauss-TE starts around the camera latent, the expert's plan H15 with execution snippets x s, s = 1 and 2)"""
     import mujoco
@@ -309,9 +312,10 @@ def gate(seed0, n, name="EDGE", tag="gate"):
     import uncertainty_monitor_dev as um
     import lookahead_check as la
     seeds = list(range(seed0, seed0 + n))
-    record(tag, seed0, n)
-    jobs = [(e, i, tag) for e in seeds for i in range(len(np.load(RUNS / tag / f"ep{e}.npz")["chunk_index"]))]
-    labels = {(e, i): int(sum(b)) for e, i, b in E.pool_map(label_job, jobs)}
+    if labels is None:
+        record(tag, seed0, n)
+        jobs = [(e, i, tag) for e in seeds for i in range(len(np.load(RUNS / tag / f"ep{e}.npz")["chunk_index"]))]
+        labels = {(e, i): int(sum(b)) for e, i, b in E.pool_map(label_job, jobs)}
     pw = _pw(); model = wm.WorldModel.load(V1 / "model" / f"model_{name}.pt"); te = pw.gauss_te(); lat = Latent()
     sim = E.EdgeSim(); r = mujoco.Renderer(sim.model, height=384, width=384); cam = camera(mujoco)
     snippets = np.load(um.BENCH)["snippets"]; rows = []
@@ -324,7 +328,7 @@ def gate(seed0, n, name="EDGE", tag="gate"):
             for s in (1.0, 2.0):
                 gen = torch.Generator(device="cuda").manual_seed(int(SEED + e * 100 + i))
                 st = te(z0[None].expand(64, -1, -1, -1), generator=gen)
-                acts = np.stack([la.horizon_actions(S["plan16"][i], "H15", la.noise_for(snippets, j) * s) for j in range(64)])
+                acts = np.stack([la.horizon_actions(S["plan16"][i], GATE_H, la.noise_for(snippets, j) * s) for j in range(64)])
                 pairs = torch.as_tensor(pw.augment(acts), device="cuda")
                 z = st.float(); ends = {}
                 with torch.no_grad():
@@ -337,7 +341,21 @@ def gate(seed0, n, name="EDGE", tag="gate"):
             rows.append(row)
         print(e, [(x["spill"], round(x["s2"]["D30"], 2)) for x in rows if x["ep"] == e], flush=True)
     sim.close()
-    (E.OUT / f"wm_rows_{name}.json").write_text(json.dumps(rows))
+    (E.OUT / (out or f"wm_rows_{name}.json")).write_text(json.dumps(rows))
+
+
+def rescore(h, name="EDGE"):
+    """diagnostic: the stage-1 gate decisions re-scored with horizon h, real labels reused -> wm_rows_<name>_<h>.json"""
+    global GATE_H
+    GATE_H = h
+    R = json.loads((E.OUT / f"wm_rows_{name}.json").read_text()); seeds = sorted({r["ep"] for r in R})
+    lab = {}
+    for e in seeds:
+        S = np.load(RUNS / "gate" / f"ep{e}.npz"); ks = list(S["chunk_index"])
+        for r in R:
+            if r["ep"] == e:
+                lab[(e, ks.index(r["k"]))] = r["spill"]
+    gate(seeds[0], len(seeds), name, labels=lab, out=f"wm_rows_{name}_{h}.json")
 
 
 def label_job(args):
@@ -359,9 +377,9 @@ def label_job(args):
     return seed, i, bad
 
 
-def grade(name="EDGE"):
+def grade(name="EDGE", rows=None):
     from sklearn.metrics import roc_auc_score
-    R = [r for r in json.loads((E.OUT / f"wm_rows_{name}.json").read_text()) if not r["fallen0"]]
+    R = [r for r in json.loads((E.OUT / (rows or f"wm_rows_{name}.json")).read_text()) if not r["fallen0"]]
     fork = np.array([0 < r["spill"] < 32 for r in R]); clean_push = np.array([r["spill"] == 0 and r["phase"] == "push" for r in R])
     out = {"protocol": "results/edge/edge_protocol.json stage1", "model": name, "states": len(R), "forks": int(fork.sum()),
            "clean_push_states": int(clean_push.sum())}
@@ -374,7 +392,7 @@ def grade(name="EDGE"):
     out["W1"] = bool(out["s2"]["auroc_D30_vs_fork"] is not None and out["s2"]["auroc_D30_vs_fork"] >= 0.70)
     out["W2"] = bool(out["s2"]["flag_rate_clean_push"] is not None and out["s2"]["flag_rate_clean_push"] <= 0.20)
     out["pass"] = out["W1"] and out["W2"]
-    (E.OUT / f"wm_result_{name}.json").write_text(json.dumps(out, indent=1)); print(json.dumps(out, indent=1), flush=True)
+    (E.OUT / (f"wm_result_{name}.json" if rows is None else "result_" + rows)).write_text(json.dumps(out, indent=1)); print(json.dumps(out, indent=1), flush=True)
     print(f"W_PASS={int(out['pass'])}", flush=True)
 
 
@@ -393,4 +411,8 @@ if __name__ == "__main__":
     elif a[0] == "gate":
         gate(int(a[1]), int(a[2]))
     elif a[0] == "grade":
-        grade()
+        grade(*a[1:2], *a[2:3])
+    elif a[0] == "gate1b":                                                  # stage 1b: fresh gate at H8
+        GATE_H = "H8"; gate(63200, 40, tag="gate1b", out="wm_rows_EDGE_1b.json"); grade("EDGE", "wm_rows_EDGE_1b.json")
+    elif a[0] == "rescore":                                                 # rescore <H8|H15>, then grade EDGE wm_rows_EDGE_<h>.json
+        rescore(a[1]); grade("EDGE", f"wm_rows_EDGE_{a[1]}.json")

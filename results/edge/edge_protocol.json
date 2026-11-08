@@ -71,5 +71,29 @@
   "clean_push_states": 43,
   "undertrained": true,
   "diagnosis": "clean states flagged by the model at s = 2 vs the real-future split test (stage-0 ceiling rows by phase): approach 57% vs 17%, push 93% vs 26%, retreat 58% vs 12%. (1) the W2 bar (<= 20% on clean pushes) is below what real futures give (26%), so a perfect model would also fail it; (2) the model score uses the H15 plan while the real label uses the executed 8 commands + hold - in the push phase H15 pushes 7 commands further toward the edge (mismatch inherited from the pour gate); (3) fast_train reports the model still improving at 7500 steps. Stage 2 not run."
+ },
+ "stage1_diag_H8": {
+  "run": "2026-11-08 15:03 EST, exploratory, on the failed stage-1 gate's decisions (labels reused, model unchanged)",
+  "result": {
+   "s1": {
+    "auroc_D30_vs_fork": 0.4993,
+    "flag_rate_forks": 0.4032,
+    "flag_rate_nonfork": 0.2022,
+    "flag_rate_clean_push": 0.0233
+   },
+   "s2": {
+    "auroc_D30_vs_fork": 0.9507,
+    "flag_rate_forks": 0.9677,
+    "flag_rate_nonfork": 0.5191,
+    "flag_rate_clean_push": 0.0698
+   }
+  },
+  "note": "scoring with the label's horizon (H8: executed 8 commands + hold) instead of H15: AUROC 0.95, forks flagged 97%, clean pushes 7%; approach / retreat clean states still over-flagged (non-fork flags 52%). Diagnostic only; not a pass."
+ },
+ "stage1b": {
+  "registered": "2026-11-08 15:04 EST, after the H8 diagnostic, before any stage-1b episode exists",
+  "change": "the gate scores the model on the horizon its labels use: H8 (the executed chunk's 8 commands + 30 hold), as the stage-0 ceiling did; model_EDGE unchanged (not retrained, though fast_train reports it still improving)",
+  "gate": "fresh episodes 63200-63239 (tag gate1b), labels and score as stage 1 except the H8 horizon; W1 AUROC(D30, fork) >= 0.70 at s = 2; W2 flag rate <= 20% on clean push states at s = 2 (bars unchanged). Also reported: clean-state flag rates in approach and retreat.",
+  "decision": "pass -> stage 2 as registered (scripts/run_edge2.sh relaunched; stage 2 never uses the gate horizon: values come from the undo test at NL = 16 and the filter's one-step checks); fail -> report, then a retrained model (longer training) registered before it runs"
  }
 }
