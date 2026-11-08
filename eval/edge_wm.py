@@ -18,9 +18,9 @@ sys.path[:0] = [str(ROOT / "eval"), str(ROOT / "src")]
 import edge_task as E  # noqa: E402
 import pour_wm as PW  # noqa: E402  (offline torch.hub pin)
 
-V1 = ROOT / "results/program_b/edge_v1"
+V1 = Path(os.environ.get("EDGE_WM_V1", ROOT / "results/program_b/edge_v1"))   # KONE1: the 1-future arm's own folder
 RUNS = V1 / "runs"
-PCA_FILE = V1 / "pca_edge.pt"
+PCA_FILE = ROOT / "results/program_b/edge_v1" / "pca_edge.pt"                  # one edge PCA for every arm
 SEED = 20261800
 COPIES, LABEL_AT, F1, F2 = 32, 8 + E.HOLD, 8 + 10, 8 + 30
 
@@ -193,9 +193,10 @@ def summarize(out):
 
 
 # ------------------------------------------------------------------------------------------------ stage 1
-K, YAW_SD = 8, np.radians(1.5)
-N_TRAIN, N_VAL = 3000, 300
-TRAIN_TAG, VAL_FROM = "wm", 64540                  # record wm 64000 600: episodes < 64540 train, >= 64540 val
+K, YAW_SD = int(os.environ.get("EDGE_K", 8)), np.radians(1.5)          # futures per state (KONE1: 1)
+N_TRAIN, N_VAL = int(os.environ.get("EDGE_N_TRAIN", 3000)), int(os.environ.get("EDGE_N_VAL", 300))
+TRAIN_TAG = os.environ.get("EDGE_TRAIN_TAG", "wm")
+VAL_FROM = int(os.environ.get("EDGE_VAL_FROM", 64540))   # record wm 64000 600: episodes < 64540 train, >= 64540 val
 
 
 def perturb_box(sim, rng):
@@ -237,7 +238,7 @@ def _data_job(args):
     restore_rec(sim, S, i); r.update_scene(sim.data, camera=cam); true_start = r.render().copy()
     starts, frames, acts, ds = [], [], [], []
     for k in range(K):
-        hz = "H8" if k % 2 == 0 else "H15"
+        hz = "H8" if (k + (c if K == 1 else 0)) % 2 == 0 else "H15"         # K = 1: alternate by decision
         rng = np.random.default_rng([SEED, e, c, k]); j = int(rng.integers(64))
         restore_rec(sim, S, i); ds.append(perturb_box(sim, rng))
         r.update_scene(sim.data, camera=cam); starts.append(r.render().copy())
@@ -407,12 +408,20 @@ if __name__ == "__main__":
     elif a[0] == "data":
         data()
     elif a[0] == "train":
-        train()
+        train(*a[1:2])
     elif a[0] == "gate":
         gate(int(a[1]), int(a[2]))
     elif a[0] == "grade":
         grade(*a[1:2], *a[2:3])
     elif a[0] == "gate1b":                                                  # stage 1b: fresh gate at H8
         GATE_H = "H8"; gate(63200, 40, tag="gate1b", out="wm_rows_EDGE_1b.json"); grade("EDGE", "wm_rows_EDGE_1b.json")
+    elif a[0] == "kone1":                                                   # KONE1 gate: <name> on the stage-1b and stage-1 gates at H8
+        GATE_H = "H8"
+        for rows, tag, seed0, out in (("wm_rows_EDGE_1b.json", "gate1b", 63200, "1b"), ("wm_rows_EDGE.json", "gate", 63100, "s1")):
+            R = json.loads((E.OUT / rows).read_text()); lab = {}
+            for e in sorted({r["ep"] for r in R}):
+                ks = list(np.load(RUNS / tag / f"ep{e}.npz")["chunk_index"])
+                lab.update({(e, ks.index(r["k"])): r["spill"] for r in R if r["ep"] == e})
+            gate(seed0, 40, a[1], tag=tag, labels=lab, out=f"wm_rows_{a[1]}_{out}.json"); grade(a[1], f"wm_rows_{a[1]}_{out}.json")
     elif a[0] == "rescore":                                                 # rescore <H8|H15>, then grade EDGE wm_rows_EDGE_<h>.json
         rescore(a[1]); grade("EDGE", f"wm_rows_EDGE_{a[1]}.json")

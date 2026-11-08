@@ -131,5 +131,15 @@
    }
   },
   "note": "W2 passes narrowly (18.4% vs 20%); free-space approach states remain over-flagged (reported). Stage 2 starts (scripts/run_edge2.sh)."
+ },
+ "kone1": {
+  "registered": "2026-11-08 15:16 EST, before any KONE1 recording, data or model",
+  "user_request": "retrain model_EDGE with 1 future per start (does the real-robot recipe of single trajectories suffice, or are paired futures from the same start needed?)",
+  "question": "is a world model trained on ONE future per start state (over 8x more starts, same total futures) as fork-sensitive as model_EDGE (8 futures per start)?",
+  "arm": "model_EDGE_K1 (results/program_b/edge_k1): recordings 67000-71099 (expert at 15 mm, 2x; episodes < 71040 train, >= 71040 val); 24000 train / 300 val states, 1 future each (box perception draw + 2x snippets; H8 / H15 alternating by decision), the stage-0 edge PCA; its own Gauss-TE fitted on its own (z0k - z0); pour_wm / fast_train recipe unchanged (batch 128 x 7500, deterministic). Everything else as model_EDGE.",
+  "comparison": "same gate code, horizon H8, s = 2, same score seeds, labels reused: PRIMARY the stage-1b gate (63200-63239), SECONDARY the stage-1 gate (63100-63139). model_EDGE rows: wm_rows_EDGE_1b.json and wm_rows_EDGE_H8.json.",
+  "hypothesis": "K1 non-inferior on the primary gate: AUROC(D30, fork) >= model_EDGE - 0.05 AND forks flagged >= model_EDGE - 10 pp AND clean pushes flagged <= model_EDGE + 10 pp. Secondary gate and clean approach / retreat flags reported.",
+  "reading": "pass -> single trajectories (with execution noise) give the action sensitivity, supporting the real-robot recipe; fail -> paired futures matter (or 8x the states without pairing is not enough); either way one seed per arm, a caveat",
+  "schedule": "recording now (CPU pool); data (GPU pool), training and gate after the EDGE stage 2 chain finishes (one GPU pool at a time)"
  }
 }
