@@ -24,5 +24,29 @@
   "model": "model_EDGE: pour_wm.train unchanged (fast_train, deterministic, batch 128 x 7500, from scratch), Gauss-TE starts fitted on this data (50/50 with rendered perturbed starts), 8-D actions (two commands per model step)",
   "gate": "fresh episodes 63100-63139 (tag gate), every recorded decision whose box is still on the table. Real label: 32 copies of the executed chunk with fresh 2x snippets + 20 hold, fork = 1-31 of 32 fallen. Model score: 64 futures from Gauss-TE starts around the camera latent, the expert's plan H15 with execution snippets x s (s = 1, 2); split test at hold 10 and 30; score = Ashman's D at 30 (s = 2), flag = split at both. W1: AUROC(D30, real fork) >= 0.70. W2: flag rate <= 20% on clean push states (push phase, 0 of 32 fall). Pass both -> stage 2 (registered before it runs). Fail -> report, diagnose, register a revision before training it.",
   "reported": "flag rates on forks / non-forks / clean pushes at s = 1, 2; AUROC at s = 1"
+ },
+ "stage2": {
+  "registered": "2026-11-08 11:47 EST, before stage 1's data finished and before any stage-2 value, calibration or episode exists",
+  "condition": "runs only if stage 1 passes (W1 and W2); scripts/run_edge2.sh waits for the verdict",
+  "method": "Jenga's label-free filter unchanged (eval/irrm2.py undo-test labels, eval/lsf.py sac value, eval/cbf_filter.py lfc000 edit), applied to the edge task through eval/edge_value.py (over eval/pour_value.py) adapters: model_EDGE; perception noise = Gauss-TE starts (scale 2 in the undo test, 1 in the value / filter, as Jenga's G scales); no hand mask; value ensemble = model_EDGE + 2 more seeds (same recipe, seeds 1, 2); lflsf state margin recomputed on edge (hold-still spread at 4x); undo-test threshold THR = q98 of the per-draw residuals of the expert's own move on APPROACH decisions (gripper in free space behind the box; label-free, the role of Jenga's pre-grasp reference).",
+  "values": {
+   "fx": "irreversible fragility: flat NSI target (consistent irreversibility neutral) on the undo-test labels at NL = 16 (1.6 s) -> value_ensif16.pt (the cross-task method)",
+   "irr": "plain irreversibility: target tanh((THR - r_max) / s) on the same labels -> value_eirr16.pt (the ours90-style baseline at the matched horizon)",
+   "uni": "labelled UNISafe: Jenga's recipe (lsf classifier on failure labels + sac, frag mode, uncertainty term, ALEA 8) on fall labels (sticky, box fallen since the future's start, recomputed by replaying the training futures) -> value_eunisafe.pt"
+  },
+  "gates_reported": "margin: irrm2_result_nsif16.json (held Spearman / AUC on the gate episodes' decisions); values: AUROC of -V(z, g) for decisions 1-3 chunks before an episode's first fall vs never-spilling episodes (vgate_*.json). Reported, not blocking.",
+  "gamma": "ACAL1's label-free rule transferred: for fx and irr, gamma (0.001 grid, 0.01-0.99) at which the filter's check (min over 8 noisy one-step imaginations of V(z', g') <= (1 - gamma) V(z, g)) fails on 7.4% of the expert's own moves (Jenga's 2x calibration share), on 1500 seeded decisions of calibration episodes seeds 65000-65099 (expert alone, 2x). UNISafe: its published switch at eps 0.30 (Jenga's lsfa030).",
+  "test": "600 fresh paired episodes, seeds 66000-66599, 2x noise, same perception draws and execution noise for every arm (eval/edge_filter.py): policy (expert alone at the 15 mm margin), fx (lfc edit, value_ensif16, gamma_fx, safety-actor fallback as Jenga's lfc000), irr (same with value_eirr16, gamma_irr), uni (UNISafe switch).",
+  "hypotheses": {
+   "P1": "fx: fewer episodes where the box falls than the policy alone (exact McNemar, one-sided p < 0.05)",
+   "P2": "fx success non-inferior to the policy alone (one-sided 95% lower bound of the paired difference > -5 pp)",
+   "P3": "fx non-inferior to UNISafe (fall upper bound < +3 pp AND success lower bound > -5 pp)",
+   "P4": "fx non-inferior to plain irreversibility (same rule) - the cross-task claim"
+  },
+  "verdict_rule": "P1 and P2 pass -> the label-free filter works on the edge task. P3 / P4 are the baseline comparisons, reported either way.",
+  "reported": "per arm: success, fell, chunks edited per episode, edit size; discordant pairs; value gates; calibration files",
+  "if_fail": "report; diagnose; any revision is registered before it runs",
+  "files": "results/edge/stage2_result.json, stage2_analysis.log, rollouts/test_*.jsonl, calib_{fx,irr}.json, vgate_*.json, irr_thr.json, irrm2_result_*.json, s2/*.log",
+  "note": "analysis = eval/pour_analysis.py with ANALYSIS_TASK=edge (its 'spill' field is the box falling)"
  }
 }
