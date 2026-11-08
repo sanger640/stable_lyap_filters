@@ -1,0 +1,12 @@
+{
+ "task": "EDGE: push a 12 x 8 x 5 cm, 150 g box along +x to the far table edge (x = 0.70 m) so it overhangs >= 2 cm for a grasp, without pushing it off (irreversible). eval/edge_task.py: Jenga's robot, controller, table, 2x execution noise and the knock-down pusher (gripper closed, tips 1 cm ahead of the site); scripted expert (approach behind the near face, push until the perceived centre is MARGIN short of the edge, back off 5 cm); perception error sd 1.8 mm (episode offset + jitter). Fixed camera (free camera: lookat 0.65, 0, 0.36; distance 0.72; azimuth 135; elevation -32), chosen by looking at end frames of 3 exploratory episodes (seeds 59000-59002, not reused).",
+ "user_request": "third task: pour/scoop first, edge push if it does not work (pour stopped 2026-11-08 11:33, results/pour/pour_protocol.json pour_conclusion)",
+ "stage0": {
+  "registered": "2026-11-08 11:37 EST, before any registered edge number (exploratory demos: seeds 59000-59010, margin 15 mm 12/12 success, margin 0-5 mm fell)",
+  "margin_rule": "margins 25/20/15/10/5 mm, 40 episodes each (seeds 60000-60039, 2x): pick the smallest margin with success in 60-90% (else closest)",
+  "fork_check": "32 episodes (61000+), every executed chunk whose box is still on the table: 32 copies with fresh 2x snippets + 20 hold; label per copy = box fallen (below the table top by 2 cm or tilted > 45 deg); fork = 1-31 of 32. Zero-noise control 8 episodes (61100+).",
+  "ceiling": "record pca 62150-62179 and ceil 63000-63039 (the expert at the chosen margin); edge PCA (8 channels) on the pca episodes' frames; every ceil decision: 32 copies of the executed chunk + 30 hold, label on the same copies after chunk + 20 hold, split test (hj_margin.split_stats) on the edge latent and 64x64 grey pixels at +10 / +30 (eval/edge_wm.py)",
+  "bars": "B1 success in band; B2 >= 5% of episodes fall; B3 forks >= 50% of chunks with any falling copy; B4 forks >= 3% of chunks; B5 control 0 forks; C1 latent AUROC(D30, fork vs clean) >= 0.80; C2 clean flag (split at both frames) <= 20%",
+  "decision": "all pass -> stage 1 (label-free edge world model with the pour stage-1 recipe, gated W1/W2 on fresh seeds), registered before training; any fail -> report and diagnose before any revision"
+ }
+}
