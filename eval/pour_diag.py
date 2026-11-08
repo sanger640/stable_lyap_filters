@@ -23,6 +23,9 @@ COPIES, LABEL_AT, F1, F2 = 32, 8 + P.HOLD, 8 + 10, 8 + 30     # commands: label 
 
 
 def window(r):
+    """full-tilt decisions; glass variant: every pour-phase decision (stage0b_C amendment: a tip can start during the ramp)"""
+    if P.VARIANT == "glass":
+        return not r["moving"]
     return not r["moving"] and P.TILT_STEPS <= r["phase_k"] < P.TILT_STEPS + P.HOLD_STEPS
 
 
