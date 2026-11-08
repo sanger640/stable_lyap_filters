@@ -130,5 +130,17 @@
   "latent_flag_clean": 0.2527,
   "grey_auroc": 0.3899,
   "note": "below chance: clean pours are more often bimodal (whether the last balls have left the cup by the end of the hold) than forks"
+ },
+ "stage0b_C_result": {
+  "verdict": "FAIL (C1, C2)",
+  "glass_mm": 35,
+  "size_rule": "40: 40/40, 35: 28/40, 30: 7/40, 25: 7/40",
+  "fork_check": "32 episodes: 21 success, 11 failures; 582 chunks, 45 forks (7.7%), 69% of chunks with any failure, 20 certain; control 0 forks (B1-B5 pass)",
+  "ceiling": "549 pour-phase states, 55 forks / 472 clean: latent AUROC 0.49, clean flag 29%; grey 0.54",
+  "diagnosis": "the glass leans slowly (the hand presses on it during the tilt), so copies differ by whether a continuous lean crosses the 30 deg label, not by a branch: in a fork with 27 of 32 copies over 30 deg, PC1 tracks the label (|r| 0.71) but BIC rejects two modes (gain -8.5)"
+ },
+ "pour_conclusion": {
+  "written": "2026-11-08 11:33 EST",
+  "summary": "no pour variant passes the representation ceiling (base top 0.48, base side 0.37, big balls 0.34 with 0.3% forks, tipping glass 0.49), while the same real-future check on Jenga catches 97.5% of forks at 3.7% false alarms (results/jenga/lookahead_ceiling.json). Pour forks are small scattered spills or slow leans next to large irrelevant ball-flow variation; scooping is granular in the same way. Per the user's instruction, next: the edge-push task, with the ceiling check in its stage 0."
  }
 }
