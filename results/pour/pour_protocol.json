@@ -107,5 +107,27 @@
   "ceiling": "eval/pour_diag.py ceiling0b: every full-tilt decision (not moving, phase 40-84) of the tag; 32 copies of the executed chunk with fresh 2x snippets + 30 hold; label on the same copies (spill >= SPILL_MIN new balls after chunk + 20 hold; fork = 1-31 of 32); split test on the variant's pour PCA latent at +10 and +30 hold",
   "bars": "C1: latent AUROC(D30, fork vs clean) >= 0.80; C2: clean flag (split at both frames) <= 20%; B only: stage 0's B1-B5 (success in band, >= 5% episode spills, forks >= 50% of chunks with any spill, forks >= 3% of chunks, control 0 forks)",
   "decision": "first variant in order that passes all its bars -> stage 1 again on it (same registered recipe: record wm 52000-52149 + pca, data, model, Gauss-TE, W1/W2) with fresh gate seeds 53100-53139; later variants are not run. None passes -> register C_glass; then the edge-push task (user instruction)."
+ },
+ "stage0b_C": {
+  "registered": "2026-11-08 11:02 EST, after A failed (ceiling AUROC 0.37) and B failed bar B4 (2 forks in 583 chunks), before any C number",
+  "variant": "C_glass: pour the 24 small balls into a light plastic glass (base 20 g, walls 8 g each, 9 cm tall: POUR_GLASS_HMM 45), cup sweep clearance 15 mm as stage 0; failure = >= 2 balls newly outside cup and glass OR the glass tilted past 30 deg (pour_task.new_spill counts a tipped glass as all balls spilled); side camera as A/B",
+  "exploratory_basis": "6 demo episodes (seeds 49000-49005, 35 mm, not reused): 0 failures at zero noise, 2 tips at 2x; one tip traced: no cup-glass contact, the glass leans from the chunk before the balls arrive (hand/finger contact during the tilt)",
+  "steps": "size rule over glass inner half-width 40/35/30/25 mm (seeds 50000-50039, 2x, band 60-90%, smallest in band); fork check 32 episodes (51000+) and zero-noise control 8 (51100+); record pca 52150-52179 and ceil 53000-53039; pour PCA on the side camera; ceiling0b on ceil",
+  "bars": "B1-B5 as stage 0, C1 latent AUROC >= 0.80, C2 clean flag <= 20%",
+  "decision": "pass -> stage 1 on C (registered recipe, gate seeds 53100-53139); fail -> report, then the edge-push task (user instruction)"
+ },
+ "stage0b_B_result": {
+  "verdict": "FAIL (B4)",
+  "bowl_mm": 40,
+  "size_rule": "45: 40/40, 40: 31/40, 35: 21/40, 30: 17/40, 25: 17/40",
+  "fork_check": "32 episodes: 28 success, 4 spill; 583 chunks, 2 forks (0.34% < 3%), none certain; ceiling still running at registration of C (reported when done, cannot change the verdict)",
+  "ceiling": "237 full-tilt states, 3 forks: latent AUROC 0.34, clean flag 34% (C1, C2 fail)"
+ },
+ "stage0b_A_result": {
+  "verdict": "FAIL",
+  "latent_auroc": 0.3721,
+  "latent_flag_clean": 0.2527,
+  "grey_auroc": 0.3899,
+  "note": "below chance: clean pours are more often bimodal (whether the last balls have left the cup by the end of the hold) than forks"
  }
 }

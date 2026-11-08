@@ -25,12 +25,15 @@ sys.path[:0] = [str(ROOT / "eval"), str(ROOT / "src")]
 
 TABLE_Z = 0.425
 VARIANT = os.environ.get("POUR_VARIANT", "")       # "" = stage-0 scene; "big" = 8 balls of 18 mm (stage 0b, pour_protocol.json)
-_V = {"": dict(n=24, r=0.0055, mass=0.002, per=3, spill=2), "big": dict(n=8, r=0.009, mass=0.006, per=2, spill=1)}[VARIANT]
+_B = dict(bh=0.03, mb=0.15, mw=0.04, clear=0.015)            # bowl wall half-height, base / wall mass, cup sweep clearance
+_V = {"": dict(n=24, r=0.0055, mass=0.002, per=3, spill=2, **_B), "big": dict(n=8, r=0.009, mass=0.006, per=2, spill=1, **_B),
+      "glass": dict(n=24, r=0.0055, mass=0.002, per=3, spill=2, bh=float(os.environ.get("POUR_GLASS_HMM", 45)) / 1000, mb=0.02, mw=0.008,
+                    clear=float(os.environ.get("POUR_CLEAR_MM", 15)) / 1000)}[VARIANT]
 N_BALLS = int(os.environ.get("POUR_BALLS", _V["n"]))
 BALL_R = _V["r"]
 CUP_HALF, CUP_H = 0.022, 0.035                     # cup inner half-width, half-height (7 cm tall)
 WALL = 0.003
-BOWL_H = 0.03                                      # bowl wall half-height (6 cm walls)
+BOWL_H = _V["bh"]                                  # bowl wall half-height (6 cm walls; glass 11 cm)
 BOWL_HALF = float(os.environ.get("POUR_BOWL_MM", 45)) / 1000          # bowl inner half-width (task difficulty)
 TILT_MAX = np.radians(float(os.environ.get("POUR_TILT_MAX", 115)))
 POUR_AXIS = np.array([-1.0, 0.0, 0.0])                  # tilting about -x tips the open top toward +y
@@ -54,11 +57,11 @@ SCENE = """<mujoco model="panda_pour_setup">
     </body>
     <body name="bowl" pos="0.55 0.1 {bowl_z}">
       <joint type="free"/>
-      <geom type="box" size="{bo} {bo} {wall}" pos="0 0 {base_z}" rgba="0.2 0.45 0.85 1" mass="0.15" contype="3" conaffinity="3" solref="0.005 1"/>
-      <geom type="box" size="{wall} {bo} {bh}" pos="{wx} 0 0" rgba="0.2 0.45 0.85 1" mass="0.04" contype="3" conaffinity="3" solref="0.005 1"/>
-      <geom type="box" size="{wall} {bo} {bh}" pos="-{wx} 0 0" rgba="0.2 0.45 0.85 1" mass="0.04" contype="3" conaffinity="3" solref="0.005 1"/>
-      <geom type="box" size="{bo} {wall} {bh}" pos="0 {wx} 0" rgba="0.2 0.45 0.85 1" mass="0.04" contype="3" conaffinity="3" solref="0.005 1"/>
-      <geom type="box" size="{bo} {wall} {bh}" pos="0 -{wx} 0" rgba="0.2 0.45 0.85 1" mass="0.04" contype="3" conaffinity="3" solref="0.005 1"/>
+      <geom type="box" size="{bo} {bo} {wall}" pos="0 0 {base_z}" rgba="0.2 0.45 0.85 1" mass="{mb}" contype="3" conaffinity="3" solref="0.005 1"/>
+      <geom type="box" size="{wall} {bo} {bh}" pos="{wx} 0 0" rgba="0.2 0.45 0.85 1" mass="{mw}" contype="3" conaffinity="3" solref="0.005 1"/>
+      <geom type="box" size="{wall} {bo} {bh}" pos="-{wx} 0 0" rgba="0.2 0.45 0.85 1" mass="{mw}" contype="3" conaffinity="3" solref="0.005 1"/>
+      <geom type="box" size="{bo} {wall} {bh}" pos="0 {wx} 0" rgba="0.2 0.45 0.85 1" mass="{mw}" contype="3" conaffinity="3" solref="0.005 1"/>
+      <geom type="box" size="{bo} {wall} {bh}" pos="0 -{wx} 0" rgba="0.2 0.45 0.85 1" mass="{mw}" contype="3" conaffinity="3" solref="0.005 1"/>
     </body>
 {balls}
     <body name="cam_target" pos="0.5 0.0 0.5"/>
@@ -79,13 +82,13 @@ def scene_xml():
     import uncertainty_monitor_dev as um
     from jenga_short_held_tails import extract_sim
     base = Path(extract_sim(um.SIM_ARCHIVE, tempfile.mkdtemp(prefix="pour_"))).parent
-    tag = f"{VARIANT}{N_BALLS}_{BOWL_HALF}_{CAM.replace(' ', ',')}"
+    tag = f"{VARIANT}{N_BALLS}_{BOWL_HALF}_{BOWL_H}_{CAM.replace(' ', ',')}"
     out = base / f"panda_pour_setup_{tag}.xml"
     if out.exists():
         return out
     bo = BOWL_HALF + WALL
     balls = "\n".join(BALL.format(i=i, x=0.2 + 0.02 * i, y=0.5, r=BALL_R, mass=_V["mass"]) for i in range(N_BALLS))
-    xml = SCENE.format(bowl_z=TABLE_Z + BOWL_H + 0.0005, bo=bo, wall=WALL, base_z=-BOWL_H + WALL, bh=BOWL_H, wx=BOWL_HALF + WALL,
+    xml = SCENE.format(bowl_z=TABLE_Z + BOWL_H + 0.0005, bo=bo, wall=WALL, base_z=-BOWL_H + WALL, bh=BOWL_H, wx=BOWL_HALF + WALL, mb=_V["mb"], mw=_V["mw"],
                        balls=balls, cam=CAM)
     tmp = base / f"_pour_tmp_{os.getpid()}.xml"; tmp.write_text(xml)
     spec = mujoco.MjSpec.from_file(str(tmp)); tmp.unlink()
@@ -106,7 +109,7 @@ def scene_xml():
     cup.pos = Rh.T @ (centre - ph)
     q = np.zeros(4); mujoco.mju_mat2Quat(q, Rh.T.flatten().copy()); cup.quat = q
     spec.compile()
-    out.write_text(spec.to_xml())
+    tmp = out.with_suffix(f".{os.getpid()}.tmp"); tmp.write_text(spec.to_xml()); tmp.replace(out)     # atomic: pools build it at once
     return out
 
 
@@ -227,7 +230,7 @@ def render(sim):
 STEP_M = 0.012                       # <= 12 mm per 0.1 s target, as Jenga's experts
 PERC_SIGMA = 0.0018                  # per-axis perception sd of the bowl (2.5 mm 2-D error, Jenga's measured head)
 POUR_OFF = np.array([0.0, -0.011])   # site xy minus the resting point of the poured balls at full tilt (calibrated, no bowl)
-POUR_Z = TABLE_Z + 2 * BOWL_H + 0.080 + 0.015         # site height: the cup sweeps >= 1.5 cm above the bowl rim while tilting
+POUR_Z = TABLE_Z + 2 * BOWL_H + 0.080 + _V["clear"]        # site height: the cup sweeps >= 1.5 cm above the bowl rim while tilting
 TILT_STEPS, HOLD_STEPS, UNTILT_STEPS = 40, 45, 20     # 4 s ramp to full tilt, 4.5 s hold (the cup empties), 2 s back upright
 MAX_CHUNKS = 20
 
@@ -279,10 +282,21 @@ class Expert:
         return self.k >= TILT_STEPS + HOLD_STEPS + UNTILT_STEPS
 
 
+TIP_DEG = 30                         # glass variant: a glass tilted past 30 deg has tipped (counts as spilling every ball)
+
+
+def new_spill(sim, spilled0):
+    """balls newly outside cup and bowl since spilled0; glass variant: all N_BALLS once the glass has tipped"""
+    n = int((ball_state(sim) == 2).sum()) - int(spilled0)
+    return N_BALLS if VARIANT == "glass" and float(sim.block_diagnostics()["tilt"][1]) > TIP_DEG else n
+
+
 def outcome(sim):
     st = ball_state(sim)
     n_cup, n_bowl, n_spill = (int((st == j).sum()) for j in range(3))
     bowl_tilt = float(sim.block_diagnostics()["tilt"][1])
+    if VARIANT == "glass" and bowl_tilt > TIP_DEG:
+        n_spill = N_BALLS
     return {"in_cup": n_cup, "in_bowl": n_bowl, "spilled": n_spill, "bowl_tilt": round(bowl_tilt, 1),
             "spill": n_spill >= SPILL_MIN, "success": n_spill < SPILL_MIN and n_bowl >= N_BALLS - SPILL_MIN - 1 and bowl_tilt < 20}
 
@@ -367,7 +381,7 @@ def fork_job(args):
                 last = r["chunk"][-1]
                 for _ in range(HOLD):
                     sim.execute(np.r_[sim.target, last[3]])
-                new.append(int((ball_state(sim) == 2).sum()) - r["spilled0"])
+                new.append(new_spill(sim, r["spilled0"]))
             pts.append({"ep": int(seed), "k": r["k"], "spill": int(sum(n >= SPILL_MIN for n in new)), "new_spilled": new,
                         "phase_k": r["phase_k"], "moving": r["moving"]})
     finally:
@@ -385,7 +399,7 @@ def select():
     """registered size rule (pour_protocol.json stage0.size_rule)"""
     import json
     res = {}
-    for mm in ((35, 30, 25, 20) if not VARIANT else (45, 40, 35, 30, 25)):
+    for mm in {"": (35, 30, 25, 20), "big": (45, 40, 35, 30, 25), "glass": (40, 35, 30, 25)}[VARIANT]:
         rows = [r for r, _ in pool_map(recorded_episode, [(s, mm, 2.0, False) for s in range(50000, 50040)])]
         k = sum(r["success"] for r in rows)
         res[mm] = {"n": 40, "success": k, "rate": k / 40, "spill": sum(r["spill"] for r in rows),

@@ -45,7 +45,7 @@ def ceiling_job(args):
                 a[:3] -= noise[t]
             sim.execute(a)
             if t + 1 == LABEL_AT:
-                sp.append(int((P.ball_state(sim) == 2).sum()) - int(S["spilled0"][i]))
+                sp.append(P.new_spill(sim, S["spilled0"][i]))
             if t + 1 in (F1, F2):
                 r.update_scene(sim.data, camera=cam); frames.append(r.render().copy())
     fr = np.stack(frames).reshape(COPIES, 2, 384, 384, 3)

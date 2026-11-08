@@ -336,7 +336,7 @@ def real_labels(sim, S, i, snippets, rng):
             a = chunk[j].copy(); a[:3] -= noise[j]; sim.execute(a)
         for _ in range(P.HOLD):
             sim.execute(np.r_[sim.target, chunk[-1][3]])
-        sp.append(int((P.ball_state(sim) == 2).sum()) - int(S["spilled0"][i]))
+        sp.append(P.new_spill(sim, S["spilled0"][i]))
     return int(sum(n >= P.SPILL_MIN for n in sp))
 
 
