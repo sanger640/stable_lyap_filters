@@ -141,5 +141,110 @@
   "hypothesis": "K1 non-inferior on the primary gate: AUROC(D30, fork) >= model_EDGE - 0.05 AND forks flagged >= model_EDGE - 10 pp AND clean pushes flagged <= model_EDGE + 10 pp. Secondary gate and clean approach / retreat flags reported.",
   "reading": "pass -> single trajectories (with execution noise) give the action sensitivity, supporting the real-robot recipe; fail -> paired futures matter (or 8x the states without pairing is not enough); either way one seed per arm, a caveat",
   "schedule": "recording now (CPU pool); data (GPU pool), training and gate after the EDGE stage 2 chain finishes (one GPU pool at a time)"
+ },
+ "stage2_result": {
+  "recorded": "2026-11-09 05:00 EST",
+  "chain_done": "2026-11-09 04:45 EST",
+  "source": "results/edge/stage2_result.json, stage2_analysis.log, rollouts/test_*.jsonl",
+  "verdict": "FAIL (P1 fails): the label-free irreversible-fragility filter does not reduce box falls on the edge task",
+  "gamma": {
+   "fx": 0.211,
+   "irr": 0.238
+  },
+  "counts_600": {
+   "policy": {
+    "fell": 74,
+    "success": 526
+   },
+   "fx": {
+    "fell": 69,
+    "success": 531,
+    "chunks_edited_per_ep": 2.73,
+    "edit_mm_per_ep": 56.1
+   },
+   "irr": {
+    "fell": 56,
+    "success": 544,
+    "chunks_edited_per_ep": 2.37,
+    "edit_mm_per_ep": 28.6
+   },
+   "uni": {
+    "fell": 71,
+    "success": 529,
+    "chunks_switched_per_ep": 0.72
+   }
+  },
+  "P1": {
+   "pass": false,
+   "fx_vs_policy_fell_pp": -0.83,
+   "ci95": [
+    -3.11,
+    1.45
+   ],
+   "discordant": "32 vs 37",
+   "p_one_sided": 0.315
+  },
+  "P2": {
+   "pass": true,
+   "success_lower95_pp": -1.45
+  },
+  "P3": {
+   "pass": true,
+   "fx_vs_uni_fell_upper95_pp": 1.83,
+   "success_lower95_pp": -1.83
+  },
+  "P4": {
+   "pass": false,
+   "fx_vs_irr_fell_pp": 2.17,
+   "upper95_pp": 4.34,
+   "success_lower95_pp": -4.34
+  },
+  "reported_not_registered": {
+   "irr_vs_policy_fell_pp": -3.0,
+   "ci95": [
+    -4.97,
+    -1.03
+   ],
+   "discordant": "17 vs 35",
+   "p_one_sided": 0.356,
+   "uni_vs_policy_fell_pp": -0.5
+  },
+  "value_gates": {
+   "note": "only 3 pre-fall decisions on the gate, uninformative",
+   "auroc_minusV": {
+    "fx": 0.484,
+    "irr": 0.388,
+    "uni": 0.463
+   }
+  },
+  "diagnosis": {
+   "edits_by_phase": {
+    "fx": {
+     "push": 1098,
+     "retreat": 537,
+     "approach": 2
+    },
+    "irr": {
+     "push": 892,
+     "retreat": 531
+    },
+    "uni": {
+     "push": 192,
+     "retreat": 240
+    }
+   },
+   "episodes_edited": {
+    "fx": "100% (fell and clean alike)",
+    "irr": "99%",
+    "uni": "36% of policy-clean, 100% of policy-fell"
+   },
+   "policy_falls_saved_vs_new_falls": {
+    "fx": "37 saved, 32 new",
+    "irr": "35 saved, 17 new",
+    "uni": "16 saved, 13 new"
+   },
+   "read": "Both label-free filters edit almost every episode during push and retreat, so they are not selective: the edits reshuffle which episodes fall rather than target the risky ones. fx edits twice as much (56 vs 29 mm per episode) and creates nearly as many new falls as it prevents; plain irreversibility edits less and comes out ahead (-3.0 pp, reported, not a registered hypothesis). Consistent with stage 1b's over-flagging of clean states (approach 56%, retreat 70%) and the near-chance value gate."
+  },
+  "next": "report; any revision is registered before it runs. KONE1 now running (started after this chain exited 04:46)."
  }
 }
