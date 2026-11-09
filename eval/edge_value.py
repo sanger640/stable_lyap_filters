@@ -17,8 +17,9 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "eval"), str(ROOT / "src")]
-V1 = Path(os.environ.get("EDGE_V1", ROOT / "results/program_b/edge_v1"))      # EDGE_V1: smoke-test folder
-os.environ.setdefault("LSF_OUT", str(V1 / "lsf")); os.environ.setdefault("LSF_WM", str(V1 / "model" / "model_EDGE.pt"))
+V1 = Path(os.environ.get("EDGE_V1", ROOT / "results/program_b/edge_v1"))      # EDGE_V1: smoke-test folder (KONE1 stage 2: edge_k1)
+NAME = os.environ.get("EDGE_WM_NAME", "EDGE")                                   # KONE1 stage 2: EDGE_K1
+os.environ.setdefault("LSF_OUT", str(V1 / "lsf")); os.environ.setdefault("LSF_WM", str(V1 / "model" / f"model_{NAME}.pt"))
 os.environ.setdefault("MUJOCO_GL", "egl")
 import edge_task as E  # noqa: E402
 import edge_wm as EW  # noqa: E402
@@ -27,17 +28,18 @@ import pour_wm as PW  # noqa: E402
 
 PW.V1 = V1                                          # Gauss-TE / load_split read the edge futures
 PV.V1, PV.LSF_DIR, PV.RESULTS = V1, V1 / "lsf", Path(os.environ.get("EDGE_RESULTS", ROOT / "results/edge"))
-PV.WM = V1 / "model" / "model_EDGE.pt"
-PV.ENS = [V1 / "model" / f"model_EDGE_E{k}.pt" for k in (1, 2)]
+PV.WM = V1 / "model" / f"model_{NAME}.pt"
+PV.ENS = [V1 / "model" / f"model_{NAME}_E{k}.pt" for k in (1, 2)]
 RESULTS, LSF_DIR = PV.RESULTS, PV.LSF_DIR
 
 
 def resets():
     LSF_DIR.mkdir(parents=True, exist_ok=True)
     Z, G, Pl, M, keys = [], [], [], [], []
-    for p in sorted((V1 / "train").glob("ep*_s*.npz")):
-        if p.name.endswith(".tmp.npz"):
-            continue
+    files = [p for p in sorted((V1 / "train").glob("ep*_s*.npz")) if not p.name.endswith(".tmp.npz")]
+    if os.environ.get("EDGE_RESETS_N"):                # KONE1 stage 2: a seeded subset, as many starts as model_EDGE's
+        files = [files[i] for i in sorted(np.random.default_rng(20261109).choice(len(files), int(os.environ["EDGE_RESETS_N"]), replace=False))]
+    for p in files:
         e, c = int(p.stem.split("_s")[0][2:]), int(p.stem.split("_s")[1])
         with np.load(p) as f:
             Z.append(f["z0"])
@@ -84,7 +86,7 @@ def ens():
     import fast_train as ft
     states = PW.load_split("train"); te = PW.gauss_te(); F = sum(len(s["z"]) for s in states)
     for k in (1, 2):
-        ft.train(f"EDGE_E{k}", V1 / "model", states, lambda rng, b: rng.integers(F, size=b), seed=k, start_fn=te)
+        ft.train(f"{NAME}_E{k}", V1 / "model", states, lambda rng, b: rng.integers(F, size=b), seed=k, start_fn=te)
         print("ensemble member", k, flush=True)
 
 

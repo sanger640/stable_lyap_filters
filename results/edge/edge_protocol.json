@@ -314,5 +314,20 @@
   },
   "read": "Single trajectories with execution noise, over 8x more starts, give the same fork sensitivity on pushes as paired futures: same forks flagged and same clean-push flags, AUROC 0.02-0.04 lower. Free-space over-flagging stays (retreat worse, approach better). Supports the real-robot recipe (one recorded trajectory per start). One seed per arm.",
   "files": "results/edge/result_wm_rows_EDGE_K1_1b.json, result_wm_rows_EDGE_K1_s1.json, wm_rows_EDGE_K1_*.json, kone1/*.log, kone1_chain.log"
+ },
+ "kone1_stage2": {
+  "registered": "2026-11-09 16:45 EST, before any KONE1 stage-2 label, value, calibration or episode exists (user request: 'run kone1 through the stage 2 filter test too')",
+  "question": "does the 1-future-per-start world model (model_EDGE_K1) give closed-loop filters as good as model_EDGE's on the edge task?",
+  "method": "edge stage 2 exactly as registered (stage2 entry: same code, adapters, recipe, calibration rule, cal episodes 65000-65099, 2x noise), with model_EDGE_K1 in place of model_EDGE everywhere: undo-test threshold, labels, margins, value training, filter imagination; ensemble = model_EDGE_K1 + 2 more seeds trained on K1's own data (seeds 1, 2); Gauss-TE = K1's own; UNISafe fall labels by replaying K1's own training futures. Value-training starts (resets) = a seeded random 3000 of K1's 24000 starts (rng 20261109), as many as model_EDGE's, so the label/value budget matches. Folders: results/program_b/edge_k1/lsf, results/edge/k1; switches EDGE_WM_NAME=EDGE_K1, EDGE_RESETS_N=3000 (defaults unchanged).",
+  "test": "arms k1fx, k1irr, k1uni on seeds 66000-66599 (eval/edge_filter.py, tags test_k1*), paired with stage 2's policy / fx / irr / uni runs (same seeds, perception draws and execution noise).",
+  "hypotheses": {
+   "H1 (primary)": "k1irr non-inferior to irr (model_EDGE): box-fell upper 95% bound of the paired difference < +3 pp AND success lower bound > -5 pp (stage 2's P3/P4 rule). irr is primary because it was stage 2's best arm.",
+   "H2": "k1fx non-inferior to fx (same rule)",
+   "H3": "k1uni non-inferior to uni (same rule)"
+  },
+  "reported": "each K1 arm vs policy (fell, McNemar one-sided); counts, edits; gamma; offline margin and value gates (results/edge/k1/irrm2_result_*.json, vgate_*.json).",
+  "reading": "H1-H3 pass -> single-trajectory data suffices through the whole filter pipeline, not just the fork gate; fail -> report which arm loses. One seed per arm.",
+  "schedule": "single-process steps (resets, lfmargin, thr, labels, held, margins) now alongside the POUR stage2_irr chain; fall labels, ensemble, values and test pools after that chain exits (scripts/run_kone1s2.sh).",
+  "files": "results/edge/kone1_stage2_result.json, kone1_stage2_analysis.log, k1/, rollouts/test_k1*.jsonl, calib_k1{fx,irr}.json, k1_s2 chain log results/edge/kone1s2_chain.log"
  }
 }
