@@ -150,5 +150,28 @@
   "early_read": "reported, not blocking: from the margin step (results/pour/irrm2_result_nsif16.json): grading_policy_action_auc_pre_vs_safe.true_r = AUROC of the raw undo residual of the expert's own move on gate decisions 1-3 chunks before an episode's first spill vs never-spilling episodes (is the irreversibility signal visible in model_POUR's latent at all?), and held_spearman. Reference: edge 0.749.",
   "risk_noted": "the top camera misses or occludes some spilled balls (diag1 notes), so the undo residual may not see every spill; a side-camera world model would be a separately registered revision, not run here.",
   "scheduling": "single-process steps that need no pool (resets, lfmargin, thr, labels, held, margin, irr_margin) run now beside the EDGE stage-2 chain; the rest (record_cal, policy arm, spill labels, ensemble, values, gates, calibration, test arms, analysis) waits until the EDGE stage-2 and KONE1 chains have exited (one GPU pool at a time)."
+ },
+ "stage2_irr_early": {
+  "recorded": "2026-11-09 02:45 EST",
+  "source": "results/pour/irrm2_result_nsif16.json (margin step done 01:53)",
+  "grading_policy_action_auc_pre_vs_safe": {
+   "true_r": 0.487,
+   "hat": 0.435
+  },
+  "held_spearman": 0.892,
+  "held_auc_hat_vs_true_flag": 0.902,
+  "edge_reference_true_r": 0.749,
+  "counts": {
+   "policy_decisions": 738,
+   "safe_episode_decisions": 462,
+   "pre_spill_1to3_chunks": 45
+  },
+  "lead_time_breakdown_true_r_auroc": {
+   "spill_chunk_itself_0": 0.726,
+   "1-3_ahead (registered)": 0.487,
+   "4-6_ahead": 0.372,
+   "7+_ahead": 0.63
+  },
+  "read": "Near chance. The margin fits the undo-test labels well (spearman 0.89), but the undo residual itself does not separate the policy's moves 1-3 chunks before a spill from moves in spill-free episodes; it only rises in the chunk where the spill happens. So the filter is unlikely to act early enough. Not blocking (registered as a report); the chain continues to the closed-loop test after the edge chains."
  }
 }
