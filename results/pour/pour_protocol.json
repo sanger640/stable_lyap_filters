@@ -142,5 +142,13 @@
  "pour_conclusion": {
   "written": "2026-11-08 11:33 EST",
   "summary": "no pour variant passes the representation ceiling (base top 0.48, base side 0.37, big balls 0.34 with 0.3% forks, tipping glass 0.49), while the same real-future check on Jenga catches 97.5% of forks at 3.7% false alarms (results/jenga/lookahead_ceiling.json). Pour forks are small scattered spills or slow leans next to large irrelevant ball-flow variation; scooping is granular in the same way. Per the user's instruction, next: the edge-push task, with the ceiling check in its stage 0."
+ },
+ "stage2_irr": {
+  "registered": "2026-11-08 22:31 EST, before any pour stage-2 step, value, calibration or episode exists",
+  "why": "user instruction 2026-11-08: run the irreversible-fragility filter on pour. The split test is the wrong tool for spills (graded, scattered, sometimes a slow lean: stage 1 and every ceiling check failed), but the stage-2 filter never uses it: fx is built on undo-test (irreversibility) labels, which a spill fails whether 1 or 5 balls leave. So the stage-1 split-test gate is waived for stage 2.",
+  "method": "stage2 exactly as registered (scene base: 30 mm bowl, 24 balls, top camera, model_POUR; fx / irr / UNISafe values, ACAL1 gamma, 600 paired test episodes 55000-55599, P1-P4, verdict rule unchanged) via scripts/run_pour2_irr.sh: the W_PASS wait is the only change.",
+  "early_read": "reported, not blocking: from the margin step (results/pour/irrm2_result_nsif16.json): grading_policy_action_auc_pre_vs_safe.true_r = AUROC of the raw undo residual of the expert's own move on gate decisions 1-3 chunks before an episode's first spill vs never-spilling episodes (is the irreversibility signal visible in model_POUR's latent at all?), and held_spearman. Reference: edge 0.749.",
+  "risk_noted": "the top camera misses or occludes some spilled balls (diag1 notes), so the undo residual may not see every spill; a side-camera world model would be a separately registered revision, not run here.",
+  "scheduling": "single-process steps that need no pool (resets, lfmargin, thr, labels, held, margin, irr_margin) run now beside the EDGE stage-2 chain; the rest (record_cal, policy arm, spill labels, ensemble, values, gates, calibration, test arms, analysis) waits until the EDGE stage-2 and KONE1 chains have exited (one GPU pool at a time)."
  }
 }
