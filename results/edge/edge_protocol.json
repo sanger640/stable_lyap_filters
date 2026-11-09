@@ -246,5 +246,73 @@
    "read": "Both label-free filters edit almost every episode during push and retreat, so they are not selective: the edits reshuffle which episodes fall rather than target the risky ones. fx edits twice as much (56 vs 29 mm per episode) and creates nearly as many new falls as it prevents; plain irreversibility edits less and comes out ahead (-3.0 pp, reported, not a registered hypothesis). Consistent with stage 1b's over-flagging of clean states (approach 56%, retreat 70%) and the near-chance value gate."
   },
   "next": "report; any revision is registered before it runs. KONE1 now running (started after this chain exited 04:46)."
+ },
+ "kone1_result": {
+  "recorded": "2026-11-09 07:45 EST",
+  "chain_done": "2026-11-09 07:10 EST",
+  "verdict": "PASS: model_EDGE_K1 (1 future per start, 24000 starts) is non-inferior to model_EDGE (8 futures per start, 3000 starts) on the primary gate",
+  "training": "7500 steps, final loss 0.0060 (model_EDGE 0.0067); fast_train flags it undertrained (as model_EDGE)",
+  "primary_stage1b_gate_63200_63239": {
+   "states": 235,
+   "forks": 56,
+   "clean_pushes": 49,
+   "auroc_D30_vs_fork": {
+    "K1": 0.8975,
+    "EDGE": 0.9212,
+    "diff": -0.024,
+    "bar": ">= -0.05",
+    "pass": true
+   },
+   "forks_flagged": {
+    "K1": 0.9643,
+    "EDGE": 0.9643,
+    "pass": true
+   },
+   "clean_pushes_flagged": {
+    "K1": 0.1837,
+    "EDGE": 0.1837,
+    "pass": true
+   }
+  },
+  "secondary_stage1_gate_63100_63139": {
+   "states": 245,
+   "forks": 62,
+   "auroc": {
+    "K1": 0.9061,
+    "EDGE": 0.9507
+   },
+   "forks_flagged": {
+    "K1": 0.9839,
+    "EDGE": 0.9677
+   },
+   "clean_pushes_flagged": {
+    "K1": 0.0698,
+    "EDGE": 0.0698
+   }
+  },
+  "clean_free_space_flags_reported": {
+   "primary": {
+    "approach": {
+     "K1": 0.413,
+     "EDGE": 0.556
+    },
+    "retreat": {
+     "K1": 0.9,
+     "EDGE": 0.7
+    }
+   },
+   "secondary": {
+    "approach": {
+     "K1": 0.46,
+     "EDGE": 0.571
+    },
+    "retreat": {
+     "K1": 0.908,
+     "EDGE": 0.724
+    }
+   }
+  },
+  "read": "Single trajectories with execution noise, over 8x more starts, give the same fork sensitivity on pushes as paired futures: same forks flagged and same clean-push flags, AUROC 0.02-0.04 lower. Free-space over-flagging stays (retreat worse, approach better). Supports the real-robot recipe (one recorded trajectory per start). One seed per arm.",
+  "files": "results/edge/result_wm_rows_EDGE_K1_1b.json, result_wm_rows_EDGE_K1_s1.json, wm_rows_EDGE_K1_*.json, kone1/*.log, kone1_chain.log"
  }
 }
