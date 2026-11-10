@@ -453,5 +453,18 @@
   },
   "read": "At low thresholds the stop fires in about a quarter of episodes without preventing falls (the box is already going over when V' drops that far) and blocks some otherwise successful pushes; on dev, higher thresholds cut falls (16 -> 4 at 0.5) only by stopping most episodes too early (successes 84 -> 49). The value's level sets do not line up with a usable stopping point. Next: VCHK1, the value against the true distance to the edge and true recoverability.",
   "files": "results/edge/estop1_result.json, estop1_dev.json, rollouts/estop_*.jsonl"
+ },
+ "vchk1": {
+  "registered": "2026-11-09 23:34 EST, before any VCHK1 episode (a 4-episode mechanical smoke test on seeds 1000-1003 was run and deleted; it showed the box advancing about 2 cm per model step near the edge)",
+  "question": "is the learned value a reachability value on the edge task: does it fall as the box nears the edge, is its safe set (V > 0) actually recoverable by its own safety actor, and does it separate recoverable from unrecoverable states? (user: reachability should encode the lead time)",
+  "method": "eval/edge_vcheck.py: the expert alone on fresh seeds 73000-73149 (2x noise, edge_filter's noise stream). At every model step of the push / retreat phases with the box up: true overhang, V(z, g) of stage 2's fx and irr values; then from a simulator snapshot, under one shared draw of 2x execution noise, 30 commands + settle of (a) stop: hold the hand where it is, (b) each value's own safety actor in closed loop (camera latent every model step). Descriptive; no filter, no training.",
+  "criteria (per value, push-phase rows; fx primary)": {
+   "R1": "Spearman(V, true overhang) <= -0.5",
+   "R2": "from rows with V > 0, the box falls under the value's own actor in <= 5%",
+   "R3": "AUROC of -V for 'unrecoverable' (falls even under stop) >= 0.80"
+  },
+  "reported": "V and fall rates (policy / stop / actor) by overhang bin; in falling episodes, by model steps before the fall's onset: V, share V <= 0, share saved by stop / by the actor, overhang; AUROC of the true overhang for unrecoverable (the ceiling a state-based value could reach).",
+  "reading": "all pass -> the value is a usable reachability value and the failure is in how the filter uses it; R1/R3 fail -> the value's level sets do not track the brink (training problem: coverage near the edge, noise in the backup); R2 fails -> its safe set is unsound; if stop itself cannot save the box one model step before onset, the time step is too coarse for any filter at this push speed.",
+  "files": "results/edge/vchk1_rows.jsonl, vchk1_result.json, vchk1.log"
  }
 }
