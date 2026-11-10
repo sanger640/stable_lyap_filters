@@ -338,5 +338,72 @@
   },
   "read": "Unlike edge push, lower noise does not help on pour: the expert still spills in 4.5% of episodes and both filters reshuffle spills (20 prevented, 18-20 added). Consistent with the undo score not seeing spills at all (stage2_irr_early, stage2_tilt_early), not with noise being the obstacle.",
   "files": "results/pour/stage2_result_1x.json, nx1_analysis.log, rollouts/test_*_1x.jsonl"
+ },
+ "stage2_tilt_result": {
+  "recorded": "2026-11-10 13:05 EST",
+  "chain_done": "2026-11-10 12:53 EST",
+  "verdict": "FAIL (T1, T2, T3 fail): putting the cup tilt in the undo test, the actor and the edit does not reduce spills",
+  "gamma": {
+   "tilt_irreversible_fragility": 0.048,
+   "tilt_plain_irreversibility": 0.054
+  },
+  "counts_600 (spill / success / chunks edited / tilt edit per episode)": {
+   "expert": [
+    79,
+    514,
+    0,
+    0
+   ],
+   "irreversible_fragility_xyz": [
+    82,
+    501,
+    2.66,
+    0
+   ],
+   "plain_irreversibility_xyz": [
+    71,
+    511,
+    2.72,
+    0
+   ],
+   "irreversible_fragility_tilt": [
+    84,
+    496,
+    3.08,
+    0.961
+   ],
+   "plain_irreversibility_tilt": [
+    83,
+    501,
+    2.87,
+    0.708
+   ]
+  },
+  "T1": {
+   "pass": false,
+   "spill_diff_pp": 0.83,
+   "discordant": "45 vs 40",
+   "p_one_sided": 0.74
+  },
+  "T2": {
+   "pass": false,
+   "success_diff_pp": -3.0,
+   "lower95_pp": -5.71
+  },
+  "T3": {
+   "pass": false,
+   "spill_diff_pp": 0.67,
+   "p_one_sided": 0.71
+  },
+  "T4": {
+   "pass": true,
+   "success_lower95_pp": -4.87
+  },
+  "value_gates_auroc": {
+   "irreversible_fragility": 0.438,
+   "plain_irreversibility": 0.401
+  },
+  "read": "The filters now do edit the tilt (0.7-1.0 of tilt command per episode) but spills do not move (84 / 83 vs the expert's 79) and successes drop 2-3 pp. With the early read (0.47) this closes the question: the missing tilt was a real gap, not the limiter; the undo score does not register balls leaving the cup. Pour stays closed for this monitor.",
+  "files": "results/pour/stage2_tilt_result.json, stage2_tilt_analysis.log, rollouts/test_t{fx,irr}.jsonl, calib_t{fx,irr}.json, tilt/"
  }
 }
