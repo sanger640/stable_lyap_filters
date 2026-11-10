@@ -153,7 +153,7 @@ def run(tag, seed0, n, workers=6):
 TARGET_SHARE = 0.074                     # ACAL1: ours90's check-failure share on the policy's own moves at 2x on Jenga
 
 
-def calib(key, value, tag="cal", n=1500):
+def calib(key, value, tag=os.environ.get("EDGE_CAL_TAG", "cal"), n=1500):
     """ACAL1's label-free barrier rule (as pour_filter.calib) on the edge calibration episodes' decisions whose box is
     still on the table -> results/edge/calib_<key>.json"""
     import torch

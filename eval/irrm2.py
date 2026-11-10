@@ -38,7 +38,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "eval"), str(ROOT / "src")]
 OUT = ROOT / "results/jenga"
-S, THR, N_FUT, SEED = 2.0, 1.3356, 64, 20261027
+S, THR, N_FUT, SEED = float(os.environ.get("IRRM_S", 2.0)), 1.3356, 64, 20261027   # IRRM_S: the undo test's noise scale (T1X: 1)
 NL = int(os.environ.get("IRRM_NL", 2))
 K_RAND = 3
 DD = 8 if os.environ.get("LSF_D4") == "1" else 6      # POUR tilt: d also carries the 2 steps' 4th-entry changes (lsf.D4)

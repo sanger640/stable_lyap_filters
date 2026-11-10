@@ -748,5 +748,21 @@
   },
   "read": "At the arm's measured noise the expert alone rarely fails (1.5%). Plain irreversibility prevents every one of the expert's 9 falls and adds 2; irreversible fragility prevents 5 and adds 7. Consistent with 2x being too hard for this task (the user's point) for plain irreversibility; irreversible fragility does not help at either noise. Small counts: 9 failures.",
   "files": "results/edge/stage2_result_1x.json, nx1_analysis.log, rollouts/test_*_1x.jsonl"
+ },
+ "t1x": {
+  "registered": "2026-11-10 12:30 EST, before any 1x-trained threshold, label, value, calibration or episode (user request: 'train at 1x for edge and queue it for plain and fragile irreversibility and unisafe')",
+  "question": "NX1 ran filters trained at 2x noise in a 1x world (plain irreversibility: 9 -> 2 falls of 600, reported). Does a filter trained at 1x do as well or better, and does NX1's result replicate on more episodes?",
+  "method": "edge stage 2's recipe with the noise scale set to 1 wherever the filter is built: undo-test labels and threshold (perception and execution noise x 1; IRRM_S=1), value training's imagined execution noise (LSF_ALEA_SCALE=1; UNISafe's too), gamma by the ACAL1 rule on 100 new calibration episodes recorded at 1x (seeds 76500-76599). Unchanged and reused: model_EDGE and its 2 ensemble seeds (trained on 2x futures), reset states, the hold-spread state margin, UNISafe's fall labels and classifier (state labels from the 2x training futures), the gate episodes for the reported offline reads. Values in results/program_b/edge_v1/lsf_1x.",
+  "test": "fresh seeds 75000-76199 (1200 episodes, twice NX1's, because the expert fails in only ~1.5% at 1x), 1x noise, imagined execution noise 1x for every arm, paired: expert; irr1 / fx1 / uni1 = plain irreversibility, irreversible fragility, UNISafe trained at 1x; irr2 / fx2 / uni2 = stage 2's 2x-trained values with their 2x gammas (NX1's arms).",
+  "hypotheses": {
+   "Q1 (primary)": "irr1: fewer episodes where the box falls than the expert alone (exact McNemar, one-sided p < 0.05)",
+   "Q2": "irr1 success non-inferior to the expert (lower 95% bound > -5 pp)",
+   "Q3": "fx1 (irreversible fragility at 1x): fewer falls than the expert (same test)",
+   "Q4": "uni1: fewer falls than the expert (same test)",
+   "Q5 (replication of NX1)": "irr2: fewer falls than the expert (same test)"
+  },
+  "reported": "1x-trained vs 2x-trained per filter (paired falls and successes), irreversible fragility vs plain irreversibility at 1x, edits per episode, gammas, offline margin and value reads.",
+  "files": "results/edge/t1x_result.json, t1x_analysis.log, t1x/, rollouts/t1x_*.jsonl, calib_{fx1x,irr1x}.json; scripts/run_edge1x.sh; log results/edge/edge1x_chain.log",
+  "schedule": "cal recording, threshold, labels, held, margins now (single processes / CPU pool); value training and test pools after the POUR stage2_tilt chain exits"
  }
 }

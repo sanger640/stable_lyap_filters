@@ -42,7 +42,7 @@ def record_job(args):
         return seed, "exists"
     sim = E.EdgeSim(); rec = []
     try:
-        res = E.run_episode(sim, seed, 2.0, mm / 1000, rec)
+        res = E.run_episode(sim, seed, float(os.environ.get("EDGE_NOISE", 2.0)), mm / 1000, rec)
         S = {"state": [r["snap"][0] for r in rec], "target": [r["snap"][1] for r in rec], "gripper": [r["snap"][2] for r in rec],
              "plan16": [np.vstack([np.r_[r["snap"][1], 1.0][None], r["plan"][:15]]).astype(np.float32) for r in rec],
              "chunk_index": [r["k"] for r in rec], "phase": [r["phase"] for r in rec]}

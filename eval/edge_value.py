@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "eval"), str(ROOT / "src")]
 V1 = Path(os.environ.get("EDGE_V1", ROOT / "results/program_b/edge_v1"))      # EDGE_V1: smoke-test folder (KONE1 stage 2: edge_k1)
 NAME = os.environ.get("EDGE_WM_NAME", "EDGE")                                   # KONE1 stage 2: EDGE_K1
-os.environ.setdefault("LSF_OUT", str(V1 / "lsf")); os.environ.setdefault("LSF_WM", str(V1 / "model" / f"model_{NAME}.pt"))
+os.environ.setdefault("LSF_OUT", os.environ.get("EDGE_LSF", str(V1 / "lsf"))); os.environ.setdefault("LSF_WM", str(V1 / "model" / f"model_{NAME}.pt"))
 os.environ.setdefault("MUJOCO_GL", "egl")
 import edge_task as E  # noqa: E402
 import edge_wm as EW  # noqa: E402
@@ -27,7 +27,7 @@ import pour_value as PV  # noqa: E402
 import pour_wm as PW  # noqa: E402
 
 PW.V1 = V1                                          # Gauss-TE / load_split read the edge futures
-PV.V1, PV.LSF_DIR, PV.RESULTS = V1, V1 / "lsf", Path(os.environ.get("EDGE_RESULTS", ROOT / "results/edge"))
+PV.V1, PV.LSF_DIR, PV.RESULTS = V1, Path(os.environ.get("EDGE_LSF", V1 / "lsf")), Path(os.environ.get("EDGE_RESULTS", ROOT / "results/edge"))   # T1X: lsf_1x
 PV.WM = V1 / "model" / f"model_{NAME}.pt"
 PV.ENS = [V1 / "model" / f"model_{NAME}_E{k}.pt" for k in (1, 2)]
 RESULTS, LSF_DIR = PV.RESULTS, PV.LSF_DIR
@@ -149,7 +149,7 @@ def value_irr(name="value_eirr16.pt"):
 
 def unisafe():
     os.environ["LSF_VALUE_NAME"] = "value_eunisafe.pt"
-    os.environ.update(LSF_CLF="classifier.pt", LSF_ALEA="8", LSF_ALEA_SCALE="2", LSF_UPDATES="60000")
+    os.environ.update(LSF_CLF="classifier.pt", LSF_ALEA="8", LSF_ALEA_SCALE=os.environ.get("EDGE_UNI_ALEA_SCALE", "2"), LSF_UPDATES="60000")
     for k in ("LSF_IRR_MARGIN", "LSF_MARGIN_MODE"):
         os.environ.pop(k, None)
     import importlib
