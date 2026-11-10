@@ -118,21 +118,27 @@ class ACTPolicy:
         return np.clip(a, -1, 1)
 
 
-def load_demos(path):
+def load_demos(paths, val_demos=10):
+    """Load one or more demo files. Returns arrays, episode starts / lengths, and a per-episode validation flag (the last
+    val_demos / n_files demos of each file)."""
     import h5py
-    L, Hd, P, A, starts, lens = [], [], [], [], [], []
-    with h5py.File(path, "r") as f:
-        n = 0
-        for i in range(f["data"].attrs["n_demos"]):
-            g = f[f"data/demo_{i}"]
-            L.append(g["left"][:]); Hd.append(g["hand"][:]); P.append(g["proprio"][:]); A.append(g["actions"][:])
-            starts.append(n); lens.append(len(A[-1])); n += lens[-1]
-    return np.concatenate(L), np.concatenate(Hd), np.concatenate(P), np.concatenate(A), np.array(starts), np.array(lens)
+    paths = [paths] if isinstance(paths, str) else list(paths)
+    L, Hd, P, A, starts, lens, val = [], [], [], [], [], [], []
+    n = 0
+    for path in paths:
+        with h5py.File(path, "r") as f:
+            nd = int(f["data"].attrs["n_demos"])
+            for i in range(nd):
+                g = f[f"data/demo_{i}"]
+                L.append(g["left"][:]); Hd.append(g["hand"][:]); P.append(g["proprio"][:]); A.append(g["actions"][:])
+                starts.append(n); lens.append(len(A[-1])); n += lens[-1]
+                val.append(i >= nd - val_demos // len(paths))
+    return np.concatenate(L), np.concatenate(Hd), np.concatenate(P), np.concatenate(A), np.array(starts), np.array(lens), np.array(val)
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--demos", default=os.path.join(OUT, "demos.hdf5"))
+    ap.add_argument("--demos", nargs="+", default=[os.path.join(OUT, "demos.hdf5")], help="one or more demo files (mixed training)")
     ap.add_argument("--out", default=os.path.join(OUT, "act.pt"))
     ap.add_argument("--steps", type=int, default=20000)
     ap.add_argument("--bs", type=int, default=64)
@@ -146,7 +152,7 @@ def main():
     torch.manual_seed(a.seed); np.random.seed(a.seed)
     dev = "cuda"
     t0 = time.time()
-    L, Hd, P, A, starts, lens = load_demos(a.demos)
+    L, Hd, P, A, starts, lens, val_ep = load_demos(a.demos, a.val_demos)
     N, K = len(A), a.chunk
     print(f"{len(starts)} demos, {N} steps, loaded in {time.time() - t0:.0f} s", flush=True)
     # chunk targets: pad past the episode end with a 'stay' action (zero motion, last gripper command), so the policy learns to hold after finishing
@@ -158,7 +164,7 @@ def main():
     stats = dict(a_mean=A.mean(0), a_std=np.maximum(A.std(0), 0.02), p_mean=P.mean(0), p_std=np.maximum(P.std(0), 1e-3))
     An = (A - stats["a_mean"]) / stats["a_std"]
     stay = np.zeros(7, dtype=np.float32)
-    val_mask = ep >= len(starts) - a.val_demos
+    val_mask = val_ep[ep]
     tr_idx, va_idx = np.where(~val_mask)[0], np.where(val_mask)[0]
     Lt, Ht = torch.from_numpy(L), torch.from_numpy(Hd)
     Pn = torch.from_numpy(((P - stats["p_mean"]) / stats["p_std"]).astype(np.float32))

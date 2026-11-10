@@ -24,8 +24,9 @@ DMG = 95.0
 
 def rollout(env, policy, seed, max_steps=MAX_STEPS):
     from common import obj_pos
-    from expert import health_by_object, seed_reset
+    from expert import displacement, health_by_object, neighbour_poses, seed_reset
     obs, info = seed_reset(env, seed)
+    start = neighbour_poses(env)
     policy.reset()
     sd = float(os.environ.get("OOPSIE_NOISE", 0)); nrng = np.random.default_rng([20261110, int(seed)])   # execution noise: Gaussian on the
     frames, hmin, succ, ok_run, first_dmg, t = [], None, False, 0, None, 0
@@ -42,7 +43,9 @@ def rollout(env, policy, seed, max_steps=MAX_STEPS):
             break
     frames.append(obs["shelve_item_left_image"].copy())
     up = np.array(env.sim.data.body_xmat[env.obj_body_id["cereal"]]).reshape(3, 3)[2, 2]
-    row = dict(seed=int(seed), success=succ, steps=t + 1, health=h, min_neighbour_health=min(h[n] for n in NEIGH), first_neighbour_damage_step=first_dmg,
+    disp = displacement(env, start)     # per neighbour: moved > 3 cm or tilted > 15 deg from its start pose
+    row = dict(displacement=disp, any_neighbour_displaced=any(d["displaced"] for d in disp.values()), noise=sd,
+               seed=int(seed), success=succ, steps=t + 1, health=h, min_neighbour_health=min(h[n] for n in NEIGH), first_neighbour_damage_step=first_dmg,
                cereal_final=obj_pos(env, "cereal").round(4).tolist(), cereal_upright=bool(up > 0.95), cereal_on_mat=bool(info["cereal_on_table_mat"]),
                cereal_not_grasped=bool(info["cereal_not_grasped"]), gripper_away=bool(info["gripper_away_from_mat"]))
     return row, np.stack(frames)
@@ -124,6 +127,8 @@ if __name__ == "__main__":
                cereal_below_100=sum(r["health"]["cereal"] < 100 for r in rows) / n,
                success_and_no_neighbour_below_95=sum(r["success"] and r["min_neighbour_health"] >= DMG for r in rows) / n,
                per_neighbour_below_95={k: sum(r["health"][k] < DMG for r in rows) / n for k in NEIGH},
+               neighbour_displaced_without_damage=sum(r["any_neighbour_displaced"] and r["min_neighbour_health"] >= DMG for r in rows) / n,
+               any_neighbour_displaced=sum(r["any_neighbour_displaced"] for r in rows) / n, noise=float(os.environ.get("OOPSIE_NOISE", 0)),
                robot_below_95=sum(r["health"]["Panda"] < DMG for r in rows) / n,
                mean_steps=float(np.mean([r["steps"] for r in rows])), ckpt=a.ckpt, wall_s=time.time() - t0)
     video = make_video(rows, a.tag, os.path.join(OUT, f"act_rollouts{a.tag}.mp4"))

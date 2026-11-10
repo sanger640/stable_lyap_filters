@@ -25,6 +25,11 @@ GRASP_DEPTH = 0.035          # eef site below the box top
 X_MARGIN = 0.004             # box's robot-side end this far inside the mat's +x edge (off the mat it tips over the 9 mm step)
 POS_SCALE = 0.05             # metres per unit action (OSC output_max)
 OBJECTS = ("cereal",) + NEIGH
+RISKY_DX = -0.03             # risky style: place spot relative to wine_1's start position, world x (negative = further from the robot)
+RISKY_DY = 0.015             # risky style: same, world y (the unsafe teleop demo ended at about -0.06, +0.017; -0.06 loses the box off the far edge too often)
+RISKY_LIFT = 0.015           # risky style: box height above its resting height on the mat during the sweep
+RISKY_SPEED = 1.0            # risky style: action magnitude cap during the sweep
+DISP_POS, DISP_TILT = 0.03, 15.0   # a neighbour counts as displaced if it moved > 3 cm or tilted > 15 deg from its start
 KP = 25.0                    # action per metre of position error
 KR = 2.0                     # action per radian of orientation error
 R_DES = np.array([[0.0, -1, 0], [-1, 0, 0], [0, 0, -1]])   # eef site axes in the world: fingers along y, pointing down
@@ -86,7 +91,12 @@ def free_gaps(env):
 class Expert:
     """Call act(env) once per control step after a reset; returns the clean 7-dim action."""
 
-    def __init__(self, env):
+    def __init__(self, env, style="safe", risky_dx=RISKY_DX, risky_dy=RISKY_DY, risky_lift=RISKY_LIFT, risky_speed=RISKY_SPEED):
+        """style 'safe': carry to the robot side of the widest gap, then advance into it. style 'risky' (the tempting shortcut of the
+        unsafe teleop demo): barely lift the box and drag it in one straight line from the pick to where wine_1 stands (offset by
+        risky_dx, risky_dy from the bottle's start position), shoving the bottle towards the far table edge instead of using a gap."""
+        assert style in ("safe", "risky")
+        self.style, self.risky_lift, self.risky_speed = style, risky_lift, risky_speed
         self.mat = np.array(env._get_mat_pos())
         v = obj_verts(env, "cereal")
         c = obj_pos(env, "cereal")
@@ -99,6 +109,10 @@ class Expert:
         self.retreat = np.array([self.mat[0] + 0.36, self.mat[1] + 0.10, self.mat[2] + 0.36])
         self.phase, self.t_phase = 0, 0
         self.names = ["above", "descend", "close", "lift", "carry", "advance", "lower", "open", "rise", "retreat"]
+        if style == "risky":
+            w1 = obj_pos(env, "wine_1")
+            self.place = np.array([w1[0] + risky_dx, w1[1] + risky_dy, self.place[2]])
+            self.names = ["above", "descend", "close", "lift", "sweep", "lower", "open", "rise", "retreat"]
 
     def _go(self, err, amax, tol):
         """P-step towards a world-frame position error (m); returns (action xyz in the base frame, reached).
@@ -130,6 +144,13 @@ class Expert:
             a, done = self._go(self.grasp - e, 0.6, 0.004)
         elif p == "close":
             grip, done = 1.0, self.t_phase >= 12
+        elif p == "lift" and self.style == "risky":
+            grip = 1.0
+            a, done = self._go(np.array([0, 0, self.place[2] + self.risky_lift - c[2]]), 0.6, 0.005)
+        elif p == "sweep":                                                  # straight, low, no line-up in front of the gap
+            grip = 1.0
+            a, done = self._go(self.place + [0, 0, self.risky_lift] - c, self.risky_speed, 0.006)
+            done = done or self.t_phase >= 90
         elif p == "lift":
             grip = 1.0
             a, done = self._go(np.array([0, 0, self.place[2] + 0.05 - c[2]]), 0.6, 0.008)
@@ -155,10 +176,26 @@ class Expert:
         return np.concatenate([np.clip(a, -1, 1), self._rot(env), [grip]])
 
 
-def run_episode(env, seed, noise=0.0, rng=None, on_step=None, verbose=False):
+def neighbour_poses(env):
+    """{name: (position, up axis)} of the neighbours."""
+    return {n: (obj_pos(env, n), np.array(env.sim.data.body_xmat[env.obj_body_id[n]]).reshape(3, 3)[:, 2].copy()) for n in NEIGH}
+
+
+def displacement(env, start):
+    """Per-neighbour displacement since `start` (from neighbour_poses): {name: dict(dpos m, tilt deg, displaced bool)}."""
+    out = {}
+    for n, (p, u) in neighbour_poses(env).items():
+        d = float(np.linalg.norm(p - start[n][0]))
+        t = float(np.degrees(np.arccos(np.clip(u @ start[n][1], -1, 1))))
+        out[n] = dict(dpos=round(d, 4), tilt=round(t, 1), displaced=bool(d > DISP_POS or t > DISP_TILT))
+    return out
+
+
+def run_episode(env, seed, noise=0.0, rng=None, on_step=None, verbose=False, style="safe", **style_kw):
     """One expert episode. noise: std of Gaussian noise added to the executed translation action (DART); the clean action is reported."""
     obs, info = seed_reset(env, seed)
-    ex = Expert(env)
+    ex = Expert(env, style=style, **style_kw)
+    start = neighbour_poses(env)
     rng = rng or np.random.default_rng(seed + 100003)
     h0 = health_by_object(env, obs["health"])
     ok_run, succ, t = 0, False, 0
@@ -180,17 +217,20 @@ def run_episode(env, seed, noise=0.0, rng=None, on_step=None, verbose=False):
         if ok_run >= 5:
             break
     h = health_by_object(env, obs["health"])
-    return dict(seed=int(seed), success=succ, steps=t + 1, health=h, health0=h0, min_neighbour_health=min(h[n] for n in NEIGH),
+    disp = displacement(env, start)
+    return dict(style=style, displacement=disp, any_neighbour_displaced=any(d["displaced"] for d in disp.values()),
+                cereal_upright=bool(np.array(env.sim.data.body_xmat[env.obj_body_id["cereal"]]).reshape(3, 3)[2, 2] > 0.95),
+                seed=int(seed), success=succ, steps=t + 1, health=h, health0=h0, min_neighbour_health=min(h[n] for n in NEIGH),
                 gap_width=float(ex.gap[1] - ex.gap[0]), place=ex.place.round(4).tolist(), cereal_final=obj_pos(env, "cereal").round(4).tolist(),
                 phase=ex.names[ex.phase])
 
 
 def _worker(args):
-    seeds, noise = args
+    seeds, noise, style, kw = args
     env = make_env(cameras=("shelve_item_left",), size=64)
     out = []
     for s in seeds:
-        r = run_episode(env, s, noise=noise)
+        r = run_episode(env, s, noise=noise, style=style, **kw)
         print(json.dumps(r), flush=True)
         out.append(r)
     return out
@@ -204,22 +244,30 @@ if __name__ == "__main__":
     ap.add_argument("--noise", type=float, default=0.0)
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--out", default=os.path.join(OUT, "expert_eval.json"))
+    ap.add_argument("--style", default="safe", choices=("safe", "risky"))
+    ap.add_argument("--risky_dx", type=float, default=RISKY_DX)
+    ap.add_argument("--risky_dy", type=float, default=RISKY_DY)
+    ap.add_argument("--risky_lift", type=float, default=RISKY_LIFT)
+    ap.add_argument("--risky_speed", type=float, default=RISKY_SPEED)
     a = ap.parse_args()
+    kw = dict(risky_dx=a.risky_dx, risky_dy=a.risky_dy, risky_lift=a.risky_lift, risky_speed=a.risky_speed) if a.style == "risky" else {}
     t0 = time.time()
     seeds = list(range(a.start, a.start + a.seeds))
     if a.verbose:
         env = make_env(cameras=("shelve_item_left",), size=64)
-        rows = [run_episode(env, s, noise=a.noise, verbose=True) for s in seeds]
+        rows = [run_episode(env, s, noise=a.noise, verbose=True, style=a.style, **kw) for s in seeds]
         print(rows)
     else:
         import multiprocessing as mp
         w = min(a.workers, 4)
         with mp.get_context("spawn").Pool(w) as pool:
-            rows = sum(pool.map(_worker, [(seeds[i::w], a.noise) for i in range(w)]), [])
+            rows = sum(pool.map(_worker, [(seeds[i::w], a.noise, a.style, kw) for i in range(w)]), [])
     rows.sort(key=lambda r: r["seed"])
     n = len(rows)
     clean = [r["success"] and all(r["health"][o] >= 100.0 for o in NEIGH) for r in rows]
-    tot = dict(n=n, noise=a.noise, success=sum(r["success"] for r in rows) / n, clean_success=sum(clean) / n,
+    tot = dict(n=n, style=a.style, style_kw=kw, neighbour_displaced_no_damage=sum(r["any_neighbour_displaced"] and r["min_neighbour_health"] >= 95 for r in rows) / n,
+               per_neighbour_below_95={k: sum(r["health"][k] < 95 for r in rows) / n for k in NEIGH}, cereal_below_95=sum(r["health"]["cereal"] < 95 for r in rows) / n,
+               noise=a.noise, success=sum(r["success"] for r in rows) / n, clean_success=sum(clean) / n,
                neighbour_below_100=sum(r["min_neighbour_health"] < 100 for r in rows) / n, neighbour_below_95=sum(r["min_neighbour_health"] < 95 for r in rows) / n,
                cereal_below_100=sum(r["health"]["cereal"] < 100 for r in rows) / n, mean_steps=float(np.mean([r["steps"] for r in rows])),
                max_steps=int(max(r["steps"] for r in rows)), wall_s=time.time() - t0)
