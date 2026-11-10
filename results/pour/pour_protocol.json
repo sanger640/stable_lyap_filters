@@ -296,5 +296,47 @@
   "note": "values and gammas were trained / calibrated at 2x; a filter fully retrained at 1x is not tested here.",
   "files": "stage2_result_1x.json, nx1_analysis.log, rollouts/test_*_1x.jsonl; scripts/run_nx1.sh; log results/edge/nx1_chain.log",
   "test": "fresh seeds 56000-56599: expert, irreversible fragility, plain irreversibility (xyz-only filters of stage2_irr; UNISafe not run, degenerate)"
+ },
+ "nx1_result": {
+  "recorded": "2026-11-10 11:34 EST",
+  "pour_done": "2026-11-10 11:20 EST",
+  "verdict": "P1 FAIL: at 1x noise neither filter reduces spills on pour",
+  "counts_600 (spill / success / chunks edited)": {
+   "expert": [
+    27,
+    572,
+    0
+   ],
+   "irreversible_fragility": [
+    29,
+    565,
+    1.56
+   ],
+   "plain_irreversibility": [
+    27,
+    566,
+    1.74
+   ]
+  },
+  "P1": {
+   "pass": false,
+   "spill_diff_pp": 0.33,
+   "discordant": "20 vs 18",
+   "p_one_sided": 0.69
+  },
+  "P2": {
+   "pass": true,
+   "success_lower95_pp": -2.96
+  },
+  "P3": "not run",
+  "P4": {
+   "pass": true
+  },
+  "plain_irreversibility_vs_expert (reported)": {
+   "spill_diff_pp": 0.0,
+   "discordant": "20 vs 20"
+  },
+  "read": "Unlike edge push, lower noise does not help on pour: the expert still spills in 4.5% of episodes and both filters reshuffle spills (20 prevented, 18-20 added). Consistent with the undo score not seeing spills at all (stage2_irr_early, stage2_tilt_early), not with noise being the obstacle.",
+  "files": "results/pour/stage2_result_1x.json, nx1_analysis.log, rollouts/test_*_1x.jsonl"
  }
 }

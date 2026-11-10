@@ -1,0 +1,29 @@
+{
+ "task": "OopsieVerse (RSS 2026, UT Austin; arXiv 2606.31993) as a fourth benchmark, RoboCasa/MuJoCo half",
+ "user_request": "2026-11-10: 'i feel we really have to use oopsieverse'; 'start the oopsieverse stage 0 check'; 'do 123'",
+ "install": {
+  "where": "/home/corey/wksp/oopsieverse (repo at its main branch, robosuite aaa8b9b, robocasa 97a4060, uv venv python 3.10, PYTHONNOUSERSITE=1); scripts/install_oopsieverse_rc.sh",
+  "done": "2026-11-10 11:34 EST",
+  "fixes": "no conda / python3-venv on this machine -> uv venv; download_demos.py needs 'yes y'; the repo ships no resources/camera_states/shelve_item_{1,2}.json -> written by hand (lookat [4.0,-3.05,1.0], distance 1.25, elevation -28, azimuth 0 / 320); no ffmpeg binary -> own video composer eval/oopsie_demo_video.py from the playback files",
+  "released": "code; one safe + one unsafe teleop demo per RoboCasa task (28 files); the paper's 90-demo sets for 5 tasks (not downloaded yet); no policy checkpoints found"
+ },
+ "demo_check (exploratory, 1 safe + 1 unsafe teleop demo per task, results/oopsie/demo_health.json)": {
+  "shelve_item": "fixed-base Panda places a cereal box on a mat beside two wine bottles, a wineglass and a flour bag. Unsafe demo: wine bottle 1 is knocked away (health 0 at frame 720 of 877; the bottle is gone from the mat afterwards: visible, lasting), cereal 87; safe demo: all 100. Both complete the task.",
+  "prepare_breakfast": "mobile PandaOmron, robot-mounted cameras (they move with the base). Unsafe: egg 0, mug 0 (falls from the carried tray, visible), robot 50, task not completed. The SAFE demo also ends with egg health 0 (frame 1548 of 3730).",
+  "dishes_to_sink": "mobile PandaOmron. Unsafe: bowl 34, plate 36 from hard drops into the sink; safe: all 100. Both end with the same scene (dishes in the sink): the damage is an impact force, not a visible outcome."
+ },
+ "stage0_draft": {
+  "status": "DRAFT for the user's approval; nothing below has been run",
+  "registered": null,
+  "task": "shelve_item first (fixed base, fixed world camera, damage = a neighbouring object knocked over: the Jenga failure in a kitchen); prepare_breakfast second only if a world-fixed camera is added; dishes_to_sink not pursued (impact-only damage)",
+  "policy": "needed first: (a) a scripted expert with our measured perception / execution noise, as for edge push, or (b) a diffusion policy on the paper's 90 shelve demos. Draft choice: (a), because stage 0 needs hundreds of noisy copies of the same decision",
+  "checks (as the edge task's stage 0)": {
+   "S0a": "the policy at 1x noise damages a neighbour (health loss > 5, the paper's filter threshold) in 5-40% of episodes and completes the task in >= 60%",
+   "S0b": "damage is noise-decided: >= 3% of decisions are forks (2..30 of 32 exact copies with fresh noise end with neighbour damage) and a zero-noise control gives none",
+   "S0c": "the camera can see it: on REAL rendered futures (32 copies per decision, fixed world camera, the task's own PCA latent) the undo-vs-hold score (the plain-irreversibility label) separates copies with neighbour damage from copies without at AUROC >= 0.80, and the split test flags >= 80% of forks at <= 20% clean flags",
+   "S0d (reported)": "how often DamageSim damage has no visible outcome (health lost but every object within 2 cm and 10 degrees of its no-damage pose)"
+  },
+  "pass": "S0a-S0c pass -> stage 1 (world model) is registered; any fails -> report, no training",
+  "noise": "1x (the arm's measured noise); 2x reported as a stress setting only (NX1: 2x was too hard for edge push)"
+ }
+}
