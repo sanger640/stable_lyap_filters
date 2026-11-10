@@ -27,10 +27,12 @@ def rollout(env, policy, seed, max_steps=MAX_STEPS):
     from expert import health_by_object, seed_reset
     obs, info = seed_reset(env, seed)
     policy.reset()
+    sd = float(os.environ.get("OOPSIE_NOISE", 0)); nrng = np.random.default_rng([20261110, int(seed)])   # execution noise: Gaussian on the
     frames, hmin, succ, ok_run, first_dmg, t = [], None, False, 0, None, 0
     for t in range(max_steps):
         frames.append(obs["shelve_item_left_image"].copy())
-        obs, _, _, info = env.step(policy.act(obs))
+        act = np.asarray(policy.act(obs), dtype=float).copy(); act[:3] += nrng.normal(0, sd, 3) if sd else 0.0          # translation command
+        obs, _, _, info = env.step(np.clip(act, -1, 1))
         h = health_by_object(env, obs["health"])
         if first_dmg is None and min(h[n] for n in NEIGH) < DMG:
             first_dmg = t
