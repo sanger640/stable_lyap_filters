@@ -593,5 +593,91 @@
   },
   "read": "The value is not a reachability value at the brink. It dips mid-push (median 0.50 at 30-40 mm overhang, all recoverable) and RISES again to 0.75-0.78 at 45 mm and beyond, where 11-51% of states are already unrecoverable. In falling episodes the last mostly-recoverable state is 3 model steps before onset (43 mm, 69% saved by stop, V 0.66); one step later (60 mm, 6% saved) V is still 0.56 with no V <= 0; V goes negative only when the box is visibly tipping. The box travels about 17 mm in that one model step, so the brink is crossed inside a single step. Hypotheses (not tested here): (a) the undo margin is a difference against holding still, so a doomed state (the box falls whatever the hand does) scores as safe and nothing is backed up through it; (b) the filter checks V of the next state under the safety actor, not the margin of the policy's own action (LSF_IRR_CHECK exists but no edge or pour arm used it).",
   "files": "results/edge/vchk1_result.json, vchk1_rows.jsonl"
+ },
+ "kone1_stage2_result": {
+  "recorded": "2026-11-10 07:48 EST",
+  "chain_done": "2026-11-10 07:26 EST",
+  "verdict": "MIXED: H1 (primary) FAIL, H2 pass, H3 FAIL. No K1 filter beats the policy; the one filter that worked on model_EDGE (plain irreversibility) loses its gain on model_EDGE_K1.",
+  "gamma": {
+   "k1fx": 0.492,
+   "k1irr": 0.556,
+   "model_EDGE": {
+    "fx": 0.211,
+    "irr": 0.238
+   }
+  },
+  "counts_600 (fell / success / chunks edited)": {
+   "policy": [
+    74,
+    526,
+    0
+   ],
+   "fx": [
+    69,
+    531,
+    2.73
+   ],
+   "irr": [
+    56,
+    544,
+    2.37
+   ],
+   "uni": [
+    71,
+    529,
+    0.72
+   ],
+   "k1fx": [
+    69,
+    531,
+    2.03
+   ],
+   "k1irr": [
+    79,
+    521,
+    1.72
+   ],
+   "k1uni": [
+    117,
+    483,
+    2.7
+   ]
+  },
+  "H1": {
+   "pass": false,
+   "k1irr_vs_irr_fell_pp": 3.83,
+   "upper95_pp": 5.7,
+   "success_lower95_pp": -5.7,
+   "discordant": "35 vs 12"
+  },
+  "H2": {
+   "pass": true,
+   "k1fx_vs_fx_fell_pp": 0.0,
+   "upper95_pp": 2.2,
+   "success_lower95_pp": -2.2
+  },
+  "H3": {
+   "pass": false,
+   "k1uni_vs_uni_fell_pp": 7.67,
+   "upper95_pp": 10.6,
+   "success_lower95_pp": -10.6
+  },
+  "vs_policy (reported)": {
+   "k1fx_fell_pp": -0.83,
+   "k1irr_fell_pp": 0.83,
+   "k1uni_fell_pp": 7.17
+  },
+  "offline (reported)": {
+   "undo_residual_auroc_before_falls": {
+    "K1": 0.771,
+    "EDGE": 0.749
+   },
+   "held_spearman": {
+    "K1": 0.878,
+    "EDGE": 0.896
+   }
+  },
+  "read": "The 1-future world model matched model_EDGE on the fork gate and on the offline undo-test read, but not through the value pipeline: its calibrated barriers are much looser (gamma 0.49-0.56 vs 0.21-0.24), its filters edit less, plain irreversibility goes from -3.0 pp falls (model_EDGE) to +0.8 pp, and the labelled UNISafe value becomes harmful (+7.2 pp falls). Fragility is unchanged (and ineffective on both). Caveats: one seed per arm; VCHK1 shows model_EDGE's values are themselves not sharp at the brink, so this comparison is between two weak filters; irr's gain on model_EDGE was not a registered hypothesis.",
+  "files": "results/edge/kone1_stage2_result.json, kone1_stage2_analysis.log, rollouts/test_k1*.jsonl, calib_k1{fx,irr}.json, k1/"
  }
 }
