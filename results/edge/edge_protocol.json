@@ -345,5 +345,113 @@
   "verdict_rule": "S1 and S2 pass -> the label-free value with a stop response works on the edge task (the failure in stage 2 was the response, not the signal). Reported either way: episodes stopped, final overhang, dev table.",
   "files": "results/edge/estop1_dev.json, estop1_result.json, estop1_analysis.log, rollouts/estop_*.jsonl, estop1/*.log; scripts/run_estop1.sh; eval/estop_analysis.py",
   "schedule": "pools of 4 workers now, alongside the KONE1 stage 2 value training (a single process); finishes before KONE1's own test pools"
+ },
+ "estop1_result": {
+  "recorded": "2026-11-09 23:33 EST",
+  "chain_done": "2026-11-09 23:26 EST",
+  "verdict": "FAIL (S1 and S3 fail): a latched stop on the value level does not reduce falls at the selected thresholds, and costs successes",
+  "dev_100": {
+   "policy": {
+    "fell": 16,
+    "success": 84
+   },
+   "fx (fell/success/stopped by tau)": {
+    "0.1": [
+     15,
+     79,
+     33
+    ],
+    "0.2": [
+     14,
+     80,
+     38
+    ],
+    "0.3": [
+     14,
+     75,
+     49
+    ],
+    "0.4": [
+     10,
+     67,
+     74
+    ],
+    "0.5": [
+     4,
+     49,
+     89
+    ]
+   },
+   "irr": {
+    "0.1": [
+     16,
+     77,
+     35
+    ],
+    "0.2": [
+     16,
+     76,
+     41
+    ],
+    "0.3": [
+     12,
+     76,
+     61
+    ],
+    "0.4": [
+     9,
+     76,
+     82
+    ],
+    "0.5": [
+     7,
+     61,
+     93
+    ]
+   },
+   "selected_tau": {
+    "fx": "0.2",
+    "irr": "0.1"
+   }
+  },
+  "test_600": {
+   "policy": {
+    "fell": 67,
+    "success": 533
+   },
+   "stop_fx@0.2": {
+    "fell": 68,
+    "success": 515,
+    "stopped": 166
+   },
+   "stop_irr@0.1": {
+    "fell": 70,
+    "success": 519,
+    "stopped": 142
+   }
+  },
+  "S1": {
+   "pass": false,
+   "fell_diff_pp": 0.17,
+   "discordant": "12 vs 11",
+   "p_one_sided": 0.66
+  },
+  "S2": {
+   "pass": true,
+   "success_diff_pp": -3.0,
+   "lower95_pp": -4.54
+  },
+  "S3": {
+   "pass": false,
+   "fell_diff_pp": 0.5,
+   "p_one_sided": 0.82
+  },
+  "S4": {
+   "pass": true,
+   "success_diff_pp": -2.33,
+   "lower95_pp": -3.61
+  },
+  "read": "At low thresholds the stop fires in about a quarter of episodes without preventing falls (the box is already going over when V' drops that far) and blocks some otherwise successful pushes; on dev, higher thresholds cut falls (16 -> 4 at 0.5) only by stopping most episodes too early (successes 84 -> 49). The value's level sets do not line up with a usable stopping point. Next: VCHK1, the value against the true distance to the edge and true recoverability.",
+  "files": "results/edge/estop1_result.json, estop1_dev.json, rollouts/estop_*.jsonl"
  }
 }
