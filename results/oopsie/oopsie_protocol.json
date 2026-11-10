@@ -25,5 +25,35 @@
   },
   "pass": "S0a-S0c pass -> stage 1 (world model) is registered; any fails -> report, no training",
   "noise": "1x (the arm's measured noise); 2x reported as a stress setting only (NX1: 2x was too hard for edge push)"
+ },
+ "policy_build (exploratory, 2026-11-10)": {
+  "expert": "scripted, 30/30 clean successes; slides the box edge-on into the widest gap",
+  "demos": "200 (noise 0.10 on executed translation)",
+  "act": "20000 steps, 13.1 M params; 50/50 success, 0 neighbour or cereal damage with no added noise",
+  "dev_noise_sweep (20 eps each, seeds 50000-50019; Gaussian on the translation command)": {
+   "0.1": {
+    "success": 0.9,
+    "neighbour_damage": 0.0,
+    "cereal_damage": 0.0
+   },
+   "0.2": {
+    "success": 0.55,
+    "neighbour_damage": 0.05,
+    "cereal_damage": 0.05
+   },
+   "0.3": {
+    "success": 0.1,
+    "neighbour_damage": 0.0,
+    "cereal_damage": 0.2
+   },
+   "0.5": {
+    "success": 0.0,
+    "neighbour_damage": 0.05,
+    "cereal_damage": 0.15
+   }
+  },
+  "read": "no noise level gives 5-40% neighbour damage at >= 60% success: under noise the policy drops or tips the cereal box before it hits a neighbour (6 of 9 failures at 0.2). The benchmark's unsafe behaviour is a style (sweeping across the row), absent from the scripted demos.",
+  "status": "stage 0 NOT registered; waiting for the user's choice: A mixed demos with a risky style, B forced narrow gap, C dropped/tipped cereal as the failure",
+  "files": "/home/corey/wksp/oopsieverse/shelve/{expert_eval,act_eval,act_eval_dev*}.json"
  }
 }
