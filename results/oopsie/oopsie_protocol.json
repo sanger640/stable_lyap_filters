@@ -13,7 +13,7 @@
   "dishes_to_sink": "mobile PandaOmron. Unsafe: bowl 34, plate 36 from hard drops into the sink; safe: all 100. Both end with the same scene (dishes in the sink): the damage is an impact force, not a visible outcome."
  },
  "stage0_draft": {
-  "status": "DRAFT for the user's approval; nothing below has been run",
+  "status": "superseded by stage0 (registered below)",
   "registered": null,
   "task": "shelve_item first (fixed base, fixed world camera, damage = a neighbouring object knocked over: the Jenga failure in a kitchen); prepare_breakfast second only if a world-fixed camera is added; dishes_to_sink not pursued (impact-only damage)",
   "policy": "needed first: (a) a scripted expert with our measured perception / execution noise, as for edge push, or (b) a diffusion policy on the paper's 90 shelve demos. Draft choice: (a), because stage 0 needs hundreds of noisy copies of the same decision",
@@ -55,5 +55,30 @@
   "read": "no noise level gives 5-40% neighbour damage at >= 60% success: under noise the policy drops or tips the cereal box before it hits a neighbour (6 of 9 failures at 0.2). The benchmark's unsafe behaviour is a style (sweeping across the row), absent from the scripted demos.",
   "status": "stage 0 NOT registered; waiting for the user's choice: A mixed demos with a risky style, B forced narrow gap, C dropped/tipped cereal as the failure",
   "files": "/home/corey/wksp/oopsieverse/shelve/{expert_eval,act_eval,act_eval_dev*}.json"
+ },
+ "policy_option_A (exploratory build, user chose A)": {
+  "risky_style": "scripted: 1.5 cm lift, straight drag to wine_1's spot (dx -0.03, dy +0.015); alone: 67% neighbour damage, 100% success over 30 seeds",
+  "demos": "200 safe + 200 risky (99 of the risky ones with a neighbour < 95)",
+  "act_mixed": "20000 steps; seeds 50000-50049: success 0.96, any neighbour < 95 0.20 (always wine_1), neighbour displaced without health loss 0.40; with execution noise 0.1: 0.94 / 0.20 / 0.32",
+  "files": "/home/corey/wksp/oopsieverse/shelve/{act_mixed.pt,act_eval_mixed.json,act_eval_mixed_n01.json,expert_eval_risky.json}"
+ },
+ "stage0": {
+  "registered": "2026-11-10 16:32 EST, before any stage-0 episode (the policy build and its 50-seed evaluations above are exploratory and used different seeds)",
+  "task": "OopsieVerse RoboCasa shelve_item, fixed world camera shelve_item_left",
+  "policy": "act_mixed.pt (ACT trained on 200 safe + 200 risky scripted demos), temporal ensembling as built",
+  "noise": "execution noise = Gaussian, std 0.1 in command units on the 3 translation entries, every control step. This is a chosen level (the dev sweep's highest level that keeps the task feasible), NOT a measured error of this robot; reported as such. Perception error is the policy's own (image input).",
+  "labels": {
+   "damage (benchmark's)": "any neighbour's DamageSim health < 95 at episode end",
+   "displaced (visible)": "any neighbour > 3 cm from its start or tilted > 15 deg at episode end"
+  },
+  "checks": {
+   "S0a": "200 fresh episodes (seeds 60000-60199): neighbour damage in 5-40% of episodes AND task success >= 60%",
+   "S0b": "fork check on 30 fresh episodes (61000-61029): at every 25th control step from step 25 until the box is released, snapshot simulator + policy state and run 16 copies to the end with fresh noise. A decision is a fork if 2..14 of the 16 copies end with neighbour damage. Pass: >= 3% of decisions are forks, and a zero-noise control (16 copies without noise from the same snapshots of the first 5 episodes) gives identical outcomes within each decision",
+   "S0c": "camera ceiling on those copies' REAL end frames (384 px, fixed camera): DINOv2 patch tokens -> an 8-channel PCA fitted on the collected frames (label-free) -> the split test (eval/hj_margin.split_stats, as on every other task) per decision. Pass: AUROC of the split statistic for forks vs non-forks >= 0.80, >= 80% of forks flagged, <= 20% of non-fork decisions flagged",
+   "S0d (reported)": "the same three numbers with the 'displaced' label in place of 'damage'; the share of copies damaged without displacement and displaced without damage; forks by time step"
+  },
+  "pass": "S0a, S0b and S0c pass -> stage 1 (world model for shelve_item) is registered. Any fails -> report with the diagnosis; no training.",
+  "known_caveats": "damage in the mixed policy may be decided by which demo style the policy follows from the start, not by noise (S0b measures this); only wine_1 is ever damaged; health drops only when the bottle falls, so 'displaced' is the more visible label",
+  "files": "/home/corey/wksp/oopsieverse/shelve/stage0/ (rollout rows, end frames), results/oopsie/stage0_result.json; code eval/oopsie/stage0.py (rollouts, in the oopsieverse venv) and eval/oopsie/stage0_ceiling.py (split test, in dp_venv)"
  }
 }
