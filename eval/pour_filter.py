@@ -74,6 +74,11 @@ def episode(seed, F=None, settle=20):
     snippets = np.load(um.BENCH)["snippets"]; rng = np.random.default_rng([20261502, seed])
     if F is not None:
         F.mon.rng = np.random.default_rng([20261501, seed])
+    d4 = os.environ.get("LSF_D4") == "1"       # stage2_tilt: the filter may edit the tilt; the expert resumes its ramp from the
+    if d4:                                     # tilt actually commanded (identical to its step counter when nothing is edited)
+        sim.cur4 = lambda: float(W.tilt_cmd(sim))
+    elif hasattr(sim, "cur4"):
+        del sim.cur4
     log, t0 = [], time.time()
     for c in range(P.MAX_CHUNKS):
         plan = ex.plan(sim); chunk = plan[:8].copy(); info = {}
@@ -83,7 +88,9 @@ def episode(seed, F=None, settle=20):
                 chunk[j:j + 2] = F.lsf_step(sim, chunk[j:j + 2], c, j, info)
             a = chunk[j].copy(); a[:3] -= nz[j]; sim.execute(a)
         ex.advance(8)
-        log.append({"chunk": c, "intervened": bool(info.get("intervened", False)), "edit_mm": info.get("lsf_edit_mm", 0.0),
+        if d4 and F is not None and not ex.moving and ex.k - 8 < P.TILT_STEPS:
+            ex.k = min(ex.k, int(round((float(W.tilt_cmd(sim)) + 1) / 2 * P.TILT_STEPS)))
+        log.append({"chunk": c, "intervened": bool(info.get("intervened", False)), "edit_mm": info.get("lsf_edit_mm", 0.0), "edit_d4": info.get("lsf_edit_d4", 0.0),
                     "overrides": info.get("lsf_overrides", 0), "vmin": info.get("lsf_vmin")})
         if ex.done():
             break

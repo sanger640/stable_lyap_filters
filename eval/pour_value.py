@@ -25,11 +25,18 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "eval"), str(ROOT / "src")]
 V1 = ROOT / "results/program_b/pour_v1"
-LSF_DIR = V1 / "lsf"
+LSF_DIR = Path(os.environ.get("POUR_LSF", V1 / "lsf"))            # stage2_tilt: its own value folder and results folder
 WM = V1 / "model" / "model_POUR.pt"
 ENS = [V1 / "model" / f"model_POUR_E{k}.pt" for k in (1, 2)]
 os.environ.setdefault("LSF_OUT", str(LSF_DIR)); os.environ.setdefault("LSF_WM", str(WM)); os.environ.setdefault("MUJOCO_GL", "egl")
-RESULTS = ROOT / "results/pour"
+RESULTS = Path(os.environ.get("POUR_RESULTS", ROOT / "results/pour"))
+
+
+def dpol_of(L, g, p):
+    """the policy's first 2 commands p (2, 4) from the current g (4,) as the actor's normalised action (6,), or (8,) with
+    the 4th entry's 2 changes under LSF_D4"""
+    d = np.clip(np.concatenate([p[0, :3] - g[:3], p[1, :3] - p[0, :3]]) / L.MAX_STEP, -1, 1)
+    return np.r_[d, np.clip(np.r_[p[0, 3] - g[3], p[1, 3] - p[0, 3]] / L.STEP4, -1, 1)] if L.D4 else d
 
 
 def te_starts(z, scale=1.0, generator=None):
@@ -173,7 +180,12 @@ def irrm2_patched(thr=None):
             for d in D:
                 seg = self.targets(g, d)
                 path = np.concatenate([seg, seg[::-1][1:], g[None, :3]])
-                rev = np.c_[path, np.full(len(path), g[3])].astype(np.float32)
+                if len(d) == 8:                                   # LSF_D4: the 4th entry (tilt) is done and undone with the motion
+                    t4 = np.clip(g[3] + np.cumsum(np.concatenate([np.asarray(d[6:8], np.float32) * L.STEP4] * (I.NL // 2))), -1, 1)
+                    p4 = np.concatenate([t4, t4[::-1][1:], [g[3]]])
+                else:
+                    p4 = np.full(len(path), g[3])
+                rev = np.c_[path, p4].astype(np.float32)
                 bases.append(np.concatenate([rev, np.repeat(cur[None], self.total, 0)])[:self.total])
             bases.append(np.repeat(cur[None], self.total, 0))
             acts = []
@@ -199,7 +211,7 @@ def thr(n=600):
     Rp = np.load(LSF_DIR / "train_reset_plan.npy"); mv = np.load(LSF_DIR / "train_reset_moving.npy")
     U = I.Undo(); rng = np.random.default_rng(20261108); idx = rng.permutation(np.flatnonzero(mv))[:n]; R = []
     for i in idx:
-        g = Rg[i]; p = Rp[i, :2, :3]; dpol = np.clip(np.concatenate([p[0] - g[:3], p[1] - p[0]]) / L.MAX_STEP, -1, 1)
+        g = Rg[i]; dpol = dpol_of(L, g, Rp[i, :2])
         R.append(U.r_all(Rz[i], g, [dpol], 20261108 + int(i))[0])
     R = np.stack(R); t = float(np.quantile(R, 0.98))
     out = {"thr": t, "decisions": int(len(idx)), "draws": int(R.size), "median": float(np.median(R)), "q90": float(np.quantile(R, 0.9))}
@@ -230,8 +242,8 @@ def held(tag="gate"):
         for i in range(len(S["chunk_index"])):
             W.restore_rec(sim, S, i); r.update_scene(sim.data, camera=cam); z = lat(r.render()[None])[0].astype(np.float32)
             plan = S["plan16"][i]; g = plan[0].astype(np.float32)
-            p = plan[1:3, :3]; dpol = np.clip(np.concatenate([p[0] - g[:3], p[1] - p[0]]) / L.MAX_STEP, -1, 1)
-            D = [dpol, rng.uniform(-1, 1, 6)]
+            dpol = dpol_of(L, g, plan[1:3])
+            D = [dpol, rng.uniform(-1, 1, L.DD)]
             ra = U.r_all(z, g, D, I.SEED + 104729 * int(f.stem[2:]) + i); rm = ra.max(1)
             for j, (dd, rr, rj) in enumerate(zip(D, rm, ra)):
                 for key, v in (("z", z.astype(np.float16)), ("g", g), ("d", np.asarray(dd, np.float32)), ("r", rr), ("pol", j == 0),

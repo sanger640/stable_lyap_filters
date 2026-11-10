@@ -282,7 +282,7 @@ class CBF:
         self._noise.rng = self.mon.rng
         cmds = np.asarray(cmds, np.float32)
         z = torch.as_tensor(self.mon.latent(self.mon.frame(sim)[None])[0], device="cuda").float()[None]
-        g = torch.as_tensor(np.r_[sim.target, cmds[0][3]][None], dtype=torch.float32, device="cuda")
+        g = torch.as_tensor(np.r_[sim.target, sim.cur4() if hasattr(sim, "cur4") else cmds[0][3]][None], dtype=torch.float32, device="cuda")
         a_pol = torch.as_tensor(cmds.reshape(1, 8), device="cuda")
         with torch.no_grad():
             if det:
@@ -329,6 +329,28 @@ class CBF:
             i = int(np.flatnonzero(vm > eps)[0]) if (vm > eps).any() else int(np.argmax(vm))
             if vm[i] > v0:
                 out, v = C[i].view(2, 4).cpu().numpy().astype(np.float32), float(vm[i]); info["lsf_edit_lam"] = info.get("lsf_edit_lam", []) + [(0.25, 0.5, 0.75, 1.0)[i]]
+        elif v0 <= eps and mode == "grad" and L.D4:   # POUR tilt: the same search over all 8 entries; the 4th entries in units
+            sc = torch.tensor([[1, 1, 1, L.STEP4 / 0.01] * 2], device="cuda")   # of STEP4 per cm (|tilt edit| <= STEP4 per command)
+            x = torch.zeros(1, 8, device="cuda", requires_grad=True); opt = torch.optim.Adam([x], lr=1e-3); best = (v0, a_pol)
+            with torch.enable_grad():
+                for it in range(10):
+                    a = a_pol + x * sc; a = torch.cat([a[:, :3], a[:, 3:4].clamp(-1, 1), a[:, 4:7], a[:, 7:8].clamp(-1, 1)], 1)
+                    V = vals(a)[0]; vm = float(agg(V.detach()))
+                    if vm > best[0]:
+                        best = (vm, a.detach().clone())
+                    if vm > eps:
+                        break
+                    loss = 0.05 * torch.logsumexp(-V / 0.05, 0); opt.zero_grad(); loss.backward(); opt.step()
+                    with torch.no_grad():
+                        x.clamp_(-0.01, 0.01)
+            info["lsf_edit_iters"] = info.get("lsf_edit_iters", 0) + it + 1
+            if best[0] <= eps and os.environ.get("LSF_NO_FALLBACK") != "1":
+                with torch.no_grad():
+                    va = float(agg(vals(a_act))[0])
+                if va > best[0]:
+                    best = (va, a_act)
+            if best[0] > v0:
+                out, v = best[1].view(2, 4).cpu().numpy().astype(np.float32), best[0]
         elif v0 <= eps and mode == "grad":
             x = a_pol[:, XYZ].clone().requires_grad_(True); opt = torch.optim.Adam([x], lr=1e-3); best = (v0, a_pol)
             with torch.enable_grad():
@@ -376,6 +398,7 @@ class CBF:
             edit = float(np.abs(out[:, :3] - cmds[:, :3]).max() * 1000)
             info["intervened"] = True; info["lsf_overrides"] = info.get("lsf_overrides", 0) + 1
             info["lsf_edit_mm"] = round(info.get("lsf_edit_mm", 0.0) + edit, 2)
+            info["lsf_edit_d4"] = round(info.get("lsf_edit_d4", 0.0) + float(np.abs(out[:, 3] - cmds[:, 3]).max()), 4)
         info["lsf_vmin"] = min(v0, info.get("lsf_vmin", np.inf)); info["lsf_steps"] = info.get("lsf_steps", 0) + 1
         info["lsf_vafter_min"] = min(v, info.get("lsf_vafter_min", np.inf))
         info["seconds"] = round(info.get("seconds", 0.0) + time.time() - t0, 2)

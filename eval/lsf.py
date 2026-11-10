@@ -111,6 +111,8 @@ GAMMA = float(os.environ.get("LSF_GAMMA", 0.9999))
 DEV = os.environ.get("LSF_DEVICE", "cuda")
 WM_PATH = Path(os.environ["LSF_WM"]) if os.environ.get("LSF_WM") else ROOT / "results/program_b/oil_v1/model/model_OIL.pt"   # LSF_WM: XFER1
 MAX_STEP = 0.01                                  # m per control step (the policy's own range)
+D4 = os.environ.get("LSF_D4") == "1"             # POUR tilt (pour_protocol.json stage2_tilt): the actor also moves the 4th
+DD, STEP4 = (8 if D4 else 6), float(os.environ.get("LSF_STEP4", 0.05))   # command entry (cup tilt), +-STEP4 per control step; d = [xyz, xyz, t, t]
 
 
 def nets():
@@ -176,14 +178,14 @@ def sac_nets():
 
     class QNet(nn.Module):
         def __init__(self):
-            super().__init__(); self.t = Trunk(); self.m = mlp(1024 + 4 + 6, 1)
+            super().__init__(); self.t = Trunk(); self.m = mlp(1024 + 4 + DD, 1)
 
         def forward(self, z, g, d):
             return self.m(torch.cat([self.t(z.float().permute(0, 3, 1, 2)), g, d], 1)).squeeze(1)
 
     class SACActor(nn.Module):
         def __init__(self):
-            super().__init__(); self.t = Trunk(); self.m = mlp(1024 + 4, 12)
+            super().__init__(); self.t = Trunk(); self.m = mlp(1024 + 4, 2 * DD)
 
         def dist(self, z, g):
             mu, ls = self.m(torch.cat([self.t(z.float().permute(0, 3, 1, 2)), g], 1)).chunk(2, 1)
@@ -202,6 +204,10 @@ def sac_nets():
 def plan_from_d(g, d):
     """normalised motion (B, 6) from the current target g (B, 4) -> absolute 2-step plan (B, 8) as the policy's format."""
     import torch
+    if D4:
+        t1 = (g[:, 3:] + d[:, 6:7] * STEP4).clamp(-1, 1); t2 = (t1 + d[:, 7:8] * STEP4).clamp(-1, 1)
+        d = d[:, :6].reshape(-1, 2, 3) * MAX_STEP; p1 = g[:, :3] + d[:, 0]; p2 = p1 + d[:, 1]
+        return torch.cat([p1, t1, p2, t2], 1)
     d = d.view(-1, 2, 3) * MAX_STEP; p1 = g[:, :3] + d[:, 0]; p2 = p1 + d[:, 1]
     return torch.cat([p1, g[:, 3:], p2, g[:, 3:]], 1)
 
@@ -470,7 +476,7 @@ def load_irr(dev=None):
     net = Critic().to(dev).eval(); net.load_state_dict(w["state"])
     for p_ in net.parameters():
         p_.requires_grad_(False)
-    return lambda z, g, d: torch.tanh(net(z.float(), g, torch.cat([d, torch.zeros(len(d), 2, device=d.device)], 1)))
+    return lambda z, g, d: torch.tanh(net(z.float(), g, torch.cat([d, torch.zeros(len(d), 8 - d.shape[1], device=d.device)], 1)))
 
 
 def alea_step(model, clf, noise, z, a, g2, n=None):
@@ -517,7 +523,7 @@ def stage_sac(updates=int(os.environ.get("LSF_UPDATES", 60000)), envs=256, horiz
         thr = float(torch.quantile(us, 0.95))
     print("ood threshold", thr, "from", "policy" if pol is not None else "hold", flush=True)
     buf = {"z": torch.zeros(cap, 28, 28, 8, dtype=torch.float16, device=DEV), "g": torch.zeros(cap, 4, device=DEV),
-           "d": torch.zeros(cap, 6, device=DEV), "z2": torch.zeros(cap, 28, 28, 8, dtype=torch.float16, device=DEV),
+           "d": torch.zeros(cap, DD, device=DEV), "z2": torch.zeros(cap, 28, 28, 8, dtype=torch.float16, device=DEV),
            "g2": torch.zeros(cap, 4, device=DEV), "l": torch.zeros(cap, device=DEV), "done": torch.zeros(cap, dtype=torch.bool, device=DEV)}
     n, ptr, upd, log = 0, 0, 0, []
     while upd < updates:
@@ -555,7 +561,7 @@ def stage_sac(updates=int(os.environ.get("LSF_UPDATES", 60000)), envs=256, horiz
                 dn_, lp = A.sample(zb, gb)
                 la = (alpha * lp - torch.minimum(q1(zb, gb, dn_), q2(zb, gb, dn_))).mean()
                 oa.zero_grad(); la.backward(); oa.step()
-                lal = -(log_alpha * (lp.detach() - 6).mean()); oal.zero_grad(); lal.backward(); oal.step()
+                lal = -(log_alpha * (lp.detach() - DD).mean()); oal.zero_grad(); lal.backward(); oal.step()
                 with torch.no_grad():
                     for net, tgt in ((q1, q1t), (q2, q2t)):
                         for p, pt in zip(net.parameters(), tgt.parameters()):

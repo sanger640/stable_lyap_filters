@@ -41,6 +41,7 @@ OUT = ROOT / "results/jenga"
 S, THR, N_FUT, SEED = 2.0, 1.3356, 64, 20261027
 NL = int(os.environ.get("IRRM_NL", 2))
 K_RAND = 3
+DD = 8 if os.environ.get("LSF_D4") == "1" else 6      # POUR tilt: d also carries the 2 steps' 4th-entry changes (lsf.D4)
 NSI = os.environ.get("IRRM_NSI") == "1"
 STAT = os.environ.get("IRRM_STAT")
 if STAT == "rng":
@@ -79,7 +80,7 @@ class Undo:
 
     def targets(self, g, d):
         """g (4,) current target + gripper, d (6,) normalised -> (NL, 3) absolute targets (2-step motion, repeated to NL)"""
-        st = np.asarray(d, np.float32).reshape(2, 3) * self.L.MAX_STEP
+        st = np.asarray(d, np.float32)[:6].reshape(2, 3) * self.L.MAX_STEP
         steps = np.concatenate([st] * (NL // 2))
         return g[:3] + np.cumsum(steps, 0)
 
@@ -126,7 +127,7 @@ class Undo:
         z = torch.as_tensor(z0, device="cuda").float()[None]; gg = torch.as_tensor(g, device="cuda").float()[None]
         with torch.no_grad():
             for _ in range(steps):
-                d = torch.as_tensor(rng.uniform(-1, 1, (1, 6)), device="cuda").float()
+                d = torch.as_tensor(rng.uniform(-1, 1, (1, DD)), device="cuda").float()
                 a = self.L.plan_from_d(gg, d); z = self.model.step(z, a).float(); gg = torch.cat([a[:, 4:7], a[:, 7:8]], 1)
         return z[0].cpu().numpy(), gg[0].cpu().numpy()
 
@@ -140,13 +141,15 @@ def labels():
         rng = np.random.default_rng([SEED, i])
         g = Rg[i].astype(np.float32)
         p = Rp[i, :2, :3]; dpol = np.clip(np.concatenate([p[0] - g[:3], p[1] - p[0]]) / L.MAX_STEP, -1, 1)
+        if DD == 8:
+            dpol = np.r_[dpol, np.clip(np.r_[Rp[i, 0, 3] - g[3], Rp[i, 1, 3] - Rp[i, 0, 3]] / L.STEP4, -1, 1)]
         for src in (0, 1):                                                        # 0 reset state, 1 imagined state
             if src == 0:
                 z, gg = Rz[i].astype(np.float32), g
-                D = [dpol, np.zeros(6)] + list(rng.uniform(-1, 1, (K_RAND, 6)))
+                D = [dpol, np.zeros(DD)] + list(rng.uniform(-1, 1, (K_RAND, DD)))
             else:
                 z, gg = U.imagine(Rz[i], g, rng, int(rng.integers(1, 9)))
-                D = [np.zeros(6)] + list(rng.uniform(-1, 1, (K_RAND + 1, 6)))
+                D = [np.zeros(DD)] + list(rng.uniform(-1, 1, (K_RAND + 1, DD)))
             ra = U.r_all(z, gg, D, SEED + 7919 * i + src); r = ra.max(1)
             for d, rr, rj in zip(D, r, ra):
                 out["z"].append(z.astype(np.float16)); out["g"].append(gg); out["d"].append(np.asarray(d, np.float32)); out["r"].append(rr); out["src"].append(src)
@@ -230,7 +233,7 @@ def margin():
     if THR_SCALE:
         mname = mname[:-3] + f"_t{THR_SCALE.replace('.', '')}.pt"
     _, Critic, _ = L.nets(); net = Critic().cuda(); opt = torch.optim.AdamW(net.parameters(), lr=1e-4, weight_decay=1e-4)
-    a8 = lambda d: torch.cat([d, torch.zeros(len(d), 2, device="cuda")], 1)
+    a8 = lambda d: torch.cat([d, torch.zeros(len(d), 8 - d.shape[1], device="cuda")], 1)
     f = lambda z, g, d: torch.tanh(net(z, g, a8(d)))
 
     def pred(Z, Gg, Dd):
