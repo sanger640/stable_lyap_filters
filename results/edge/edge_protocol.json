@@ -466,5 +466,132 @@
   "reported": "V and fall rates (policy / stop / actor) by overhang bin; in falling episodes, by model steps before the fall's onset: V, share V <= 0, share saved by stop / by the actor, overhang; AUROC of the true overhang for unrecoverable (the ceiling a state-based value could reach).",
   "reading": "all pass -> the value is a usable reachability value and the failure is in how the filter uses it; R1/R3 fail -> the value's level sets do not track the brink (training problem: coverage near the edge, noise in the backup); R2 fails -> its safe set is unsound; if stop itself cannot save the box one model step before onset, the time step is too coarse for any filter at this push speed.",
   "files": "results/edge/vchk1_rows.jsonl, vchk1_result.json, vchk1.log"
+ },
+ "vchk1_result": {
+  "recorded": "2026-11-10 00:12 EST",
+  "done": "2026-11-10 00:06 EST",
+  "episodes": 150,
+  "episodes_fell": 16,
+  "push_rows": 1442,
+  "unrecoverable_by_stop": 64,
+  "fx": {
+   "R1": {
+    "pass": true,
+    "spearman": -0.628
+   },
+   "R2": {
+    "pass": true,
+    "fall_under_own_actor_given_V_gt_0": 0.027
+   },
+   "R3": {
+    "pass": false,
+    "auroc": 0.697
+   }
+  },
+  "irr": {
+   "R1": {
+    "pass": true,
+    "spearman": -0.649
+   },
+   "R2": {
+    "pass": true,
+    "fall_under_own_actor_given_V_gt_0": 0.008
+   },
+   "R3": {
+    "pass": false,
+    "auroc": 0.725
+   }
+  },
+  "ceiling_auroc_true_overhang_vs_unrecoverable": 0.967,
+  "V_fx_median_by_overhang_mm": {
+   "-200..0": [
+    0.951,
+    0.0
+   ],
+   "0..10": [
+    0.934,
+    0.0
+   ],
+   "10..20": [
+    0.812,
+    0.0
+   ],
+   "20..30": [
+    0.652,
+    0.0
+   ],
+   "30..40": [
+    0.496,
+    0.0
+   ],
+   "40..45": [
+    0.639,
+    0.0
+   ],
+   "45..50": [
+    0.768,
+    0.106
+   ],
+   "50..55": [
+    0.778,
+    0.164
+   ],
+   "55..200": [
+    0.752,
+    0.514
+   ]
+  },
+  "lead_fx (model steps before onset: V median, share V<=0, saved by stop, overhang mm)": {
+   "1": [
+    -0.758,
+    0.812,
+    0.0,
+    70.1
+   ],
+   "2": [
+    0.557,
+    0.0,
+    0.062,
+    60.0
+   ],
+   "3": [
+    0.657,
+    0.062,
+    0.688,
+    42.9
+   ],
+   "4": [
+    0.663,
+    0.0,
+    1.0,
+    18.2
+   ],
+   "5": [
+    0.905,
+    0.0,
+    0.938,
+    3.7
+   ],
+   "6": [
+    0.877,
+    0.0,
+    0.938,
+    -15.2
+   ],
+   "7": [
+    0.825,
+    0.0,
+    1.0,
+    -43.9
+   ],
+   "8": [
+    0.878,
+    0.0,
+    1.0,
+    -68.6
+   ]
+  },
+  "read": "The value is not a reachability value at the brink. It dips mid-push (median 0.50 at 30-40 mm overhang, all recoverable) and RISES again to 0.75-0.78 at 45 mm and beyond, where 11-51% of states are already unrecoverable. In falling episodes the last mostly-recoverable state is 3 model steps before onset (43 mm, 69% saved by stop, V 0.66); one step later (60 mm, 6% saved) V is still 0.56 with no V <= 0; V goes negative only when the box is visibly tipping. The box travels about 17 mm in that one model step, so the brink is crossed inside a single step. Hypotheses (not tested here): (a) the undo margin is a difference against holding still, so a doomed state (the box falls whatever the hand does) scores as safe and nothing is backed up through it; (b) the filter checks V of the next state under the safety actor, not the margin of the policy's own action (LSF_IRR_CHECK exists but no edge or pour arm used it).",
+  "files": "results/edge/vchk1_result.json, vchk1_rows.jsonl"
  }
 }
