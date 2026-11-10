@@ -283,5 +283,18 @@
    "spill_chunk": 0.726
   },
   "read": "Unchanged by the tilt: still at chance before spills (0.47 vs 0.49), signal only in the spill chunk (0.73 both). Putting the tilt in the undo test does not make spills visible to the undo score, as the smoke test suggested. Reported, not blocking; values and tests follow after KONE1 stage 2."
+ },
+ "nx1": {
+  "registered": "2026-11-10 10:20 EST, before any 1x episode of this task (user request: 'run at 1x both pour and edge'; the user's point: 2x noise may be unreasonable for these harder tasks)",
+  "method": "stage 2's filters unchanged (same values, same gammas calibrated at 2x, same edit) run with the arm's measured execution noise (snippets x 1 instead of x 2); the filter's imagined execution noise is matched (LSF_ALEA_SCALE=1, Jenga's N1M practice); perception error unchanged; expert unchanged (edge: the 15 mm margin tuned at 2x). Switches EDGE_NOISE / POUR_NOISE (default 2).",
+  "hypotheses": {
+   "P1": "irreversible fragility: fewer failure episodes than the expert alone (exact McNemar, one-sided p < 0.05)",
+   "P2": "irreversible fragility: success non-inferior to the expert (lower 95% bound > -5 pp)",
+   "P3/P4": "as stage 2 (vs UNISafe where run; vs plain irreversibility)"
+  },
+  "reported": "plain irreversibility vs the expert (same two tests); counts, edits per episode. If the expert alone fails in few episodes, P1 has little power; that is reported as such.",
+  "note": "values and gammas were trained / calibrated at 2x; a filter fully retrained at 1x is not tested here.",
+  "files": "stage2_result_1x.json, nx1_analysis.log, rollouts/test_*_1x.jsonl; scripts/run_nx1.sh; log results/edge/nx1_chain.log",
+  "test": "fresh seeds 56000-56599: expert, irreversible fragility, plain irreversibility (xyz-only filters of stage2_irr; UNISafe not run, degenerate)"
  }
 }

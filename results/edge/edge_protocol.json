@@ -679,5 +679,18 @@
   },
   "read": "The 1-future world model matched model_EDGE on the fork gate and on the offline undo-test read, but not through the value pipeline: its calibrated barriers are much looser (gamma 0.49-0.56 vs 0.21-0.24), its filters edit less, plain irreversibility goes from -3.0 pp falls (model_EDGE) to +0.8 pp, and the labelled UNISafe value becomes harmful (+7.2 pp falls). Fragility is unchanged (and ineffective on both). Caveats: one seed per arm; VCHK1 shows model_EDGE's values are themselves not sharp at the brink, so this comparison is between two weak filters; irr's gain on model_EDGE was not a registered hypothesis.",
   "files": "results/edge/kone1_stage2_result.json, kone1_stage2_analysis.log, rollouts/test_k1*.jsonl, calib_k1{fx,irr}.json, k1/"
+ },
+ "nx1": {
+  "registered": "2026-11-10 10:20 EST, before any 1x episode of this task (user request: 'run at 1x both pour and edge'; the user's point: 2x noise may be unreasonable for these harder tasks)",
+  "method": "stage 2's filters unchanged (same values, same gammas calibrated at 2x, same edit) run with the arm's measured execution noise (snippets x 1 instead of x 2); the filter's imagined execution noise is matched (LSF_ALEA_SCALE=1, Jenga's N1M practice); perception error unchanged; expert unchanged (edge: the 15 mm margin tuned at 2x). Switches EDGE_NOISE / POUR_NOISE (default 2).",
+  "hypotheses": {
+   "P1": "irreversible fragility: fewer failure episodes than the expert alone (exact McNemar, one-sided p < 0.05)",
+   "P2": "irreversible fragility: success non-inferior to the expert (lower 95% bound > -5 pp)",
+   "P3/P4": "as stage 2 (vs UNISafe where run; vs plain irreversibility)"
+  },
+  "reported": "plain irreversibility vs the expert (same two tests); counts, edits per episode. If the expert alone fails in few episodes, P1 has little power; that is reported as such.",
+  "note": "values and gammas were trained / calibrated at 2x; a filter fully retrained at 1x is not tested here.",
+  "files": "stage2_result_1x.json, nx1_analysis.log, rollouts/test_*_1x.jsonl; scripts/run_nx1.sh; log results/edge/nx1_chain.log",
+  "test": "fresh seeds 74000-74599: expert, irreversible fragility, plain irreversibility, UNISafe"
  }
 }

@@ -82,7 +82,7 @@ def episode(seed, F=None, settle=20):
     log, t0 = [], time.time()
     for c in range(P.MAX_CHUNKS):
         plan = ex.plan(sim); chunk = plan[:8].copy(); info = {}
-        nz = snippets[rng.integers(len(snippets))] * 2.0
+        nz = snippets[rng.integers(len(snippets))] * float(os.environ.get("POUR_NOISE", 2.0))   # NX1: 1 = the arm's measured noise
         for j in range(8):
             if F is not None and j % 2 == 0:
                 chunk[j:j + 2] = F.lsf_step(sim, chunk[j:j + 2], c, j, info)
