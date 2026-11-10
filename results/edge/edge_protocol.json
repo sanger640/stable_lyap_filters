@@ -692,5 +692,61 @@
   "note": "values and gammas were trained / calibrated at 2x; a filter fully retrained at 1x is not tested here.",
   "files": "stage2_result_1x.json, nx1_analysis.log, rollouts/test_*_1x.jsonl; scripts/run_nx1.sh; log results/edge/nx1_chain.log",
   "test": "fresh seeds 74000-74599: expert, irreversible fragility, plain irreversibility, UNISafe"
+ },
+ "nx1_result": {
+  "recorded": "2026-11-10 10:48 EST",
+  "edge_done": "2026-11-10 10:37 EST",
+  "verdict": "P1 FAIL for irreversible fragility (11 vs 9 falls); plain irreversibility cuts falls 9 -> 2 (reported, one-sided p 0.033)",
+  "counts_600 (fell / success / chunks edited)": {
+   "expert": [
+    9,
+    591,
+    0
+   ],
+   "irreversible_fragility": [
+    11,
+    589,
+    2.17
+   ],
+   "plain_irreversibility": [
+    2,
+    598,
+    1.9
+   ],
+   "unisafe": [
+    8,
+    592,
+    0.17
+   ]
+  },
+  "P1": {
+   "pass": false,
+   "fell_diff_pp": 0.33,
+   "discordant": "7 vs 5",
+   "p_one_sided": 0.81
+  },
+  "P2": {
+   "pass": true,
+   "success_lower95_pp": -1.28
+  },
+  "P3": {
+   "pass": true
+  },
+  "P4": {
+   "pass": true,
+   "note": "passes the +3 pp bound although irreversible fragility has 9 more falls than plain irreversibility (9 vs 0 discordant, p 0.004)"
+  },
+  "plain_irreversibility_vs_expert (reported)": {
+   "fell_diff_pp": -1.17,
+   "ci95": [
+    -2.07,
+    -0.26
+   ],
+   "discordant": "2 new falls vs 9 prevented (all 9 of the expert's falls)",
+   "p_one_sided": 0.033,
+   "success_diff_pp": 1.17
+  },
+  "read": "At the arm's measured noise the expert alone rarely fails (1.5%). Plain irreversibility prevents every one of the expert's 9 falls and adds 2; irreversible fragility prevents 5 and adds 7. Consistent with 2x being too hard for this task (the user's point) for plain irreversibility; irreversible fragility does not help at either noise. Small counts: 9 failures.",
+  "files": "results/edge/stage2_result_1x.json, nx1_analysis.log, rollouts/test_*_1x.jsonl"
  }
 }
