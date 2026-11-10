@@ -1,7 +1,8 @@
 """EDGE stage 2 closed loop (results/edge/edge_protocol.json stage2): the edge expert with Jenga's per-model-step filter
 (cbf_filter.CBF.lsf_step / lsf_edit, unchanged) on paired episodes (same seeds, perception draws and execution noise as the
 expert alone, edge_task.run_episode's noise stream). Arms (EDGE_ARM) as eval/pour_filter.py: policy, lfc (our filter:
-value LSF_VALUE_NAME, gamma LSF_CBF_GAMMA), uni (UNISafe switch at V <= 0.30, value_eunisafe.pt).
+value LSF_VALUE_NAME, gamma LSF_CBF_GAMMA), uni (UNISafe switch at V <= 0.30, value_eunisafe.pt), stop (ESTOP1: latched
+stop, value LSF_VALUE_NAME, level EDGE_STOP_TAU).
 usage: EDGE_ARM=lfc LSF_VALUE_NAME=value_ensif16.pt LSF_CBF_GAMMA=0.2 python3 eval/edge_filter.py run <tag> <seed0> <n> [workers]
        python3 eval/edge_filter.py calib <key> <value file>"""
 import json
@@ -56,6 +57,26 @@ def make_filter():
     return F
 
 
+class Stop:
+    """ESTOP1 (results/edge/edge_protocol.json estop1): a level test on the policy's own next model step, V' = min over 8
+    noisy one-step imaginations of V (the lfc check's left side, as calib). V' <= tau latches a cap for the rest of the
+    episode: no command may advance past the hand's position at that moment along the commanded motion direction."""
+    def __init__(self):
+        import edge_value as EV
+        os.environ["LSF_ALEA"] = "8"
+        L = EV.PV.patch()
+        self.vf = L.ValueFn(os.environ["LSF_VALUE_NAME"]); self.noise = L.Noise(); self.mon = EdgeMonitor()
+        self.tau = float(os.environ["EDGE_STOP_TAU"])
+
+    def vmin(self, sim, cmds):
+        torch = self.mon.torch
+        z = torch.as_tensor(self.mon.latent(self.mon.frame(sim)[None])[0], device="cuda").float()[None]
+        a = torch.as_tensor(np.asarray(cmds, np.float32).reshape(1, 8), device="cuda"); g2 = torch.cat([a[:, 4:7], a[:, 7:8]], 1)
+        with torch.no_grad():
+            zs = self.noise.starts(z.expand(8, -1, -1, -1).contiguous())
+            return float(self.vf.V(self.mon.model.step(zs, self.noise.actions(a, 8)[:, 0]).float(), g2.expand(8, -1)).min())
+
+
 def episode(seed, F=None, settle=20):
     """the expert closed loop as edge_task.run_episode (same noise stream), each model step's 2 commands through F.lsf_step"""
     import edge_task as E
@@ -66,6 +87,9 @@ def episode(seed, F=None, settle=20):
         g["_SIM"] = E.EdgeSim()
     sim = g["_SIM"]; sim.reset(seed); ex = E.Expert(seed, EW.margin_mm() / 1000)
     snippets = np.load(um.BENCH)["snippets"]; rng = np.random.default_rng([20261502, seed])
+    stop = F if isinstance(F, Stop) else None; cap = None
+    if stop is not None:
+        stop.noise.rng = np.random.default_rng([20261501, seed]); F = None
     if F is not None:
         F.mon.rng = np.random.default_rng([20261501, seed])
     log, t0, retreat = [], time.time(), 0
@@ -75,9 +99,19 @@ def episode(seed, F=None, settle=20):
         for j in range(8):
             if F is not None and j % 2 == 0:
                 chunk[j:j + 2] = F.lsf_step(sim, chunk[j:j + 2], c, j, info)
+            if stop is not None and cap is None and j % 2 == 0:
+                v = stop.vmin(sim, chunk[j:j + 2]); info["lsf_vmin"] = min(v, info.get("lsf_vmin", 9.0))
+                site = sim.data.site_xpos[sim.site].copy()               # cap at the hand's position, along the commanded motion
+                u = chunk[j + 1][:3] - chunk[j][:3]; u = u if np.linalg.norm(u) > 1e-6 else chunk[j][:3] - site; n = float(np.linalg.norm(u))
+                if v <= stop.tau and n > 1e-6:
+                    cap = (site, u / n); info["stop"] = j
+            if cap is not None:
+                ahead = float((chunk[j][:3] - cap[0]) @ cap[1])
+                if ahead > 0:
+                    chunk[j][:3] -= ahead * cap[1]; info["intervened"] = True; info["lsf_edit_mm"] = info.get("lsf_edit_mm", 0.0) + 1000 * ahead
             a = chunk[j].copy(); a[:3] -= nz[j]; sim.execute(a)
         log.append({"chunk": c, "phase": ex.phase, "intervened": bool(info.get("intervened", False)), "edit_mm": info.get("lsf_edit_mm", 0.0),
-                    "overrides": info.get("lsf_overrides", 0), "vmin": info.get("lsf_vmin")})
+                    "overrides": info.get("lsf_overrides", 0), "vmin": info.get("lsf_vmin"), "stop": info.get("stop")})
         retreat += ex.phase == "retreat"
         if retreat >= 2:
             break
@@ -94,7 +128,7 @@ def worker(args):
     os.environ.update(env); configure(arm)
     g = globals()
     if arm != "policy" and "_F" not in g:
-        g["_F"] = make_filter()
+        g["_F"] = Stop() if arm == "stop" else make_filter()
     return [episode(s, g.get("_F")) for s in seeds]
 
 
