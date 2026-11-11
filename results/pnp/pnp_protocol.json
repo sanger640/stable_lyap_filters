@@ -234,5 +234,12 @@
   "reported": "G1 / G2 per configuration; new failures caused vs failures prevented; edits per episode and by phase; the same test at 2x noise (300 per configuration, 87000-87299); wall times",
   "not_in_this_stage": "labelled baselines (UNISafe), the imagined-undo label variants, the learned one-directional distance, noise level as an input: later stages / backlog",
   "files": "code eval/pnp_wm.py, eval/pnp_value.py, eval/pnp_filter.py, eval/pnp_analysis.py, scripts/run_pnp1.sh; data results/program_b/pnp_v1/; results results/pnp/stage1_result.json, results/pnp/s1/*.log, results/pnp/pnp1_chain.log"
+ },
+ "stage1_amendment1": {
+  "registered": "2026-11-11 18:58 EST, after the smoke test on scratch seeds 70000-74001 (deleted) and before any real label exists (the real label step was at ~4% and no threshold, margin, value or test episode exists)",
+  "why": "the registered basis for T (the expert's own move on approach-phase states) is not a free-space reference in the actor's parametrisation: the 2-step move is repeated over 16 control steps (about 16 cm of straight travel) and drives the hand into the pick object or the table. In the smoke test its score had q50 2.0, q98 49.7 and T came out at 51.5 with 0.2% of labels above it, far above stage 0's fork median (10.8), so the failure set would be almost empty.",
+  "change": "T = the 98th percentile of the simulator score of the HOLD action on approach-phase states (nothing held, nothing touched: what the copies differ by when the robot does nothing; smoke q98 1.06). Still label-free. s (half the interquartile range of all scores) and everything else unchanged.",
+  "sanity_stop (not a tuning rule)": "when the real T is printed, the chain stays on hold; it is released only if the share of expert-move labels above T is between 1% and 60%. Outside that range the rule is degenerate again: stop and report, no margin or value is trained.",
+  "other_choices_by_the_implementer (accepted, recorded)": "perception draw = each object shifted by its own draw (never nearer than 1 cm to the far table edge; shifts that would push a body into another are dropped); the same 16 draws for all 5 actions of a state; label score uses literal end poses (floor about 0.7-0.9 from the shifts; r_un saved beside it); gamma pooled over the five configurations; 2x test uses the 1x value, gamma and noise model; edge's state-margin step kept because the value code needs the file; the expert under the filter keeps heading for a waypoint until a sent command came within 3 mm."
  }
 }

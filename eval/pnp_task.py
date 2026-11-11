@@ -148,6 +148,7 @@ class PnpSim:
         sim.obj = sim.tracked_block_ids[0]; sim.bodies = list(sim.tracked_block_ids)
         sim.fingers = [sim.model.body(n).id for n in ("left_finger", "right_finger")]
         sim.T = None
+        sim.cur4 = lambda s=sim: -1.0 if s.gripper > 1.0 else 1.0           # the gripper command in force (cbf_filter's g[3])
         sim.reset = lambda seed, s=sim: reset(s, seed)
         sim.snapshot = lambda s=sim: snapshot(s)
         sim.restore = lambda snap, s=sim: restore(s, snap)
@@ -238,9 +239,10 @@ class Expert:
     slope (LOW_BACK behind, LOW_UP above) to DROP above the place height; release: open; retreat: back out along the axis.
     Placement servo: the site goes where the PERCEIVED object would sit on the PERCEIVED target (from the neighbours)."""
 
-    def __init__(self, sim, ep_seed, sigma=PERC_SIGMA):
+    def __init__(self, sim, ep_seed, sigma=PERC_SIGMA, offset=None):
         self.rng = np.random.default_rng([20261111, 13, CONFIGS.index(sim.config), int(ep_seed)])
         self.bias = self.rng.normal(0, sigma, (len(sim.bodies), 2)); self.sigma = sigma
+        self.offset = np.zeros(2) if offset is None else np.asarray(offset, float)     # stage 1 play data: a sloppy target
         self.c = CFG[sim.config]; self.off = layout(sim.config, sim.clear)[1]
         self.zg = TABLE_Z + self.c["grasp"]
         self.i, self.wait, self.phase, self.hold_at = 0, 0, "approach", None
@@ -262,7 +264,7 @@ class Expert:
         """[(phase, xyz or None for a gripper wait, gripper command, step)]"""
         site = sim.data.site_xpos[sim.site]
         g = np.r_[p[0], self.zg]                                              # grasp point
-        Tp = (p[1:] - self.off).mean(0)                                       # perceived target spot
+        Tp = (p[1:] - self.off).mean(0) + self.offset                         # perceived target spot
         pl = np.r_[site[:2] + Tp - p[0], self.zg + DROP]                      # site when the object sits on the target
         if self.hold_at is None and self.i >= 6:
             self.hold_at = np.r_[sim.target[:2], self.zg + DROP]              # where it let go
@@ -274,6 +276,7 @@ class Expert:
     def plan(self, sim):
         wps = self.waypoints(sim, self.perceive(sim))
         cur = np.array(sim.target, float); i, wait = self.i, self.wait; grip = -1.0 if sim.gripper > 1.0 else 1.0
+        self._pre = (wps, self.i, self.wait, cur.copy(), grip)
         tg, state = [], None
         for k in range(16):
             while i < len(wps) and wps[i][1] is not None and np.linalg.norm(wps[i][1] - cur) < 1e-4:
@@ -291,12 +294,31 @@ class Expert:
                 state = (i, wait)
         self.phase = wps[self.i][0] if self.i < len(wps) else "done"
         self.i, self.wait = state                                             # committed: the first 8 are executed
+        self._planned = np.array(tg[:8], np.float32)
         return np.array(tg, np.float32)
 
+    def executed(self, chunk, tol=0.003):
+        """closed loop under a filter (stage 1): the 8 commands that were really sent. Unchanged, or the chunk already moved
+        the gripper -> the plan's commit stands; edited motion -> a waypoint counts as reached only if a sent command came
+        within tol of it (the expert keeps heading for it at the next decision)"""
+        chunk = np.asarray(chunk, np.float32); wps, i, wait, cur, grip = self._pre
+        if np.abs(chunk[:, :3] - self._planned[:, :3]).max() < 1e-6 or np.any(self._planned[:, 3] != grip):
+            return
+        for a in np.vstack([np.r_[cur, grip][None], chunk]):
+            while i < len(wps) and wps[i][1] is not None and np.linalg.norm(wps[i][1] - a[:3]) < tol:
+                i += 1
+        self.i, self.wait = i, 0
 
-def run_episode(sim, seed, noise=1.0, record=None, settle=20):
+
+def play_offset(config, seed):
+    """stage 1 play data: odd seeds get a per-episode target offset uniform in +-12 mm in x and y, even seeds none"""
+    rng = np.random.default_rng([20261111, 23, CONFIGS.index(config), int(seed)])
+    return rng.uniform(-0.012, 0.012, 2) if int(seed) % 2 else np.zeros(2)
+
+
+def run_episode(sim, seed, noise=1.0, record=None, settle=20, play=False):
     import uncertainty_monitor_dev as um
-    sim.reset(seed); ex = Expert(sim, seed)
+    sim.reset(seed); ex = Expert(sim, seed, offset=play_offset(sim.config, seed) if play else None)
     snippets = np.load(um.BENCH)["snippets"]; rng = np.random.default_rng([20261111, 17, CONFIGS.index(sim.config), int(seed)])
     done = 0
     for c in range(MAX_CHUNKS):
