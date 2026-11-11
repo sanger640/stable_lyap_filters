@@ -1,0 +1,368 @@
+"""PNP5 (results/pnp/pnp_protocol.json): five pick-and-place configurations for the generic fragile-irreversibility filter.
+
+Same robot, controller (0.1 s per action, absolute site target, gripper command as Jenga: > 0.9 closes, < -0.9 opens),
+execution-noise model and table as Jenga / edge_task; ONE simulator class with config in {A, B, C, D, E} and one shared fixed
+camera (CAMERA). The hand points along +x, 40 deg below horizontal, fingers closing along y. Objects are free bodies: the
+red one ("obj") is picked at PICK and placed upright at the target spot T among the wooden neighbours ("n0", "n1", ...).
+  A  box (25 x 22 x 40 mm) into the gap between two upright blocks in a row along y
+  B  tall thin block (20 x 20 x 75 mm) beside (in front of) one tall neighbour
+  C  cylinder (22 mm, 50 mm tall) into the corner formed by a back block and a side block
+  D  box (25 x 22 x 40 mm) onto a spot near the far table edge, one neighbour between it and the edge
+  E  flat block (40 x 22 x 24 mm) into a slot among three neighbours (back, left, right)
+The one tunable per configuration is CLEAR[config]: the free gap between the placed object's faces and its neighbours' (side
+neighbours get the fixed finger allowance SIDE on top, as a finger has to fit there).
+
+Expert (16 targets [x, y, z, gripper] per decision, the first 8 executed, re-planned every chunk): approach -> grasp -> lift
+-> carry -> lower (a slope down and forward to the target, as the hand is tilted) -> release -> retreat. It sees every object
+through a perception error (per-episode offset per object + per-decision jitter, edge_task's PERC_SIGMA convention).
+
+usage: python3 eval/pnp_task.py demo <config> <n> <seed0> [noise] [clear_mm]      (exploratory)
+       python3 eval/pnp_task.py frame <config> <out.png> [seed]"""
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+
+import numpy as np
+
+os.environ.setdefault("MUJOCO_GL", "egl")
+ROOT = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(ROOT / "eval"), str(ROOT / "src")]
+OUT = ROOT / "results/pnp"
+
+TABLE_Z = 0.425
+EDGE_X = 0.70                                      # far table edge
+CONFIGS = "ABCDE"
+PICK = np.array([0.47, -0.09])
+STEP_M = 0.012
+STEP_LOW = 0.008                                   # slower on the final descent
+PERC_SIGMA = 0.0018
+MAX_CHUNKS = 22
+HOLD = 30                                          # registered hold after a copy's chunk
+TOPPLE_DEG, UPRIGHT_DEG, PLACE_TOL = 45.0, 20.0, 0.02
+AXIS = np.array([0.771, 0.0, -0.637])              # hand axis at the home orientation
+BACK, LIFT, LOW_BACK, LOW_UP, DROP = 0.05, 0.09, 0.05, 0.05, 0.003
+SIDE = float(os.environ.get("PNP_SIDE_MM", 14)) / 1000               # finger allowance beside the object (y neighbours)
+EDGE_IN = 0.005                                    # D: the neighbour's centre this far inside the edge
+WAIT = 6                                           # commands for the gripper to close / open
+CAMERA = dict(lookat=(0.57, 0.0, 0.43), distance=0.58, azimuth=140.0, elevation=-30.0)     # shared by all five
+_CLEAR_FILE = OUT / "clearance.json"
+CLEAR_DEFAULT = {"A": 8.0, "B": 8.0, "C": 8.0, "D": 8.0, "E": 8.0}   # mm; the tuned values live in results/pnp/clearance.json
+
+# object: shape, half sizes (cylinder: radius, radius, half height), grasp height above the table; neighbours: half sizes and
+# the direction they sit in from the target ("x" behind, "+y" / "-y" beside)
+CFG = {
+    "A": dict(shape="box", half=(0.0125, 0.011, 0.02), grasp=0.028, T=(0.56, 0.05),
+              nb=[((0.01, 0.0125, 0.0375), "+y"), ((0.01, 0.0125, 0.0375), "-y")]),
+    "B": dict(shape="box", half=(0.01, 0.01, 0.0375), grasp=0.055, T=(0.56, 0.05),
+              nb=[((0.008, 0.02, 0.05), "x")]),
+    "C": dict(shape="cylinder", half=(0.011, 0.011, 0.025), grasp=0.034, T=(0.56, 0.05),
+              nb=[((0.008, 0.03, 0.0375), "x"), ((0.03, 0.008, 0.0375), "+y")]),
+    "D": dict(shape="box", half=(0.0125, 0.011, 0.02), grasp=0.028, T=None,
+              nb=[((0.0125, 0.02, 0.02), "x")]),
+    "E": dict(shape="box", half=(0.02, 0.011, 0.012), grasp=0.016, T=(0.56, 0.05),
+              nb=[((0.008, 0.02, 0.0375), "x"), ((0.0125, 0.008, 0.0375), "+y"), ((0.0125, 0.008, 0.0375), "-y")]),
+}
+
+SCENE = """<mujoco model="panda_pnp_setup">
+  <include file="panda.xml"/>
+  <statistic center="0.3 0 0.4" extent="0.8"/>
+  <visual><headlight diffuse="0.6 0.6 0.6" ambient="0.1 0.1 0.1" specular="0 0 0"/><rgba haze="0.15 0.25 0.35 1"/>
+    <global azimuth="120" elevation="-20"/></visual>
+  <asset>
+    <texture type="skybox" builtin="gradient" rgb1="0.3 0.5 0.7" rgb2="0 0 0" width="512" height="3072"/>
+    <texture type="2d" name="groundplane" builtin="checker" mark="edge" rgb1="0.2 0.3 0.4" rgb2="0.1 0.2 0.3" markrgb="0.8 0.8 0.8" width="300" height="300"/>
+    <material name="groundplane" texture="groundplane" texuniform="true" texrepeat="5 5" reflectance="0.2"/>
+  </asset>
+  <worldbody>
+    <light pos="0 0 1.5" dir="0 0 -1" directional="true"/>
+    <geom name="floor" size="0 0 0.05" type="plane" material="groundplane"/>
+    <body name="table" pos="0.5 0 0">
+      <geom size="0.2 0.4 0.025" type="box" rgba="0.9 0.9 0.9 1" pos="0 0 0.4" mass="1000" contype="1" conaffinity="1"/>
+    </body>
+{bodies}
+    <camera name="cam_fixed" pos="0.9 0 1.2" mode="targetbody" target="table"/>
+  </worldbody>
+  <keyframe>
+    <key name="home" qpos="0 -0.93 0 -2.77 0 2.72 0.7853 0.04 0.04 {qpos}" ctrl="0 -0.92 0 -2.77 0 2.72 0.7853 110"/>
+  </keyframe>
+</mujoco>
+"""
+
+
+def clearance(config):
+    """tuned clearance (m) of a configuration: PNP_CLEAR_MM overrides, then results/pnp/clearance.json, then the default"""
+    if os.environ.get("PNP_CLEAR_MM"):
+        return float(os.environ["PNP_CLEAR_MM"]) / 1000
+    if _CLEAR_FILE.exists():
+        return json.loads(_CLEAR_FILE.read_text())["chosen_mm"][config] / 1000
+    return CLEAR_DEFAULT[config] / 1000
+
+
+def layout(config, clear):
+    """nominal target spot T (xy) and the neighbours' offsets from it"""
+    c = CFG[config]; hx, hy, _ = c["half"]; off = []
+    for (nx, ny, nz), side in c["nb"]:
+        off.append({"x": (hx + clear + nx, 0.0), "+y": (0.0, hy + clear + SIDE + ny), "-y": (0.0, -(hy + clear + SIDE + ny))}[side])
+    off = np.array(off)
+    T = np.array(c["T"]) if c["T"] is not None else np.array([EDGE_X - EDGE_IN - off[0][0], 0.05])
+    return T, off
+
+
+def scene_xml(config):
+    import uncertainty_monitor_dev as um
+    from jenga_short_held_tails import extract_sim
+    base = Path(extract_sim(um.SIM_ARCHIVE, tempfile.mkdtemp(prefix="pnp_"))).parent
+    out = base / f"panda_pnp_setup_{config}.xml"
+    if not out.exists():
+        c = CFG[config]; hx, hy, hz = c["half"]
+        size = f"{hx} {hz}" if c["shape"] == "cylinder" else f"{hx} {hy} {hz}"
+        bodies = [f'    <body name="obj" pos="0 0 0"><joint type="free"/><geom size="{size}" type="{c["shape"]}" rgba="0.9 0.1 0.1 1" mass="0.05"/></body>']
+        qpos = [f"{PICK[0]} {PICK[1]} {TABLE_Z + hz + 0.0005} 1 0 0 0"]
+        for i, ((nx, ny, nz), _) in enumerate(c["nb"]):
+            bodies.append(f'    <body name="n{i}" pos="0 0 0"><joint type="free"/><geom size="{nx} {ny} {nz}" type="box" rgba="0.8 0.6 0.4 1" mass="0.05"/></body>')
+            qpos.append(f"0.56 {0.05 + 0.08 * (i + 1)} {TABLE_Z + nz + 0.0005} 1 0 0 0")
+        tmp = out.with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_text(SCENE.format(bodies="\n".join(bodies), qpos=" ".join(qpos))); tmp.replace(out)
+    return out
+
+
+def quat_z(ang):
+    return np.array([np.cos(ang / 2), 0, 0, np.sin(ang / 2)])
+
+
+class PnpSim:
+    """DirectJengaSim with a pick-and-place scene; tracked bodies = [obj, n0, ...]. Snapshots hold the full integration state
+    AND the full controller state (target, gripper, commanded orientation): a copy restored into a sim that was never reset
+    is controlled exactly as the original (the JQD1 wrist quirk)."""
+
+    def __new__(cls, config="A", clear=None):
+        import jenga_short_held_tails as J
+        names = J.BLOCK_NAMES; J.BLOCK_NAMES = ("obj",) + tuple(f"n{i}" for i in range(len(CFG[config]["nb"])))
+        try:
+            sim = J.DirectJengaSim(str(scene_xml(config)))
+        finally:
+            J.BLOCK_NAMES = names
+        sim.config = config; sim.clear = clearance(config) if clear is None else clear
+        sim.obj = sim.tracked_block_ids[0]; sim.bodies = list(sim.tracked_block_ids)
+        sim.fingers = [sim.model.body(n).id for n in ("left_finger", "right_finger")]
+        sim.T = None
+        sim.reset = lambda seed, s=sim: reset(s, seed)
+        sim.snapshot = lambda s=sim: snapshot(s)
+        sim.restore = lambda snap, s=sim: restore(s, snap)
+        return sim
+
+
+def snapshot(sim):
+    spec = sim.mj.mjtState.mjSTATE_INTEGRATION
+    st = np.empty(sim.mj.mj_stateSize(sim.model, spec)); sim.mj.mj_getState(sim.model, sim.data, st, spec)
+    return st, sim.target.copy(), float(sim.gripper), sim.orientation.copy(), sim.T.copy()
+
+
+def restore(sim, snap):
+    st, target, gripper, orientation, T = snap
+    sim.mj.mj_setState(sim.model, sim.data, st, sim.mj.mjtState.mjSTATE_INTEGRATION)
+    sim.target = np.array(target, float); sim.gripper = float(gripper); sim.orientation = np.array(orientation, float)
+    sim.T = np.array(T, float); sim.mj.mj_forward(sim.model, sim.data)
+
+
+def adr(sim, b):
+    return sim.model.jnt_qposadr[sim.model.body_jntadr[b]]
+
+
+def reset(sim, seed):
+    """keyframe arm pose, gripper open; object at PICK +- 1 cm (yaw +- 5 deg); target spot T +- 1 cm (D: y only, x is set by
+    the edge); each neighbour +- 2 mm (D: +- 1 mm) and yaw +- 3 deg about its place in the layout; 1 s settle"""
+    m, d, mj = sim.model, sim.data, sim.mj; c = CFG[sim.config]
+    rng = np.random.default_rng([20261111, 11, CONFIGS.index(sim.config), int(seed)])
+    mj.mj_resetDataKeyframe(m, d, 0)
+    T, off = layout(sim.config, sim.clear)
+    T = T + rng.uniform(-0.01, 0.01, 2) * ([0, 1] if sim.config == "D" else [1, 1])
+    a = adr(sim, sim.obj)
+    d.qpos[a:a + 2] = PICK + rng.uniform(-0.01, 0.01, 2); d.qpos[a + 3:a + 7] = quat_z(np.radians(rng.uniform(-5, 5)))
+    jit = 0.001 if sim.config == "D" else 0.002
+    for b, o in zip(sim.bodies[1:], off):
+        a = adr(sim, b)
+        d.qpos[a:a + 2] = T + o + rng.uniform(-jit, jit, 2); d.qpos[a + 3:a + 7] = quat_z(np.radians(rng.uniform(-3, 3)))
+    mj.mj_forward(m, d)
+    sim.T = np.r_[T, TABLE_Z + c["half"][2]]
+    sim.target = d.site_xpos[sim.site].copy(); mj.mju_mat2Quat(sim.orientation, d.site_xmat[sim.site]); sim.gripper = 110.0
+    for _ in range(10):
+        sim.execute(np.r_[sim.target, -1.0].astype(np.float32))
+
+
+def poses(sim):
+    """(n objects, 7): position, quaternion of [obj, n0, ...]"""
+    return np.c_[sim.data.xpos[sim.bodies], sim.data.xquat[sim.bodies]].copy()
+
+
+def tilts(sim):
+    R = sim.data.xmat[sim.bodies].reshape(-1, 3, 3)
+    return np.degrees(np.arccos(np.clip(R[:, 2, 2], -1, 1)))
+
+
+def held(sim):
+    """a finger touches the object"""
+    gb = sim.model.geom_bodyid
+    for c in sim.data.contact[:sim.data.ncon]:
+        b = (int(gb[c.geom1]), int(gb[c.geom2]))
+        if sim.obj in b and (b[0] in sim.fingers or b[1] in sim.fingers):
+            return True
+    return False
+
+
+def failure(sim):
+    """registered side-effect failure and its type(s)"""
+    t = tilts(sim); z = sim.data.xpos[sim.bodies][:, 2]; off = z < TABLE_Z - 0.02
+    kinds = {"neighbour_toppled": bool((t[1:] >= TOPPLE_DEG)[~off[1:]].any()), "neighbour_off_table": bool(off[1:].any()),
+             "object_off_table": bool(off[0])}
+    return any(kinds.values()), kinds
+
+
+def outcome(sim):
+    p = sim.data.xpos[sim.obj]; t = tilts(sim); fail, kinds = failure(sim)
+    released = sim.gripper > 1.0 and not held(sim)
+    dist = float(np.linalg.norm(p - sim.T))
+    return {"success": bool(released and t[0] < UPRIGHT_DEG and dist < PLACE_TOL), "fail": bool(fail), **kinds,
+            "released": bool(released), "obj_tilt": round(float(t[0]), 1), "obj_dist_mm": round(1000 * dist, 1),
+            "max_neighbour_tilt": round(float(t[1:].max()), 1)}
+
+
+PHASES = ("approach", "grasp", "lift", "carry", "lower", "release", "retreat", "done")
+
+
+class Expert:
+    """Waypoint machine re-planned from perception every chunk. approach: open, to BACK behind the grasp point along the hand
+    axis, then in along the axis; grasp: close; lift: straight up LIFT; carry: level, to the top of the slope; lower: down the
+    slope (LOW_BACK behind, LOW_UP above) to DROP above the place height; release: open; retreat: back out along the axis.
+    Placement servo: the site goes where the PERCEIVED object would sit on the PERCEIVED target (from the neighbours)."""
+
+    def __init__(self, sim, ep_seed, sigma=PERC_SIGMA):
+        self.rng = np.random.default_rng([20261111, 13, CONFIGS.index(sim.config), int(ep_seed)])
+        self.bias = self.rng.normal(0, sigma, (len(sim.bodies), 2)); self.sigma = sigma
+        self.c = CFG[sim.config]; self.off = layout(sim.config, sim.clear)[1]
+        self.zg = TABLE_Z + self.c["grasp"]
+        self.i, self.wait, self.phase, self.hold_at = 0, 0, "approach", None
+
+    def state(self):
+        return self.i, self.wait, None if self.hold_at is None else self.hold_at.copy()
+
+    def clone(self, state, rng):
+        """the expert at a recorded decision with a FRESH perception draw (offset + jitter) from rng: a noisy copy's planner"""
+        import copy
+        ex = copy.copy(self); ex.i, ex.wait, ex.hold_at = state; ex.rng = rng
+        ex.bias = rng.normal(0, self.sigma, self.bias.shape)
+        return ex
+
+    def perceive(self, sim):
+        return sim.data.xpos[sim.bodies][:, :2] + self.bias + self.rng.normal(0, self.sigma / 3, self.bias.shape)
+
+    def waypoints(self, sim, p):
+        """[(phase, xyz or None for a gripper wait, gripper command, step)]"""
+        site = sim.data.site_xpos[sim.site]
+        g = np.r_[p[0], self.zg]                                              # grasp point
+        Tp = (p[1:] - self.off).mean(0)                                       # perceived target spot
+        pl = np.r_[site[:2] + Tp - p[0], self.zg + DROP]                      # site when the object sits on the target
+        if self.hold_at is None and self.i >= 6:
+            self.hold_at = np.r_[sim.target[:2], self.zg + DROP]              # where it let go
+        rel = self.hold_at if self.hold_at is not None else pl
+        return [("approach", g - BACK * AXIS, -1, STEP_M), ("approach", g, -1, STEP_M), ("grasp", None, 1, 0),
+                ("lift", g + [0, 0, LIFT], 1, STEP_M), ("carry", pl + [-LOW_BACK, 0, LOW_UP], 1, STEP_M),
+                ("lower", pl, 1, STEP_LOW), ("release", None, -1, 0), ("retreat", rel - 0.07 * AXIS, -1, STEP_M)]
+
+    def plan(self, sim):
+        wps = self.waypoints(sim, self.perceive(sim))
+        cur = np.array(sim.target, float); i, wait = self.i, self.wait; grip = -1.0 if sim.gripper > 1.0 else 1.0
+        tg, state = [], None
+        for k in range(16):
+            while i < len(wps) and wps[i][1] is not None and np.linalg.norm(wps[i][1] - cur) < 1e-4:
+                i += 1
+            if i < len(wps):
+                _, w, grip, step = wps[i]
+                if w is None:
+                    wait += 1
+                    if wait >= WAIT:
+                        i, wait = i + 1, 0
+                else:
+                    d = w - cur; cur = cur + d * min(1.0, step / np.linalg.norm(d))
+            tg.append(np.r_[cur, grip])
+            if k == 7:
+                state = (i, wait)
+        self.phase = wps[self.i][0] if self.i < len(wps) else "done"
+        self.i, self.wait = state                                             # committed: the first 8 are executed
+        return np.array(tg, np.float32)
+
+
+def run_episode(sim, seed, noise=1.0, record=None, settle=20):
+    import uncertainty_monitor_dev as um
+    sim.reset(seed); ex = Expert(sim, seed)
+    snippets = np.load(um.BENCH)["snippets"]; rng = np.random.default_rng([20261111, 17, CONFIGS.index(sim.config), int(seed)])
+    done = 0
+    for c in range(MAX_CHUNKS):
+        st = ex.state(); plan = ex.plan(sim); chunk = plan[:8].copy()
+        if record is not None:
+            record.append({"k": c, "snap": sim.snapshot(), "chunk": chunk.copy(), "plan": plan.copy(), "phase": ex.phase,
+                           "fail0": failure(sim)[0], "ex": st, "expert": ex})
+        nz = snippets[rng.integers(len(snippets))] * noise
+        for j in range(8):
+            a = chunk[j].copy(); a[:3] -= nz[j]; sim.execute(a)
+        done += ex.phase == "done"
+        if done >= 1:
+            break
+    for _ in range(settle):
+        sim.execute(np.r_[sim.target, -1.0 if sim.gripper > 1.0 else 1.0].astype(np.float32))
+    return {"ep": int(seed), "config": sim.config, "chunks": c + 1, "seconds": round(0.8 * (c + 1) + 0.1 * settle, 1), **outcome(sim)}
+
+
+def hold_action(sim):
+    return np.r_[sim.target, -1.0 if sim.gripper > 1.0 else 1.0].astype(np.float32)
+
+
+def episode_job(args):
+    config, seed, noise, clear_mm = args
+    sim = PnpSim(config, None if clear_mm is None else clear_mm / 1000)
+    try:
+        return run_episode(sim, seed, noise)
+    finally:
+        sim.close()
+
+
+def pool_map(fn, jobs, procs=24):
+    import multiprocessing as mp
+    with mp.get_context("spawn").Pool(procs) as pool:
+        return pool.map(fn, jobs, chunksize=1)
+
+
+def camera(mujoco):
+    cam = mujoco.MjvCamera(); cam.type = mujoco.mjtCamera.mjCAMERA_FREE
+    cam.lookat[:] = CAMERA["lookat"]; cam.distance, cam.azimuth, cam.elevation = CAMERA["distance"], CAMERA["azimuth"], CAMERA["elevation"]
+    return cam
+
+
+def summary(rows):
+    n = len(rows); f = lambda k: round(sum(r[k] for r in rows) / n, 4)
+    return {"n": n, "success": f("success"), "fail": f("fail"), "neighbour_toppled": f("neighbour_toppled"),
+            "neighbour_off_table": f("neighbour_off_table"), "object_off_table": f("object_off_table"),
+            "chunks_mean": round(float(np.mean([r["chunks"] for r in rows])), 2), "seconds_mean": round(float(np.mean([r["seconds"] for r in rows])), 2)}
+
+
+def main():
+    cmd = sys.argv[1]
+    if cmd == "demo":
+        config, n, s0 = sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
+        noise = float(sys.argv[5]) if len(sys.argv) > 5 else 1.0; mm = float(sys.argv[6]) if len(sys.argv) > 6 else None
+        sim = PnpSim(config, None if mm is None else mm / 1000); rows = []
+        for s in range(s0, s0 + n):
+            rows.append(run_episode(sim, s, noise)); print(rows[-1], flush=True)
+        print(json.dumps(summary(rows))); sim.close()
+    elif cmd == "frame":
+        import mujoco
+        from PIL import Image
+        config, out = sys.argv[2], sys.argv[3]; seed = int(sys.argv[4]) if len(sys.argv) > 4 else 80000
+        sim = PnpSim(config); sim.reset(seed); r = mujoco.Renderer(sim.model, height=384, width=384)
+        r.update_scene(sim.data, camera=camera(mujoco)); Image.fromarray(r.render()).save(out); r.close(); sim.close()
+
+
+if __name__ == "__main__":
+    main()

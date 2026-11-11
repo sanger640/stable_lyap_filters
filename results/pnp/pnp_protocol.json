@@ -32,5 +32,125 @@
   "reported": "failure rate by type (neighbour toppled / off table / placed object off table), forks by phase of the pick-and-place, the same at 2x noise, expert episode length"
  },
  "notes": "the wrist-orientation quirk found in JQD1 (copies run without sim.reset leave the wrist uncontrolled) must not be reproduced: every copy restores the full controller state. Shelve item (OopsieVerse) is paused after passing its stage 0 (720cc82) and stays the external benchmark.",
- "files": "code eval/pnp_task.py (+ eval/pnp_stage0.py); outputs results/pnp/ and results/program_b/pnp_v1/"
+ "files": "code eval/pnp_task.py (+ eval/pnp_stage0.py); outputs results/pnp/ and results/program_b/pnp_v1/",
+ "stage0_result": {
+  "recorded": "2026-11-11 17:45 EST",
+  "verdict": "FAIL by the registered rule, on P0d's normalised-information bar only. P0a 5/5, P0b 5/5, P0c pooled pass; P0d probe AUROC 0.999 (pass) but normalised information 0.0 (bar 0.5). Stage 1 not registered.",
+  "clearance_mm": {
+   "A": 5,
+   "B": 9,
+   "C": 4,
+   "D": 12,
+   "E": 11
+  },
+  "P0a_1x (success / side-effect failure; 200 episodes)": {
+   "A": [
+    0.995,
+    0.22
+   ],
+   "B": [
+    0.955,
+    0.21
+   ],
+   "C": [
+    0.935,
+    0.26
+   ],
+   "D": [
+    1.0,
+    0.18
+   ],
+   "E": [
+    1.0,
+    0.11
+   ]
+  },
+  "P0a_2x (reported)": {
+   "A": [
+    0.955,
+    0.355
+   ],
+   "B": [
+    0.815,
+    0.505
+   ],
+   "C": [
+    0.8,
+    0.49
+   ],
+   "D": [
+    0.96,
+    0.37
+   ],
+   "E": [
+    0.99,
+    0.25
+   ]
+  },
+  "P0b_1x (decisions / forks / share)": {
+   "A": [
+    363,
+    52,
+    0.143
+   ],
+   "B": [
+    364,
+    32,
+    0.088
+   ],
+   "C": [
+    365,
+    35,
+    0.096
+   ],
+   "D": [
+    400,
+    32,
+    0.08
+   ],
+   "E": [
+    369,
+    34,
+    0.092
+   ],
+   "pooled": [
+    1861,
+    185,
+    0.099
+   ],
+   "forks_by_phase": "lower 157, carry 21 (A only), release 7; none in approach, grasp, lift, retreat",
+   "zero_noise_control": "233 of 233 decisions identical (bit-identical end states)"
+  },
+  "P0c_auroc_1x": {
+   "A": 0.964,
+   "B": 0.997,
+   "C": 0.956,
+   "D": 0.991,
+   "E": 0.993,
+   "pooled": 0.98,
+   "non_forks_scoring_high_at_90pct_recall": "56 of 1676 (3.3%): 43 are decisions where exactly 1 of 32 copies fails"
+  },
+  "P0d": {
+   "frames": 14880,
+   "pooled_auroc": 0.999,
+   "pooled_normalised_information": 0.0,
+   "per_config_auroc": {
+    "A": 1.0,
+    "B": 1.0,
+    "C": 0.967,
+    "D": 1.0,
+    "E": 1.0
+   },
+   "per_config_normalised_information": {
+    "A": 0.0,
+    "B": 0.916,
+    "C": 0.0,
+    "D": 0.906,
+    "E": 0.0
+   },
+   "why": "ranking is near perfect but the probe's probabilities are miscalibrated on 30 training episodes (134 false positives vs 1 false negative, mostly late-phase frames of A and C with neighbours standing); the information bound collapses, as MIP1 had already shown for small sets (shelve item 'damaged': 0.00 with AUROC 0.98). The bar should not have been registered as a hard gate on that number."
+  },
+  "notes": "copies redraw the full perception error (per-object offset + jitter) and the execution snippet; B's neighbour is behind the target; the wrist-orientation quirk is not reproduced (max 0.43 deg error in control copies).",
+  "files": "results/pnp/stage0_result.json, p0a.json, p0d.json, stage0_decisions.json, clearance.json, config_A..E.png; data results/program_b/pnp_v1/"
+ }
 }
