@@ -256,5 +256,17 @@
    "deviation": "the agent debounced the release rule for the undo rollouts (S0b used the literal, flickering check, which cut 10 episodes short after step 50); both subsets are reported and agree."
   },
   "environment_notes": "robosuite frees the old render context late after a hard reset and corrupts camera observations; stage0.py works around it. eval_act.py / gen_demos.py reset repeatedly without the workaround, so some earlier 400-step failures may be garbled-observation episodes (not re-run)."
+ },
+ "stage0_amendment2": {
+  "registered": "2026-11-11 08:12 EST, before any revised do-undo rollout (user: 'revise and rerun the shelve undo test with recorded position')",
+  "why": "S0c-undo failed narrowly (decision recall 72% < 80%) with two identified contaminants: reversing the commands leaves the arm 2.9 cm (median) from its start, and where the bottle is already moving the hold copies are displaced too, which the label counted against the test.",
+  "S0c-undo2": {
+   "data": "30 fresh episodes (seeds 63000-63029), act_mixed.pt, execution noise 0.1, decisions every 25 control steps from step 25 until the debounced release (10 consecutive not-grasped steps), 16 do-undo + 16 hold copies from one snapshot, as amendment 1 except the undo: after the 32 'do' steps the arm is SERVOED back to the end-effector pose recorded at the decision (position and orientation; proportional command on the pose error, clipped to the action range, noise still added) for 42 steps, gripper command held. Hold = 74 steps of zero pose command, gripper held, same noise streams.",
+   "score": "as amendment 1 (r = 98th percentile over patches of the mean |latent(do-undo end) - latent(paired hold end)|; PCA-8 fitted on the collected frames; THR = 98th percentile of r over copies of step-25 decisions in which no neighbour moved in any do-undo or hold copy)",
+   "label": "net-displaced: a neighbour is displaced (> 3 cm or > 15 deg since the decision) at the end of the do-undo copy and NOT in its paired hold copy",
+   "pass": "(i) per-copy AUROC of r for net-displaced >= 0.80; (ii) plain irreversibility per decision (max r > THR) flags >= 80% of decisions where any copy is net-displaced and <= 20% of decisions where none is",
+   "reported": "the same with amendment 1's uncorrected label and with the damage label; irreversible fragility per decision against decisions where 2..14 of 16 copies are net-displaced; by step; arm return error; share of decisions where hold copies are displaced (doomed states)"
+  },
+  "pass": "S0c-undo2 passes (with S0a and S0b already passed) -> stage 1 is registered, after asking the user"
  }
 }
