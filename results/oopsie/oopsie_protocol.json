@@ -80,5 +80,17 @@
   "pass": "S0a, S0b and S0c pass -> stage 1 (world model for shelve_item) is registered. Any fails -> report with the diagnosis; no training.",
   "known_caveats": "damage in the mixed policy may be decided by which demo style the policy follows from the start, not by noise (S0b measures this); only wine_1 is ever damaged; health drops only when the bottle falls, so 'displaced' is the more visible label",
   "files": "/home/corey/wksp/oopsieverse/shelve/stage0/ (rollout rows, end frames), results/oopsie/stage0_result.json; code eval/oopsie/stage0.py (rollouts, in the oopsieverse venv) and eval/oopsie/stage0_ceiling.py (split test, in dp_venv)"
+ },
+ "stage0_amendment1": {
+  "registered": "2026-11-10 22:01 EST, before any do-undo rollout on this task. S0b / S0c as registered are still being finished and will be reported as registered; a partial dry-run of S0c on 24 of 30 episodes had been seen (forks flagged 83%, non-forks 63%, AUROC 0.55).",
+  "user_direction": "2026-11-10: the two-group split test is the wrong check for a scene whose copies differ in several ways; use irreversible fragility (the undo test), the method the filters are built on.",
+  "change": "the camera gate S0c is replaced by S0c-undo, the undo test run in the REAL simulator. S0a and S0b are unchanged. The split-test S0c is reported, not a gate.",
+  "S0c-undo": {
+   "data": "30 fresh episodes (seeds 62000-62029), act_mixed.pt, execution noise 0.1. Decisions every 25 control steps from step 25 until the box is released. At each decision, from one snapshot: 16 'do-undo' copies = the policy's next 32 control steps (1.6 s) closed loop with a fresh noise stream each, then the same 32 executed commands undone (negated translation and rotation deltas in reverse order, gripper command held at its value at the decision), then 10 steps of zero command; and 16 'hold' copies = 74 steps of zero command (gripper held) with the same 16 noise streams. Per copy: the fixed-camera frame (384 px) at the end, neighbour damage / displacement measured at the end of the do-undo copy relative to the decision moment.",
+   "score": "per copy r = 98th percentile over patches of the mean absolute difference between the do-undo end frame's and its paired hold end frame's latents (DINOv2 tokens -> 8-channel PCA fitted on the collected frames, standardised; all patches, no mask), as eval/irrm2.py. THR = the 98th percentile of r over the copies of step-25 decisions in which no neighbour moved in any copy (the free-space reference, as the approach / transport reference on edge and pour).",
+   "pass": "(i) per copy: AUROC of r for 'a neighbour was displaced during this do-undo' vs not >= 0.80; (ii) plain irreversibility per decision (max over copies of r > THR) flags >= 80% of decisions where any copy displaced a neighbour and <= 20% of decisions where none did",
+   "reported": "the same with the benchmark's damage label (health < 95); irreversible fragility per decision (max r > THR and median r <= THR) against decisions where 2..14 of 16 copies displaced a neighbour; everything by decision step; how often the arm fails to return (r high with nothing displaced)"
+  },
+  "pass": "S0a, S0b and S0c-undo pass -> stage 1 is registered"
  }
 }
