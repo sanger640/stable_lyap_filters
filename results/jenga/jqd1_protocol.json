@@ -1,0 +1,30 @@
+{
+ "name": "JQD1: a learned one-directional time-to-reach distance as a task-free failure set, on Jenga (privileged simulator state first)",
+ "registered": "2026-11-11 11:03 EST, before any distance is trained or any copy set for this test is generated",
+ "user_request": "2026-11-11: try it on Jenga first, pose-based labels as reference, the 2026 and 2024 methods as comparisons; run on simulator privileged information for now, image latents after; goal = train in sim, deploy zero-shot",
+ "rule": "For a decision (state, the policy's executed chunk) and N = 16 noisy copies (perception draw + 2x execution noise, as the fork truth), each copy ends in an outcome x_i (state after the chunk and the 30-step hold). The typical outcome x_med is the medoid copy (smallest summed distance from the other copies to it). Score = max_i d(x_i -> x_med): some copy ends where the typical outcome can no longer be reached. The decision is flagged if the score exceeds T.",
+ "distances": {
+  "mqe": "multistep quasimetric estimation (Zheng, Myers, Eysenbach, Levine, arXiv 2511.07730): MRN quasimetric on embeddings psi(s), phi(s, a); multistep LINEX backup with waypoints + action-invariance loss; gamma 0.995, lambda 0.95, p 0.2",
+  "cmd": "contrastive metric distillation, 1-step (Myers et al., ICML 2024, arXiv 2406.17098): energy c(g) - d_MRN((s, a), g) trained with symmetrised InfoNCE on future states",
+  "baselines": "euclid = weighted Euclidean distance between object poses (the pose-tolerance reference's own score); sym = the symmetrised learned distance (max of both directions replaced by their mean) to test whether one-directionality matters"
+ },
+ "state": "privileged: poses of the three blocks (position + 6D rotation), commanded target xyz, gripper. Action for phi(s, a): the chunk's net commanded displacement and gripper. One step = one policy chunk (0.8 s).",
+ "data": {
+  "train": "policy-alone Jenga recordings at 2x noise that are not test sets of registered head-to-heads: paired_record_dev2x, dev3-dev8c, m3, ocl, s4, normal (chunk-level state trajectories); goals = future states of the same episode",
+  "eval": "400 decisions from paired_record_h5_2x (episodes not used in training): 200 from the 3 chunks before a real neighbour topple, 200 random; 16 copies each generated as the fork truth (eval/lookahead_check.truth_job conventions, H8 + hold 30), end states saved"
+ },
+ "references": {
+  "R1 pose tolerance": "a copy is 'lost' if any block's end pose differs from the medoid copy's (medoid under the pose distance) by > 1 cm or > 10 deg; decision positive if >= 1 copy is lost",
+  "R2 fork truth": "2..14 of the 16 copies topple a neighbour (tilt >= 45 deg)"
+ },
+ "threshold": "T = 98th percentile of the score over eval decisions of the pre-grasp phase in which no copy is lost under R1 (label-free in deployment: free-space reference)",
+ "hypotheses": {
+  "J1": "mqe: AUROC of the score for R2 >= 0.85",
+  "J2": "mqe: at T, >= 80% of R2-positive decisions flagged and <= 20% of R2-negative ones",
+  "J3": "one-directionality holds: for copies where a neighbour toppled, d(toppled -> medoid) > d(medoid -> toppled) in >= 80% of cases",
+  "J4": "cmd meets J1"
+ },
+ "reported": "the same against R1; euclid and sym baselines; decisions where every copy topples; scores by phase; training curves",
+ "next": "if J1-J3 pass: the same on image latents (registered separately), then the five pick-and-place tasks",
+ "files": "results/jenga/jqd1/ (copies, checkpoints, result.json); code eval/jqd1.py"
+}
