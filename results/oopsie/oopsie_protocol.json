@@ -93,9 +93,9 @@
   },
   "pass": "S0a, S0b and S0c-undo pass -> stage 1 is registered"
  },
- "stage0_result_partial": {
-  "recorded": "2026-11-10 23:30 EST",
-  "status": "S0a and S0b done; split-test S0c reported (not a gate, amendment 1); S0c-undo rollouts running",
+ "stage0_result": {
+  "recorded": "2026-11-11 02:20 EST",
+  "verdict": "S0a PASS, S0b PASS, S0c-undo FAIL narrowly (per-copy AUROC passes; decision-level recall 72% < 80%). Per the registration stage 1 is NOT registered.",
   "S0a": {
    "pass": true,
    "episodes": 200,
@@ -132,6 +132,129 @@
     "nonforks_flagged": 0.6235
    },
    "read": "fails its registered bars on false alarms: the two-group test flags most non-fork decisions because copies differ in several ways (displacement without health loss, where the cereal ends, arm pose). Wrong tool for this scene (user, amendment 1)."
-  }
+  },
+  "S0c_undo": {
+   "pass": false,
+   "decisions": 183,
+   "copies": 2928,
+   "thr": 0.594,
+   "gate_i_per_copy_auroc_displaced": {
+    "value": 0.8304,
+    "bar": 0.8,
+    "pass": true
+   },
+   "gate_ii_plain_irreversibility": {
+    "flagged_given_any_copy_displaced": 0.717,
+    "bar": ">= 0.80",
+    "pass": false,
+    "flagged_given_none_displaced": 0.1231,
+    "bar2": "<= 0.20",
+    "pass2": true,
+    "decisions": [
+     53,
+     130
+    ]
+   },
+   "reported": {
+    "per_copy_auroc_damage": 0.7461,
+    "per_copy_auroc_displaced_not_under_hold": 0.8666,
+    "plain_irreversibility_with_damage_label": {
+     "flagged_given_any": 0.871,
+     "flagged_given_none": 0.1776
+    },
+    "plain_irreversibility_with_hold_corrected_label": {
+     "flagged_given_any": 0.7895,
+     "flagged_given_none": 0.1655
+    },
+    "irreversible_fragility": {
+     "flagged_given_fork_displaced": 0.6923,
+     "forks": 13,
+     "flagged_given_not_fork": 0.1412,
+     "flagged_given_all_displaced": 0.1795,
+     "flagged_given_none_displaced": 0.1231
+    },
+    "r_median": {
+     "not_displaced": 0.305,
+     "displaced": 0.573
+    },
+    "eef_return_error_m": {
+     "median": 0.029,
+     "q90": 0.0636
+    },
+    "hold_copies_displaced": 0.1004,
+    "by_step (decisions, any displaced, flagged)": {
+     "25": [
+      30,
+      0,
+      8
+     ],
+     "50": [
+      30,
+      0,
+      0
+     ],
+     "75": [
+      30,
+      16,
+      17
+     ],
+     "100": [
+      30,
+      14,
+      6
+     ],
+     "125": [
+      30,
+      11,
+      9
+     ],
+     "150": [
+      13,
+      2,
+      3
+     ],
+     "175": [
+      8,
+      2,
+      5
+     ],
+     "200": [
+      6,
+      3,
+      3
+     ],
+     "225": [
+      2,
+      2,
+      2
+     ],
+     "250": [
+      2,
+      1,
+      1
+     ],
+     "275": [
+      1,
+      1,
+      0
+     ],
+     "300": [
+      1,
+      1,
+      0
+     ]
+    },
+    "literal_release_subset (148 decisions)": {
+     "per_copy_auroc": 0.8528,
+     "gate_ii": [
+      0.7333,
+      0.1262
+     ]
+    }
+   },
+   "diagnosis": "The undo score on real futures does see a shoved neighbour (median r 0.57 displaced vs 0.31 not; per-copy AUROC 0.83, 0.87 against the hold-corrected label). The decision-level misses are concentrated at step 100 (14 decisions with a displaced copy, 6 flagged), where 10% of all HOLD copies are displaced too: the bottle is already moving at the decision, so do-undo and hold end alike (the doomed-state blind spot found on edge push, VCHK1). Second contaminant: the reversed commands do not return the arm (median 2.9 cm, q90 6.4 cm), which lifts r on untouched scenes (8 of 30 step-25 decisions exceed the threshold).",
+   "deviation": "the agent debounced the release rule for the undo rollouts (S0b used the literal, flickering check, which cut 10 episodes short after step 50); both subsets are reported and agree."
+  },
+  "environment_notes": "robosuite frees the old render context late after a hard reset and corrupts camera observations; stage0.py works around it. eval_act.py / gen_demos.py reset repeatedly without the workaround, so some earlier 400-step failures may be garbled-observation episodes (not re-run)."
  }
 }
