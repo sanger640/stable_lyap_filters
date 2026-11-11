@@ -152,5 +152,16 @@
   },
   "notes": "copies redraw the full perception error (per-object offset + jitter) and the execution snippet; B's neighbour is behind the target; the wrist-orientation quirk is not reproduced (max 0.43 deg error in control copies).",
   "files": "results/pnp/stage0_result.json, p0a.json, p0d.json, stage0_decisions.json, clearance.json, config_A..E.png; data results/program_b/pnp_v1/"
+ },
+ "stage0_amendment1": {
+  "registered": "2026-11-11 17:43 EST, after stage 0's result (P0d: AUROC 0.999, normalised information 0.0) and before the revised check is run; the user approved registering and running it",
+  "why": "the normalised-information bound collapses when the probe is miscalibrated on few episodes although its ranking is near perfect (already seen in MIP1); it should not have been a hard gate. The observed failure also showed a shortcut: the probe used the arm's late-phase position.",
+  "P0d2": {
+   "data": "the saved P0d latents (results/program_b/pnp_v1/p0d_latents.npz: 10 episodes per configuration, every decision, 32 copies, end frames from the shared camera, one PCA)",
+   "probe": "the same linear probe (standardised latent, AdamW 1e-3, weight decay 1e-2, 30 epochs, batch 1024), 5-fold cross-validation by episode (folds = episode pairs 82000-01, 02-03, 04-05, 06-07, 08-09; trained on the other eight episodes of all configurations)",
+   "gate": "(i) pooled AUROC of the held-out probe score for the side-effect failure label >= 0.90; (ii) within-decision ranking: for every held-out decision with 2..30 failing copies, the AUROC of the probe score among that decision's 32 copies; mean over those decisions >= 0.90. All copies of one decision share the phase and the arm's approximate pose, so timing cannot help.",
+   "reported": "per configuration; median and share of fork decisions with within-decision AUROC >= 0.8; number of fork decisions"
+  },
+  "pass": "P0d2 passes -> with P0a, P0b, P0c (5/5, 5/5, pooled pass) stage 0 passes; stage 1 is drafted and the user is asked before it is registered or started"
  }
 }
