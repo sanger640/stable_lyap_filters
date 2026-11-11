@@ -1,0 +1,36 @@
+{
+ "name": "PNP5: five pick-and-place tasks for a generic (task-agnostic) fragile-irreversibility safety filter, our MuJoCo simulator",
+ "user_request": "2026-11-11: 'pause shelve item, start the 5 pick and place tasks' (step 2 of the generic-filter plan: pick-and-place only, different configurations such as placements and shapes; train on four, test on the fifth)",
+ "overall_plan": {
+  "stage0 (registered here)": "build the five configurations and check each before any model is trained",
+  "stage1 (to register)": "task-free play data with perturbed copies -> failure labels from the simulator (rule below) -> ONE world model (shared fixed camera, one PCA) and ONE value by reachability",
+  "stage2 (to register)": "leave-one-configuration-out closed-loop test of the filter against the expert alone; later: noise level as an input, model-size ablation, force / torque inputs, insertion tasks"
+ },
+ "tasks": {
+  "common": "same arm, table and fixed camera for all five; pick one object and place it upright at a target spot among other free-standing objects; scripted pick-and-place expert that sees object poses through the measured perception error and executes with the measured tracking error (1x noise; 2x reported as a stress setting only)",
+  "configurations": {
+   "A": "box into a gap between two upright blocks in a row",
+   "B": "tall thin block beside one tall neighbour",
+   "C": "cylinder into a corner formed by two blocks",
+   "D": "box onto a spot near the table edge with one neighbour",
+   "E": "flat block into a tight spot among three neighbours"
+  },
+  "tunable (per configuration, on dev seeds 80000-80199 only)": "the clearance between the target and its neighbours, so that the expert's side-effect failure rate at 1x falls in the band below"
+ },
+ "labels_for_grading": {
+  "task success": "placed object released, upright (tilt < 20 deg), within 2 cm of the target",
+  "side-effect failure": "any other object toppled (tilt >= 45 deg) or off the table, or the placed object off the table"
+ },
+ "failure_set_rule (to be used in stage 1; checked in stage 0)": "per decision (one chunk of 8 commands) and N noisy copies (perception draw + execution noise), each run for the chunk + a 30-command hold: score = the largest pose distance from a copy's end state to the typical (medoid) copy's, pose distance = sqrt(sum over objects of (position / 1 cm)^2 + (angle / 10 deg)^2) (the version that did best in JQD1). Simulator-only; never deployed.",
+ "stage0": {
+  "registered": "2026-11-11 16:40 EST, before any pick-and-place code or episode exists",
+  "P0a (per configuration)": "200 fresh episodes (seeds 81000-81199) at 1x: task success >= 60% AND side-effect failure in 5-40% of episodes",
+  "P0b (per configuration)": "fork check on 40 fresh episodes (82000-82039): every decision, 32 copies with fresh noise; a decision is a fork if 2..30 of 32 copies end in a side-effect failure. Pass: >= 3% of decisions are forks, and a zero-noise control (32 copies, no noise, first 5 episodes) gives identical outcomes within each decision",
+  "P0c (pooled and per configuration)": "the failure-set rule on those copies: AUROC of the score for forks vs non-forks >= 0.85 with ONE threshold-free score definition for all five configurations (no per-task tuning)",
+  "P0d (pooled)": "the camera can see it: frames at the end of every copy of 10 episodes per configuration from the shared fixed camera -> DINOv2 tokens -> one 8-channel PCA fitted across all five configurations -> linear probe for the side-effect failure label (eval/mi_probe.py's probe, split by episode): AUROC >= 0.90 and normalised information >= 0.5",
+  "pass": "at least 4 of the 5 configurations pass P0a and P0b, and P0c and P0d pass pooled -> stage 1 is registered. Otherwise report which configuration or check fails and why; no training.",
+  "reported": "failure rate by type (neighbour toppled / off table / placed object off table), forks by phase of the pick-and-place, the same at 2x noise, expert episode length"
+ },
+ "notes": "the wrist-orientation quirk found in JQD1 (copies run without sim.reset leave the wrist uncontrolled) must not be reproduced: every copy restores the full controller state. Shelve item (OopsieVerse) is paused after passing its stage 0 (720cc82) and stays the external benchmark.",
+ "files": "code eval/pnp_task.py (+ eval/pnp_stage0.py); outputs results/pnp/ and results/program_b/pnp_v1/"
+}
