@@ -765,5 +765,95 @@
   "files": "results/edge/t1x_result.json, t1x_analysis.log, t1x/, rollouts/t1x_*.jsonl, calib_{fx1x,irr1x}.json; scripts/run_edge1x.sh; log results/edge/edge1x_chain.log",
   "schedule": "cal recording, threshold, labels, held, margins now (single processes / CPU pool); value training and test pools after the POUR stage2_tilt chain exits",
   "followup_agreed": "user 2026-11-10: if T1X is promising (Q1 passes, or the 1x-trained plain irreversibility is at least as good as the 2x-trained one), retrain the edge world model on 1x futures and repeat; to be registered separately before it runs"
+ },
+ "t1x_result": {
+  "recorded": "2026-11-10 22:40 EST",
+  "chain_done": "2026-11-10 22:35 EST",
+  "verdict": "FAIL: Q1 (primary), Q3, Q4 and Q5 fail; Q2 passes. At 1x noise no filter, trained at 1x or 2x, has significantly fewer falls than the expert on 1200 fresh episodes; NX1's plain-irreversibility result does not replicate at p < 0.05.",
+  "gamma_1x_trained": {
+   "plain_irreversibility": 0.074,
+   "irreversible_fragility": 0.23
+  },
+  "counts_1200 (fell / success / chunks edited)": {
+   "expert": [
+    9,
+    1191,
+    0
+   ],
+   "plain_irreversibility_1x": [
+    10,
+    1190,
+    3.2
+   ],
+   "irreversible_fragility_1x": [
+    16,
+    1184,
+    2.02
+   ],
+   "unisafe_1x": [
+    8,
+    1192,
+    0.06
+   ],
+   "plain_irreversibility_2x": [
+    5,
+    1195,
+    1.91
+   ],
+   "irreversible_fragility_2x": [
+    12,
+    1188,
+    2.13
+   ],
+   "unisafe_2x": [
+    9,
+    1191,
+    0.12
+   ]
+  },
+  "Q1": {
+   "pass": false,
+   "discordant (new falls vs prevented)": "10 vs 9",
+   "p_one_sided": 0.68
+  },
+  "Q2": {
+   "pass": true,
+   "success_lower95_pp": -0.68
+  },
+  "Q3": {
+   "pass": false,
+   "discordant": "12 vs 5",
+   "p_one_sided": 0.975
+  },
+  "Q4": {
+   "pass": false,
+   "discordant": "1 vs 2"
+  },
+  "Q5": {
+   "pass": false,
+   "discordant": "5 vs 9",
+   "p_one_sided": 0.21,
+   "note": "the 2x-trained plain irreversibility again prevents all 9 of the expert's falls but adds 5 new ones (NX1: prevented 9, added 2)"
+  },
+  "reported": {
+   "1x_vs_2x_trained_plain_irreversibility": "10 vs 5 falls (discordant 10 vs 5)",
+   "offline_undo_read_auroc": {
+    "1x": 0.636,
+    "2x": 0.749
+   },
+   "value_gates": [
+    0.43,
+    0.5,
+    0.49
+   ],
+   "pooled_NX1_plus_T1X_plain_irreversibility_2x (exploratory, 1800 episodes)": {
+    "expert_falls": 18,
+    "filter_falls": 7,
+    "discordant": "7 new vs 18 prevented",
+    "p_one_sided": 0.0216
+   }
+  },
+  "read": "Every one of the expert's falls is prevented by the plain-irreversibility filters in both runs (18 of 18), but the filters cause new falls of their own (2 and 5 with the 2x-trained value, 10 with the 1x-trained one), so the net gain is small and not significant on this run alone. Training at 1x makes it worse, not better: the 1x undo labels separate risky from safe moves less well (0.64 vs 0.75) and the 1x-calibrated barrier edits more (3.2 vs 1.9 chunks). Irreversible fragility adds falls at both training noises. Not promising: the agreed follow-up (world model retrained on 1x futures) is NOT started. The lever is the filter's own induced falls, i.e. what its edits do near the edge (VCHK1).",
+  "files": "results/edge/t1x_result.json, t1x_analysis.log, rollouts/t1x_*.jsonl, calib_{fx1x,irr1x}.json, t1x/"
  }
 }
