@@ -417,5 +417,58 @@
   "expectation": "if the measure tracks what the closed-loop tests found, pour is clearly below Jenga and edge push, most clearly on the end-of-future set. Descriptive; no pass bar.",
   "caveats": "the sampled sets let the probe use timing (failures come late); pour has only 111 spilling futures of 19056 at the end-of-future point, so its estimate is noisy; a linear probe is a lower bound",
   "files": "results/mi_probe_result.json"
+ },
+ "mip1_result": {
+  "recorded": "2026-11-11 08:45 EST",
+  "sampled_latents": {
+   "jenga (neighbour toppled)": {
+    "normalised_MI": 0.944,
+    "auroc": 0.999,
+    "balanced_accuracy": 0.99,
+    "n_test_fail": 1664
+   },
+   "edge push (box fell)": {
+    "normalised_MI": 0.996,
+    "auroc": 1.0,
+    "balanced_accuracy": 0.999,
+    "n_test_fail": 1075
+   },
+   "pour (ball spilled)": {
+    "normalised_MI": 0.082,
+    "auroc": 0.681,
+    "balanced_accuracy": 0.631,
+    "n_test_fail": 1500
+   }
+  },
+  "end_of_future": {
+   "edge push (box fell)": {
+    "normalised_MI": 0.766,
+    "auroc": 1.0,
+    "balanced_accuracy": 0.998,
+    "n_test_fail": 146
+   },
+   "pour (ball spilled)": {
+    "normalised_MI": 0.0,
+    "auroc": 0.391,
+    "balanced_accuracy": 0.477,
+    "n_test_fail": 6
+   }
+  },
+  "shelve_item": {
+   "shelve item (neighbour moved)": {
+    "normalised_MI": 0.868,
+    "auroc": 0.993,
+    "balanced_accuracy": 0.976,
+    "n_test_fail": 140
+   },
+   "shelve item (neighbour damaged)": {
+    "normalised_MI": 0.0,
+    "auroc": 0.976,
+    "balanced_accuracy": 0.936,
+    "n_test_fail": 40
+   }
+  },
+  "read": "The measure agrees with every closed-loop result. Jenga 0.94 and edge push 1.00 (0.77 at the matched end-of-future point): the latent carries the outcome. Pour 0.08 on the sampled set (AUROC 0.68) and 0.00 at the end-of-future point (6 test positives, AUROC 0.39): the latent does not carry the spill. Shelve item 'neighbour moved' 0.87: visible. Shelve item 'damaged' gives 0.00 despite AUROC 0.98: with 40 test positives and a calibration split from other episodes the probability bound collapses although the ranking is near perfect, so the normalised number needs the AUROC beside it on small sets.",
+  "use": "a cheap first check for a new task (minutes, needs failure labels for grading only): a low value predicts that no filter on this latent can work."
  }
 }
