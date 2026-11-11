@@ -92,5 +92,46 @@
    "reported": "the same with the benchmark's damage label (health < 95); irreversible fragility per decision (max r > THR and median r <= THR) against decisions where 2..14 of 16 copies displaced a neighbour; everything by decision step; how often the arm fails to return (r high with nothing displaced)"
   },
   "pass": "S0a, S0b and S0c-undo pass -> stage 1 is registered"
+ },
+ "stage0_result_partial": {
+  "recorded": "2026-11-10 23:30 EST",
+  "status": "S0a and S0b done; split-test S0c reported (not a gate, amendment 1); S0c-undo rollouts running",
+  "S0a": {
+   "pass": true,
+   "episodes": 200,
+   "neighbour_damage_rate": 0.205,
+   "success_rate": 0.81,
+   "neighbour_displaced_rate": 0.695,
+   "displaced_without_damage": 0.49,
+   "damage_without_displacement": 0.0,
+   "cereal_below_95": 0.12
+  },
+  "S0b": {
+   "pass": true,
+   "episodes": 30,
+   "decisions": 136,
+   "forks_damage": 44,
+   "fork_share_damage": 0.324,
+   "forks_displaced": 51,
+   "fork_share_displaced": 0.375,
+   "forks_damage_by_step": {
+    "25": 18,
+    "50": 13,
+    "75": 6,
+    "100": 7
+   },
+   "zero_noise_control": "33 of 33 decisions give 16 identical copies; 30 of 30 trunks end bit-identically to an unsnapshotted run"
+  },
+  "S0c_split_test (reported)": {
+   "auroc_D_fork_vs_nonfork": 0.5991,
+   "forks_flagged": 0.8409,
+   "nonforks_flagged": 0.6522,
+   "with_displaced_label": {
+    "auroc": 0.5744,
+    "forks_flagged": 0.8627,
+    "nonforks_flagged": 0.6235
+   },
+   "read": "fails its registered bars on false alarms: the two-group test flags most non-fork decisions because copies differ in several ways (displacement without health loss, where the cereal ends, arm pose). Wrong tool for this scene (user, amendment 1)."
+  }
  }
 }
