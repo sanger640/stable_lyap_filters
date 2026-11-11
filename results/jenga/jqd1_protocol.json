@@ -26,5 +26,73 @@
  },
  "reported": "the same against R1; euclid and sym baselines; decisions where every copy topples; scores by phase; training curves",
  "next": "(user, 2026-11-11) The rule and the distance are offline label generators in simulation and are never deployed; only the world model + value run on the robot. If J1-J3 pass: (a) train the value on these labels with the existing pipeline and run the closed-loop Jenga test against the current filter; (b) as a DIAGNOSTIC of detectability from images (not a deployed component), repeat the rule with the distance learned on image latents of the same copies' end frames, beside the linear-probe measure (MIP1) on the new labels. Each registered separately. Then the five pick-and-place tasks.",
- "files": "results/jenga/jqd1/ (copies, checkpoints, result.json); code eval/jqd1.py"
+ "files": "results/jenga/jqd1/ (copies, checkpoints, result.json); code eval/jqd1.py",
+ "jqd1_result": {
+  "recorded": "2026-11-11 12:25 EST",
+  "done": "2026-11-11 12:01 EST",
+  "verdict": "MOSTLY FAIL: J1 passes; J2, J3, J4 fail. On Jenga a learned one-directional distance adds nothing over plain pose distance.",
+  "J1": {
+   "pass": true,
+   "mqe_auroc_R2": 0.904,
+   "ci95": [
+    0.871,
+    0.934
+   ]
+  },
+  "J2": {
+   "pass": false,
+   "mqe_flagged_R2_pos": 0.989,
+   "mqe_flagged_R2_neg": 0.414
+  },
+  "J3": {
+   "pass": false,
+   "share_toppled_to_medoid_larger": 0.107,
+   "copies": 1012,
+   "note": "reversed; unregistered pairwise diagnostic (4420 toppled / untoppled pairs of the same decision): d(toppled -> untoppled) larger in 65.7%"
+  },
+  "J4": {
+   "pass": false,
+   "cmd_auroc_R2": 0.538,
+   "note": "CMD overfits (held-out NCE 2.93 vs train 0.11)"
+  },
+  "per_method (AUROC R2 / AUROC R1 / flagged R2 pos / R2 neg)": {
+   "mqe": [
+    0.904,
+    0.788,
+    0.989,
+    0.414
+   ],
+   "cmd": [
+    0.538,
+    0.488,
+    0.022,
+    0.023
+   ],
+   "euclid (pose distance)": [
+    0.948,
+    0.999,
+    1.0,
+    0.291
+   ],
+   "sym (symmetrised mqe)": [
+    0.933,
+    0.815,
+    0.945,
+    0.142
+   ]
+  },
+  "counts": {
+   "decisions": 400,
+   "R2_positive": 91,
+   "R1_positive": 185,
+   "all_16_topple": 32,
+   "train_episodes": 2360,
+   "train_transitions": 103107,
+   "topple_episodes_in_training": 396
+  },
+  "sanity": "in-distribution both learners are monotone in time and asymmetric across a topple (mqe after -> before 0.193 vs before -> after 0.0105), but the asymmetry does not carry over to the copies' end states",
+  "deviations": "five registered training tags have no recorded states (dev4, dev5, dev6, dev8b, dev8c); checkpoint step chosen on a held-out slice of training tags; LINEX form taken from the released code",
+  "read": "(1) The rule 'some copy ends away from the typical outcome' does find the noise-decided topples (pose distance: AUROC 0.95, every fork flagged). (2) Learning the distance did not help: the symmetric and plain pose versions beat the one-directional one, the learned 'can't get back' direction is not reliable off the training distribution (the copies' end states come after a hold and a perception shift the training states never saw), and one learner overfits. (3) With 400 topple episodes and no data of anything being stood back up, the distance has little to learn irreversibility from: task rollouts are not play. (4) False alarms: the rule also flags decisions where copies differ without a neighbour topple (R1 positives that are not R2: dropped or shifted red block), which the fork truth does not count.",
+  "environment_note": "the fork-truth convention (lookahead_check.truth_job, bench2._truth) never resets the wrist orientation, so it is uncontrolled in every copy; labels matched on the one decision checked. Worth a separate check since many earlier truth sets use it."
+ }
 }
