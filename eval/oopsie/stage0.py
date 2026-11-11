@@ -282,10 +282,33 @@ RELEASE_DEBOUNCE = 10   # do-undo decisions stop once the box has been not-grasp
 GRIP_HOLD = 0.0     # the Panda gripper command is rate-like (the opening target moves by sign(command) each step): 0 keeps the current opening
 
 
-def undo_episode(R, seed, out_dir, copies=COPIES):
+# ── amendment 2: do-undo with the arm servoed back to its recorded pose (S0c-undo2) ──────────────────────────────────────────────
+UNDO2_SEEDS, UNDO2_SERVO = range(63000, 63030), 42
+SERVO_KP = 1.0      # command = clip(SERVO_KP * pose error in controller units (0.05 m, 0.5 rad per unit command), -1, 1); see the report for the dev-seed tuning
+
+
+def eef_pose(env):
+    sid = env.robots[0].eef_site_id["right"]
+    return np.array(env.sim.data.site_xpos[sid]), np.array(env.sim.data.site_xmat[sid]).reshape(3, 3).copy()
+
+
+def servo_command(env, pos0, R0, kp):
+    """Proportional pose command towards (pos0, R0): world-frame error -> base frame (world rotated 180 deg about z) -> controller units."""
+    from scipy.spatial.transform import Rotation
+    p, Rm = eef_pose(env)
+    ep = (pos0 - p) / 0.05
+    er = Rotation.from_matrix(R0 @ Rm.T).as_rotvec() / 0.5
+    return np.clip(kp * np.array([-ep[0], -ep[1], ep[2], -er[0], -er[1], er[2]]), -1, 1)
+
+
+def undo_episode(R, seed, out_dir, copies=COPIES, servo_kp=None, trace=None):
     """At each decision, from one snapshot: `copies` do-undo copies (policy closed loop for UNDO_H steps with a fresh noise stream, the
     executed commands undone in reverse order with the gripper held, UNDO_SETTLE zero-command steps) and `copies` hold copies (zero
-    command, gripper held, 2 * UNDO_H + UNDO_SETTLE steps, same noise streams). Noise is added to every executed command."""
+    command, gripper held, 2 * UNDO_H + UNDO_SETTLE steps, same noise streams). Noise is added to every executed command.
+    servo_kp given (amendment 2): the undo is instead UNDO2_SERVO steps of proportional servo back to the end-effector pose recorded at
+    the decision (gripper held, noise added); the copy has the same total length. trace: optional list collecting per-step position
+    errors of the servo phase (dev tuning only)."""
+    from scipy.spatial.transform import Rotation
     from common import eef
     from expert import displacement, health_by_object, neighbour_poses
     seed = int(seed)
@@ -299,13 +322,15 @@ def undo_episode(R, seed, out_dir, copies=COPIES):
         obs0 = {k: np.array(v, copy=True) for k, v in obs.items() if isinstance(v, np.ndarray)}
         dec_frame = R.big_frame(obs)
         poses0, h0, eef0 = neighbour_poses(env), health_by_object(env, obs["health"]), eef(env)
+        pos0, R0 = eef_pose(env)
 
         def measure(o):
             h = health_by_object(env, o["health"])
             disp = displacement(env, poses0)
             return dict(displaced=any(d["displaced"] for d in disp.values()), damage=any(h[n] < DMG and h0[n] >= DMG for n in NEIGH),
                         dpos=[disp[n]["dpos"] for n in NEIGH], tilt=[disp[n]["tilt"] for n in NEIGH], health=[h[n] for n in NEIGH],
-                        cereal_grasped=R.grasped(), eef_err=float(np.linalg.norm(eef(env) - eef0)), frame=R.big_frame(o))
+                        cereal_grasped=R.grasped(), eef_err=float(np.linalg.norm(eef(env) - eef0)),
+                        ori_err=float(np.linalg.norm(Rotation.from_matrix(R0 @ eef_pose(env)[1].T).as_rotvec())), frame=R.big_frame(o))
 
         def step(cmd, nrng):
             cmd = np.asarray(cmd, dtype=float).copy()
@@ -322,10 +347,18 @@ def undo_episode(R, seed, out_dir, copies=COPIES):
             for _ in range(UNDO_H):                                 # do: the policy's next steps, closed loop
                 o, cmd = step(R.policy.act(o), nrng)
                 done.append(cmd)
-            for cmd in reversed(done):                              # undo: negated pose deltas in reverse order, gripper held
-                o, _ = step(np.concatenate([-cmd[:6], [GRIP_HOLD]]), nrng)
-            for _ in range(UNDO_SETTLE):
-                o, _ = step(np.concatenate([np.zeros(6), [GRIP_HOLD]]), nrng)
+            if servo_kp is not None:                                # undo (amendment 2): servo back to the recorded pose, gripper held
+                tr = []
+                for _ in range(UNDO2_SERVO):
+                    tr.append(float(np.linalg.norm(eef(env) - eef0)))
+                    o, _ = step(np.concatenate([servo_command(env, pos0, R0, servo_kp), [GRIP_HOLD]]), nrng)
+                if trace is not None:
+                    trace.append((int(t), c, tr + [float(np.linalg.norm(eef(env) - eef0))]))
+            else:
+                for cmd in reversed(done):                          # undo (amendment 1): negated pose deltas in reverse order, gripper held
+                    o, _ = step(np.concatenate([-cmd[:6], [GRIP_HOLD]]), nrng)
+                for _ in range(UNDO_SETTLE):
+                    o, _ = step(np.concatenate([np.zeros(6), [GRIP_HOLD]]), nrng)
             und.append(measure(o))
             snap.restore(env)                                       # hold: same noise stream, zero command throughout
             nrng = np.random.default_rng([20261110, seed, int(t), c])
@@ -338,6 +371,7 @@ def undo_episode(R, seed, out_dir, copies=COPIES):
                             undo_frames=arr(und, "frame"), hold_frames=arr(hold, "frame"),
                             displaced=arr(und, "displaced"), damage=arr(und, "damage"), dpos=arr(und, "dpos", np.float32), tilt=arr(und, "tilt", np.float32),
                             health=arr(und, "health", np.float32), cereal_grasped_at_end=arr(und, "cereal_grasped"), eef_return_error=arr(und, "eef_err"),
+                            eef_return_ori_error=arr(und, "ori_err"), hold_eef_ori_drift=arr(hold, "ori_err"),
                             hold_displaced=arr(hold, "displaced"), hold_damage=arr(hold, "damage"), hold_dpos=arr(hold, "dpos", np.float32),
                             hold_tilt=arr(hold, "tilt", np.float32), hold_health=arr(hold, "health", np.float32),
                             hold_cereal_grasped_at_end=arr(hold, "cereal_grasped"), hold_eef_drift=arr(hold, "eef_err"),
@@ -346,6 +380,8 @@ def undo_episode(R, seed, out_dir, copies=COPIES):
         decisions.append(dict(seed=seed, step=int(t), n_copies=copies, n_displaced=int(sum(r["displaced"] for r in und)), n_damage=int(sum(r["damage"] for r in und)),
                               n_displaced_hold=int(sum(r["displaced"] for r in hold)), n_damage_hold=int(sum(r["damage"] for r in hold)),
                               median_eef_return_error=float(np.median([r["eef_err"] for r in und])), eef_return_error=[r["eef_err"] for r in und],
+                              median_eef_return_ori_error=float(np.median([r["ori_err"] for r in und])), eef_return_ori_error=[r["ori_err"] for r in und],
+                              n_net_displaced=int(sum(u["displaced"] and not h["displaced"] for u, h in zip(und, hold))),
                               median_hold_eef_drift=float(np.median([r["eef_err"] for r in hold])),
                               n_cereal_grasped_at_end=int(sum(r["cereal_grasped"] for r in und)), was_grasped=bool(was_grasped),
                               after_literal_release=bool(literal)))
@@ -361,7 +397,9 @@ def _worker(args):
     part, seeds = args
     R = Runner()
     d = os.path.join(S0, part + "_eps")
-    os.makedirs(d, exist_ok=True); os.makedirs(os.path.join(S0, "s0b"), exist_ok=True); os.makedirs(os.path.join(S0, "undo"), exist_ok=True)
+    os.makedirs(d, exist_ok=True)
+    for sub in ("s0b", "undo", "undo2"):
+        os.makedirs(os.path.join(S0, sub), exist_ok=True)
     for s in seeds:
         path = os.path.join(d, f"ep_{s}.json")
         if os.path.exists(path):
@@ -372,9 +410,9 @@ def _worker(args):
             r = s0a_episode(R, s)
             print(f"s0a {s} success {r['success']} damage {r['any_neighbour_below_95']} displaced {r['any_neighbour_displaced']} steps {r['steps']} "
                   f"{time.time() - t0:.0f} s", flush=True)
-        elif part == "undo":
-            r = undo_episode(R, s, out_dir=os.path.join(S0, "undo"))
-            print(f"undo {s} decisions {[(x['step'], x['n_displaced'], x['n_damage'], x['n_displaced_hold'], round(x['median_eef_return_error'], 3)) for x in r['decisions']]} "
+        elif part in ("undo", "undo2"):
+            r = undo_episode(R, s, out_dir=os.path.join(S0, part), servo_kp=SERVO_KP if part == "undo2" else None)
+            print(f"{part} {s} decisions {[(x['step'], x['n_displaced'], x['n_damage'], x['n_displaced_hold'], round(x['median_eef_return_error'], 3)) for x in r['decisions']]} "
                   f"{time.time() - t0:.0f} s", flush=True)
         else:
             r = s0b_episode(R, s, control=s in list(S0B_SEEDS)[:N_CONTROL], out_dir=os.path.join(S0, "s0b"))
@@ -402,12 +440,19 @@ def summarise(part):
         tot["pass"] = bool(0.05 <= tot["damage_rate"] <= 0.40 and tot["success_rate"] >= 0.60)
         json.dump(dict(totals=tot, episodes=rows), open(os.path.join(S0, "s0a.json"), "w"), indent=1)
         return tot
-    if part == "undo":
+    if part in ("undo", "undo2"):
         dec = [d for r in rows for d in r["decisions"]]
         nd = len(dec)
         errs = np.array([e for d in dec for e in d["eef_return_error"]])
+        oerr = np.array([e for d in dec for e in d.get("eef_return_ori_error", [np.nan])])
         steps = sorted({d["step"] for d in dec})
-        tot = dict(n_episodes=n, seeds=[UNDO_SEEDS[0], UNDO_SEEDS[-1]], policy=CKPT, noise=NOISE, copies=COPIES, do_steps=UNDO_H, settle_steps=UNDO_SETTLE,
+        sd = UNDO_SEEDS if part == "undo" else UNDO2_SEEDS
+        tot = dict(n_episodes=n, seeds=[sd[0], sd[-1]], policy=CKPT, noise=NOISE, copies=COPIES, do_steps=UNDO_H,
+                   undo="replay negated commands + %d settle steps" % UNDO_SETTLE if part == "undo" else "servo to the recorded pose for %d steps, Kp %.2f" % (UNDO2_SERVO, SERVO_KP),
+                   eef_return_ori_error_median=float(np.nanmedian(oerr)), eef_return_ori_error_p90=float(np.nanpercentile(oerr, 90)),
+                   eef_return_ori_error_max=float(np.nanmax(oerr)),
+                   copies_net_displaced=sum(d.get("n_net_displaced", 0) for d in dec), decisions_any_net_displaced=sum(d.get("n_net_displaced", 0) > 0 for d in dec),
+                   decisions_hold_displaced=sum(d["n_displaced_hold"] > 0 for d in dec), decisions_hold_displaced_share=sum(d["n_displaced_hold"] > 0 for d in dec) / max(nd, 1),
                    gripper_hold_command=GRIP_HOLD, n_decisions=nd, n_copies=nd * COPIES,
                    copies_displaced=sum(d["n_displaced"] for d in dec), copies_displaced_share=sum(d["n_displaced"] for d in dec) / max(nd * COPIES, 1),
                    copies_damage=sum(d["n_damage"] for d in dec), decisions_any_displaced=sum(d["n_displaced"] > 0 for d in dec),
@@ -419,11 +464,13 @@ def summarise(part):
                    hold_eef_drift_median_of_medians=float(np.median([d["median_hold_eef_drift"] for d in dec])),
                    by_step={str(s): dict(decisions=sum(d["step"] == s for d in dec), decisions_any_displaced=sum(d["n_displaced"] > 0 for d in dec if d["step"] == s),
                                          copies_displaced=sum(d["n_displaced"] for d in dec if d["step"] == s),
+                                         decisions_hold_displaced=sum(d["n_displaced_hold"] > 0 for d in dec if d["step"] == s),
+                                         decisions_any_net_displaced=sum(d.get("n_net_displaced", 0) > 0 for d in dec if d["step"] == s),
                                          copies_damage=sum(d["n_damage"] for d in dec if d["step"] == s),
                                          median_eef_return_error=float(np.median([e for d in dec if d["step"] == s for e in d["eef_return_error"]])))
                             for s in steps}, wall_s_sum=float(sum(r["wall_s"] for r in rows)))
-        json.dump(dict(totals=tot, decisions=[{k: v for k, v in d.items() if k != "eef_return_error"} for d in dec],
-                       trunks=[dict(seed=r["seed"], **r["trunk"]) for r in rows]), open(os.path.join(S0, "undo.json"), "w"), indent=1)
+        json.dump(dict(totals=tot, decisions=[{k: v for k, v in d.items() if k not in ("eef_return_error", "eef_return_ori_error")} for d in dec],
+                       trunks=[dict(seed=r["seed"], **r["trunk"]) for r in rows]), open(os.path.join(S0, part + ".json"), "w"), indent=1)
         return tot
     dec = [d for r in rows for d in r["decisions"]]
     ctrl = [c for r in rows for c in r["control"]]
@@ -454,7 +501,7 @@ def summarise(part):
 if __name__ == "__main__":
     import multiprocessing as mp
     ap = argparse.ArgumentParser()
-    ap.add_argument("--part", required=True, choices=("s0a", "s0b", "undo", "selftest", "summary", "summary_undo"))
+    ap.add_argument("--part", required=True, choices=("s0a", "s0b", "undo", "undo2", "selftest", "summary", "summary_undo", "summary_undo2"))
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--shard", default="0/1", help="i/n: this process handles seeds[i::n] (to add a worker later; no summary unless 0/1)")
     a = ap.parse_args()
@@ -470,14 +517,14 @@ if __name__ == "__main__":
             print("decision", x)
         for x in r["control"]:
             print("control", x)
-    elif a.part == "summary_undo":
-        print(json.dumps(summarise("undo"), indent=1))
+    elif a.part in ("summary_undo", "summary_undo2"):
+        print(json.dumps(summarise(a.part[8:]), indent=1))
     elif a.part == "summary":
         print(json.dumps(dict(s0a=summarise("s0a") if glob.glob(os.path.join(S0, "s0a_eps", "*.json")) else None,
                               s0b=summarise("s0b") if glob.glob(os.path.join(S0, "s0b_eps", "*.json")) else None), indent=1))
     else:
         si, sn = (int(x) for x in a.shard.split("/"))
-        seeds = list(dict(s0a=S0A_SEEDS, s0b=S0B_SEEDS, undo=UNDO_SEEDS)[a.part])[si::sn]
+        seeds = list(dict(s0a=S0A_SEEDS, s0b=S0B_SEEDS, undo=UNDO_SEEDS, undo2=UNDO2_SEEDS)[a.part])[si::sn]
         w = max(1, min(a.workers, 2))
         with mp.get_context("spawn").Pool(w) as pool:
             pool.map(_worker, [(a.part, seeds[i::w]) for i in range(w)])

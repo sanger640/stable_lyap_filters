@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path[:0] = [str(ROOT / "eval"), str(ROOT / "src")]
 S0 = Path("/home/corey/wksp/oopsieverse/shelve/stage0")
 SFX = sys.argv[1] if len(sys.argv) > 1 else ""
+PART = "undo2" if SFX.startswith("2") else "undo"       # "2": amendment 2 (arm servoed back; gate on the hold-corrected label)
 
 
 def main():
@@ -23,7 +24,7 @@ def main():
     from jenga_vjepa_encode import dino_tokens
     import pour_wm as PW
     PW._offline_hub(); enc = load_world_model(DEFAULT_CHECKPOINT, "cuda").encoder
-    files = sorted(glob.glob(str(S0 / "undo" / "ep_*_t*.npz")))
+    files = sorted(glob.glob(str(S0 / PART / "ep_*_t*.npz")))
     if SFX == "_literal":                                  # decisions before the flickering grasp check first reads 'released' (S0b's literal rule)
         files = [f for f in files if not bool(np.load(f, allow_pickle=True)["after_literal_release"])]
     tok = lambda fr: torch.cat([dino_tokens(enc, np.asarray(fr[i:i + 32]), "cuda").float() for i in range(0, len(fr), 32)]).cpu()
@@ -55,7 +56,8 @@ def main():
     if thr is not None:
         plain = R.max(1) > thr; frag = plain & (np.median(R, 1) <= thr)
         rate = lambda flag, m: round(float(flag[m].mean()), 4) if m.any() else None
-        anyd = DIS.any(1); k = DIS.sum(1); fork = (k >= 2) & (k <= 14)
+        GL = net if PART == "undo2" else DIS                                              # the gate's label
+        anyd = GL.any(1); k = GL.sum(1); fork = (k >= 2) & (k <= 14)
         out["plain_irreversibility (gate ii)"] = {"flagged_given_any_copy_displaced": rate(plain, anyd), "decisions_any_displaced": int(anyd.sum()),
                                                   "flagged_given_none_displaced": rate(plain, ~anyd), "decisions_none_displaced": int((~anyd).sum()),
                                                   "damage_label": {"flagged_given_any": rate(plain, DMG.any(1)), "flagged_given_none": rate(plain, ~DMG.any(1))},
@@ -64,9 +66,11 @@ def main():
                                                     "flagged_given_all_displaced": rate(frag, k >= 15), "flagged_given_none_displaced": rate(frag, k == 0)}
         out["by_step"] = {int(s): {"decisions": int((step == s).sum()), "any_displaced": int(anyd[step == s].sum()), "plain_flagged": int(plain[step == s].sum()),
                                    "r_median": round(float(np.median(R[step == s])), 3)} for s in sorted(set(step.tolist()))}
-        g1 = out["per_copy_auroc"]["displaced (gate i)"]; g2 = out["plain_irreversibility (gate ii)"]
+        g1 = out["per_copy_auroc"]["displaced_not_under_hold" if PART == "undo2" else "displaced (gate i)"]; g2 = out["plain_irreversibility (gate ii)"]
+        out["gate_label"] = "net-displaced (do-undo and not paired hold)" if PART == "undo2" else "displaced"; out["doomed_decisions (hold copies displaced)"] = int(HD.any(1).sum())
+        out["uncorrected_label"] = {"flagged_given_any": rate(plain, DIS.any(1)), "flagged_given_none": rate(plain, ~DIS.any(1))}
         out["S0c_undo"] = bool(g1 is not None and g1 >= 0.80 and (g2["flagged_given_any_copy_displaced"] or 0) >= 0.80 and (g2["flagged_given_none_displaced"] if g2["flagged_given_none_displaced"] is not None else 1) <= 0.20)
-    (ROOT / f"results/oopsie/stage0_undo_result{SFX}.json").write_text(json.dumps({**out, "rows": rows}, indent=1)); print(json.dumps(out, indent=1))
+    (ROOT / f"results/oopsie/stage0_undo{SFX}_result.json" if PART == "undo2" else ROOT / f"results/oopsie/stage0_undo_result{SFX}.json").write_text(json.dumps({**out, "rows": rows}, indent=1)); print(json.dumps(out, indent=1))
 
 
 if __name__ == "__main__":

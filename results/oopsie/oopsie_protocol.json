@@ -268,5 +268,135 @@
    "reported": "the same with amendment 1's uncorrected label and with the damage label; irreversible fragility per decision against decisions where 2..14 of 16 copies are net-displaced; by step; arm return error; share of decisions where hold copies are displaced (doomed states)"
   },
   "pass": "S0c-undo2 passes (with S0a and S0b already passed) -> stage 1 is registered, after asking the user"
+ },
+ "stage0_amendment2_result": {
+  "recorded": "2026-11-11 12:40 EST",
+  "verdict": "S0c-undo2 PASS. With S0a and S0b, stage 0 passes for shelve_item; stage 1 to be registered after asking the user.",
+  "decisions": 178,
+  "copies": 2848,
+  "thr": 0.536,
+  "gate_i_per_copy_auroc_net_displaced": {
+   "value": 0.9187,
+   "bar": 0.8,
+   "pass": true
+  },
+  "gate_ii_plain_irreversibility": {
+   "flagged_given_any_net_displaced": 0.8605,
+   "bar": ">= 0.80",
+   "flagged_given_none": 0.163,
+   "bar2": "<= 0.20",
+   "decisions": [
+    43,
+    135
+   ],
+   "pass": true
+  },
+  "reported": {
+   "arm_return_error_m": {
+    "median": 0.0032,
+    "q90": 0.0069
+   },
+   "amendment1_return_error_median_m": 0.029,
+   "per_copy_auroc_uncorrected_label": 0.8065,
+   "per_copy_auroc_damage": 0.7325,
+   "plain_irreversibility_uncorrected_label": {
+    "flagged_given_any": 0.7358,
+    "flagged_given_none": 0.16
+   },
+   "plain_irreversibility_damage_label": {
+    "flagged_given_any": 0.8333,
+    "flagged_given_none": 0.2297
+   },
+   "irreversible_fragility": {
+    "flagged_given_fork_displaced": 0.625,
+    "forks": 16,
+    "flagged_given_not_fork": 0.2037,
+    "flagged_given_all_displaced": 0.3333,
+    "flagged_given_none_displaced": 0.163
+   },
+   "doomed_decisions": 14,
+   "r_median": {
+    "not_displaced": 0.275,
+    "displaced": 0.47
+   },
+   "by_step (decisions, any net-displaced, flagged)": {
+    "25": [
+     30,
+     0,
+     8
+    ],
+    "50": [
+     30,
+     0,
+     7
+    ],
+    "75": [
+     30,
+     21,
+     19
+    ],
+    "100": [
+     30,
+     13,
+     13
+    ],
+    "125": [
+     30,
+     6,
+     7
+    ],
+    "150": [
+     7,
+     1,
+     1
+    ],
+    "175": [
+     4,
+     1,
+     1
+    ],
+    "200": [
+     3,
+     1,
+     1
+    ],
+    "225": [
+     2,
+     0,
+     1
+    ],
+    "250": [
+     2,
+     0,
+     0
+    ],
+    "275": [
+     2,
+     0,
+     1
+    ],
+    "300": [
+     2,
+     0,
+     0
+    ],
+    "325": [
+     2,
+     0,
+     0
+    ],
+    "350": [
+     2,
+     0,
+     0
+    ],
+    "375": [
+     2,
+     0,
+     0
+    ]
+   }
+  },
+  "read": "Servoing the arm back (3.2 mm median error vs 29 mm) and grading against what the do-undo changes beyond hold lifts the per-copy AUROC from 0.83-0.87 to 0.92 and decision recall from 72% to 86% at 16% false alarms. Remaining false alarms sit at steps 25-50 (15 of 60 decisions flagged with nothing moved): the cereal box is being grasped and lifted there, which the undo does not reverse. Irreversible fragility per decision: flags 62% of the 16 noise-decided decisions and 20% of the rest (weaker than plain irreversibility, as on the other tasks). Kp 1.0 for the servo, tuned on a dev seed."
  }
 }
