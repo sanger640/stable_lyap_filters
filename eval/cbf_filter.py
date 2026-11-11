@@ -310,7 +310,11 @@ class CBF:
             Vn = vf.V((Z + r * mdl.stats.res_std).float(), G2).view(c, n)
             if irr is not None:                                        # min(l_irr(z, g, d), V(z'_j)): the action must not itself be irreversible
                 d = (torch.cat([A[:, 0:3] - g[:, :3], A[:, 4:7] - A[:, 0:3]], 1) / L.MAX_STEP).clamp(-1, 1)
-                Vn = torch.minimum(Vn, irr(z.expand(c, *z.shape[1:]), g.expand(c, -1), d)[:, None])
+                li = irr(z.expand(c, *z.shape[1:]), g.expand(c, -1), d)[:, None]
+                if os.environ.get("LSF_IRR_CHECK_MODE") == "level":   # AMT1: the action's own margin as a level test (l > 0), not inside the
+                    Vn = Vn - 10.0 * torch.relu(-li)                  # relative barrier: a failing margin pushes the check below any threshold
+                else:
+                    Vn = torch.minimum(Vn, li)
             return Vn
         mode = os.environ.get("LSF_EDIT_ALT") or os.environ["LSF_EDIT"]   # ABL2: LSF_EDIT_ALT = actor | proj (policy_rollout sets LSF_EDIT)
         gam = os.environ.get("LSF_CBF_GAMMA")

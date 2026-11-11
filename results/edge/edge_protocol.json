@@ -855,5 +855,20 @@
   },
   "read": "Every one of the expert's falls is prevented by the plain-irreversibility filters in both runs (18 of 18), but the filters cause new falls of their own (2 and 5 with the 2x-trained value, 10 with the 1x-trained one), so the net gain is small and not significant on this run alone. Training at 1x makes it worse, not better: the 1x undo labels separate risky from safe moves less well (0.64 vs 0.75) and the 1x-calibrated barrier edits more (3.2 vs 1.9 chunks). Irreversible fragility adds falls at both training noises. Not promising: the agreed follow-up (world model retrained on 1x futures) is NOT started. The lever is the filter's own induced falls, i.e. what its edits do near the edge (VCHK1).",
   "files": "results/edge/t1x_result.json, t1x_analysis.log, rollouts/t1x_*.jsonl, calib_{fx1x,irr1x}.json, t1x/"
+ },
+ "amt1": {
+  "registered": "2026-11-11 08:11 EST, before any AMT1 episode (two 8-episode mechanical smoke tests on seeds 1000-1007 were run and deleted: with the margin inside the relative barrier the filter edited 10.9 chunks per episode and 3 of 8 fell, so that form is not used; with the level test below 4.4 chunks, 1 of 8 fell)",
+  "user_request": "2026-11-11: 'sure do edge push action margin test'",
+  "motivation": "VCHK1: the value of the next state turns negative one step after the point of no return, and the filter never checks the undo margin of the policy's own action, which did carry signal offline (AUROC 0.75 before falls).",
+  "arm": "stage 2's lfc filter unchanged (2x-trained values and gammas) plus the action's own learned undo margin l(z, g, d) of the candidate commands as a LEVEL test: a candidate with l <= 0 fails the check whatever the value says (implemented as V' - 10 relu(-l), so the gradient edit can raise l; LSF_IRR_CHECK + LSF_IRR_CHECK_MODE=level; defaults unchanged). Margins: margin_irr_nl16.pt for plain irreversibility, margin_nsif_nl16.pt for irreversible fragility.",
+  "test": "paired, fresh seeds: 2x noise 79000-79599 (600 episodes) and 1x noise 77000-78199 (1200 episodes, imagined noise matched): expert; plain irreversibility with and without the action margin; irreversible fragility with and without.",
+  "hypotheses": {
+   "A1 (primary)": "plain irreversibility + action margin: fewer falls than the expert at 2x (exact McNemar, one-sided p < 0.05)",
+   "A2": "its success non-inferior to the expert at 2x (lower 95% bound > -5 pp)",
+   "A3": "the same arm: fewer falls than the expert at 1x",
+   "A4": "the action margin helps: fewer falls than plain irreversibility without it at 2x (paired, one-sided p < 0.05)"
+  },
+  "reported": "irreversible fragility with and without the margin; new falls vs prevented falls per arm; edits per episode; successes at 1x",
+  "files": "results/edge/amt1_result.json, amt1_analysis.log, rollouts/amt_*.jsonl; scripts/run_amt1.sh; log results/edge/amt1_chain.log"
  }
 }
