@@ -202,5 +202,37 @@
    }
   },
   "read": "held out by episode, the probe ranks the failing copies above the safe copies in every one of the 47 fork decisions (AUROC 1.0 each): with timing and arm pose held fixed, a toppled or missing neighbour is plainly visible from the shared camera. Pooled AUROC 0.98; config E is lowest across decisions (0.90) though perfect within decisions."
+ },
+ "stage1": {
+  "registered": "2026-11-11 17:48 EST, before any stage-1 recording, label, model or episode (user: 'draft stage 1 and start it')",
+  "goal": "one world model and one value for all five configurations, with the failure set labelled in the simulator by the fragile-irreversibility rule, and a first closed-loop test on the five configurations (in-distribution). Leave-one-configuration-out is stage 2.",
+  "play_data": {
+   "generator": "the stage-0 expert at 1x noise; in half of the episodes its target is offset by a per-episode draw uniform in +-12 mm in x and y (sloppy placements that touch or shove neighbours), in the other half it is unchanged. State-based; never deployed.",
+   "recordings": "300 episodes per configuration (seeds 83000-83299), every decision state saved",
+   "world_model_data": "1000 decision states per configuration sampled from them (5000 total), 8 futures each from the simulator (fresh perception draw + execution snippet; the executed chunk H8 / the 15-command plan H15 alternating, then hold; 19 model steps), rendered from the shared camera and encoded with the stage-0 PCA (pca_pnp.pt); 300 more states (60 per configuration, later episodes) for validation"
+  },
+  "labels": {
+   "rule": "for a state and an action (the actor's parametrisation: 2-step xyz motion repeated over 16 control steps, gripper held), run 16 copies in the SIMULATOR (fresh perception draw + execution snippet, then a 30-command hold); score = the largest pose distance from a copy's end state to the medoid copy's (1 cm / 10 deg units, all objects; eval/jqd1's euclid rule, as stage 0 P0c)",
+   "actions per state": "the expert's own next move (clipped to the actor's range), hold, and 3 uniform random moves, on the 5000 world-model states",
+   "target": "margin = tanh((T - score) / s); T = the 98th percentile of the score of the expert's own move on approach-phase states (free space; label-free); s = half the interquartile range of the scores",
+   "network": "the margin network of eval/irrm2.py (lsf Critic on z, g, d), trained on these labels (40 epochs)"
+  },
+  "world_model": "eval/fast_train.py recipe as model_EDGE (deterministic transition, batch 128), 15000 steps, one model on all five configurations (model_PNP) + 2 more seeds for the value's uncertainty term; Gauss-TE start noise fitted on its own data",
+  "value": "eval/lsf.py SAC reachability exactly as edge stage 2's value (LSF_MARGIN_MODE=irr with the margin above, 8 noisy transitions, 60000 updates), imagined execution noise 1x -> value_pnp_sfi.pt",
+  "filter": "edge stage 2's lfc edit (cbf_filter, gradient edit within 1 cm, safety-actor fallback), gamma by the ACAL1 rule (check fails on 7.4% of the expert's own moves) on 60 calibration episodes per configuration (85000-85059), 1x",
+  "gates (reported unless marked)": {
+   "W (blocking)": "model_PNP's open-loop latent error at the end of the horizon on validation futures < 0.5 x the copy-the-current-latent baseline",
+   "W_fork": "on 40 gate episodes per configuration (84000-84039): AUROC of the imagined split statistic (64 futures, H8, Gauss-TE x 1) for the stage-0 style fork truth",
+   "M": "margin network: held-out Spearman with the simulator score's target; AUROC of -margin(expert move) for fork decisions vs non-fork decisions on the gate episodes",
+   "V": "value: AUROC of -V(z, g) for fork decisions vs non-fork decisions on the gate episodes"
+  },
+  "closed_loop_test": "fresh paired episodes at 1x, 300 per configuration (86000-86299; 1500 in all): the expert alone vs the expert with the filter",
+  "hypotheses": {
+   "G1": "pooled over the five configurations, the filter has fewer episodes with a side-effect failure than the expert alone (exact McNemar, one-sided p < 0.05)",
+   "G2": "task success non-inferior, pooled (one-sided 95% lower bound of the paired difference > -5 pp)"
+  },
+  "reported": "G1 / G2 per configuration; new failures caused vs failures prevented; edits per episode and by phase; the same test at 2x noise (300 per configuration, 87000-87299); wall times",
+  "not_in_this_stage": "labelled baselines (UNISafe), the imagined-undo label variants, the learned one-directional distance, noise level as an input: later stages / backlog",
+  "files": "code eval/pnp_wm.py, eval/pnp_value.py, eval/pnp_filter.py, eval/pnp_analysis.py, scripts/run_pnp1.sh; data results/program_b/pnp_v1/; results results/pnp/stage1_result.json, results/pnp/s1/*.log, results/pnp/pnp1_chain.log"
  }
 }
