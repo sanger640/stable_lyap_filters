@@ -870,5 +870,94 @@
   },
   "reported": "irreversible fragility with and without the margin; new falls vs prevented falls per arm; edits per episode; successes at 1x",
   "files": "results/edge/amt1_result.json, amt1_analysis.log, rollouts/amt_*.jsonl; scripts/run_amt1.sh; log results/edge/amt1_chain.log"
+ },
+ "amt1_result": {
+  "recorded": "2026-11-11 09:25 EST",
+  "chain_done": "2026-11-11 09:20 EST",
+  "verdict": "FAIL: A1, A3, A4 fail (A2 passes). Adding the action's own undo margin makes the filter worse at both noise levels.",
+  "2x_600 (fell / success / chunks edited)": {
+   "expert": [
+    59,
+    541,
+    0
+   ],
+   "plain_irreversibility": [
+    42,
+    558,
+    2.34
+   ],
+   "plain_irreversibility + action margin": [
+    61,
+    539,
+    4.25
+   ],
+   "irreversible_fragility": [
+    56,
+    544,
+    2.62
+   ],
+   "irreversible_fragility + action margin": [
+    89,
+    511,
+    4.39
+   ]
+  },
+  "1x_1200": {
+   "expert": [
+    6,
+    1194,
+    0
+   ],
+   "plain_irreversibility": [
+    5,
+    1195,
+    1.92
+   ],
+   "plain_irreversibility + action margin": [
+    12,
+    1188,
+    3.43
+   ],
+   "irreversible_fragility": [
+    16,
+    1184,
+    2.14
+   ],
+   "irreversible_fragility + action margin": [
+    45,
+    1155,
+    3.7
+   ]
+  },
+  "A1": {
+   "pass": false,
+   "new_vs_prevented": "47 vs 45",
+   "p_one_sided": 0.62
+  },
+  "A2": {
+   "pass": true,
+   "success_lower95_pp": -2.97
+  },
+  "A3": {
+   "pass": false,
+   "new_vs_prevented": "12 vs 6"
+  },
+  "A4": {
+   "pass": false,
+   "vs_no_margin": "51 new vs 32 prevented"
+  },
+  "reported": {
+   "plain_irreversibility_vs_expert_at_2x": {
+    "falls": "42 vs 59",
+    "new_vs_prevented": "9 vs 26",
+    "p_one_sided": 0.003,
+    "note": "replicates stage 2's reported result (56 vs 74, p 0.009) on fresh seeds; pooled 98 vs 133 falls of 1200"
+   },
+   "plain_irreversibility_vs_expert_at_1x": "5 vs 6 falls (1 new, 2 prevented)",
+   "irreversible_fragility_at_2x": "56 vs 59 (n.s.)",
+   "irreversible_fragility_at_1x": "16 vs 6 (worse)"
+  },
+  "read": "The action margin doubles the edits (4.3 vs 2.3 chunks) and the extra edits cause falls: with it the filter still prevents 45 of the expert's 59 falls at 2x but adds 47. The margin flags ordinary pushes as irreversible (pushing a box is irreversible by the undo test), so the level test fires where nothing is wrong. Hypothesis 2 of VCHK1 (the filter should check the action's own margin) is refuted as a fix. What does hold: plain irreversibility without the margin reduces falls at 2x in two independent runs.",
+  "files": "results/edge/amt1_result.json, amt1_analysis.log, rollouts/amt_*.jsonl"
  }
 }
