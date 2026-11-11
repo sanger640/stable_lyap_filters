@@ -405,5 +405,17 @@
   },
   "read": "The filters now do edit the tilt (0.7-1.0 of tilt command per episode) but spills do not move (84 / 83 vs the expert's 79) and successes drop 2-3 pp. With the early read (0.47) this closes the question: the missing tilt was a real gap, not the limiter; the undo score does not register balls leaving the cup. Pour stays closed for this monitor.",
   "files": "results/pour/stage2_tilt_result.json, stage2_tilt_analysis.log, rollouts/test_t{fx,irr}.jsonl, calib_t{fx,irr}.json, tilt/"
+ },
+ "mip1": {
+  "registered": "2026-11-11 08:29 EST, before the probe was run on any task (user: test the linear-probe information measure of Kim et al. on pour, 'and other tasks too so we have a measure')",
+  "measure": "normalised mutual information between the 28x28x8 latent and the failure label, lower-bounded by a linear probe (BCE, temperature-scaled on a calibration split, scored on a held-out split), as Kim, Nakamura and Bajcsy 2025; also AUROC and balanced accuracy. eval/mi_probe.py; no new data.",
+  "sets": {
+   "sampled latents": "each task's labelled latent set built for the UNISafe baseline (all failing frames + 3x safe frames, any time): Jenga (neighbour toppled), edge push (box fell), pour (>= 2 balls spilled)",
+   "end-of-future latents": "edge push and pour: the last frame (after the hold) of every training future, label = failed by the end; the same point of every future, so the probe cannot use timing or phase",
+   "shelve item": "real end frames of the stage-0 fork check's noisy copies; labels: neighbour moved, neighbour damaged; split by episode"
+  },
+  "expectation": "if the measure tracks what the closed-loop tests found, pour is clearly below Jenga and edge push, most clearly on the end-of-future set. Descriptive; no pass bar.",
+  "caveats": "the sampled sets let the probe use timing (failures come late); pour has only 111 spilling futures of 19056 at the end-of-future point, so its estimate is noisy; a linear probe is a lower bound",
+  "files": "results/mi_probe_result.json"
  }
 }
