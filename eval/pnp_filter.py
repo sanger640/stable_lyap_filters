@@ -148,7 +148,7 @@ def calib(tag="cal", n=1500):
            "target_share": TARGET_SHARE, "gamma": gam, "share_at_gamma": round(share(gam), 4), "share_at_0.1": round(share(0.1), 4),
            "share_at_gamma_per_config": {c: round(share(gam, cf == c), 4) for c in P.CONFIGS if (cf == c).any()},
            "median_V_now": round(float(np.median(vn)), 4), "share_V_now_below0": round(float((vn < 0).mean()), 4)}
-    (W.RES / "calib.json").write_text(json.dumps(out, indent=1)); print(json.dumps(out), flush=True)
+    (W.RES / f"calib{PVal.SFX}.json").write_text(json.dumps(out, indent=1)); print(json.dumps(out), flush=True)
     print(f"GAMMA={gam}", flush=True)
 
 

@@ -32,7 +32,8 @@ import pnp_wm as W  # noqa: E402
 
 V1, RES, NAME = W.V1, W.RES, W.NAME
 LSF_DIR = V1 / "lsf"
-VALUE, MARGIN = "value_pnp_sfi.pt", "margin_irr_nl16.pt"
+VALUE, MARGIN = os.environ.get("PNP_VALUE", "value_pnp_sfi.pt"), "margin_irr_nl16.pt"
+SFX = os.environ.get("PNP_SFX", "")              # stage 1 amendment 2: the early single-model arm writes vgate_early / calib_early
 os.environ.setdefault("LSF_OUT", str(LSF_DIR)); os.environ.setdefault("LSF_WM", str(V1 / "model" / f"model_{NAME}.pt"))
 os.environ.setdefault("LSF_ALEA_SCALE", "1"); os.environ.setdefault("IRRM_NL", "16")
 NL, K_RAND, N_COPY, SEED = 16, 3, 16, 20261910
@@ -257,8 +258,8 @@ def vgate(tag="gate"):
     out = {"protocol": "results/pnp/pnp_protocol.json stage1 V", "time": W.now(), "value": VALUE, **W.fork_auroc(D, -V),
            "V_quantiles_2_10_50_90_98": [round(float(q), 3) for q in np.quantile(V, [0.02, 0.1, 0.5, 0.9, 0.98])], "share_V_below0": round(float((V < 0).mean()), 4),
            "median_V_forks": round(float(np.median(V[D["fork"]])), 3) if D["fork"].any() else None, "median_V_non_forks": round(float(np.median(V[~D["fork"]])), 3)}
-    np.savez(RES / "vgate_rows.npz", V=V, ep=D["ep"], config=D["config"], k=D["k"], bad=D["bad"])
-    (RES / "vgate.json").write_text(json.dumps(out, indent=1)); print(json.dumps(out, indent=1), flush=True)
+    np.savez(RES / f"vgate_rows{SFX}.npz", V=V, ep=D["ep"], config=D["config"], k=D["k"], bad=D["bad"])
+    (RES / f"vgate{SFX}.json").write_text(json.dumps(out, indent=1)); print(json.dumps(out, indent=1), flush=True)
 
 
 if __name__ == "__main__":
