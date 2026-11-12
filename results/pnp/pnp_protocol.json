@@ -547,5 +547,50 @@
    "registered test": "only after a go: 60000-update value, 300 episodes per configuration, seeds 90000+, gates G1e / G2e as in amendment 2"
   },
   "code": "eval/pnp_undo.py run_sub / analyse_sub -> results/pnp/undo_step_check.json"
+ },
+ "stage1_amendment4_result": {
+  "recorded": "2026-11-12 08:55 EST",
+  "file": "results/pnp/undo_step_check.json",
+  "part": "(i) offline check",
+  "verdict": "DO NOT PROCEED: L1 FAIL (pooled AUROC 0.837 < 0.85; C 0.72 < 0.75), L3 FAIL (recall 61.1% < 70%), L2 pass in A, B, D, E. Part (ii) is not run.",
+  "decisions": 933,
+  "forks": 90,
+  "auroc": 0.8366,
+  "auroc_per_config": {
+   "A": 0.8539,
+   "B": 0.9442,
+   "C": 0.7246,
+   "D": 0.8503,
+   "E": 0.826
+  },
+  "recall_forks": 0.6111,
+  "recall_first_model_step_only": 0.2444,
+  "pre_lower_non_fork_flag_rate": {
+   "pooled": 0.0462,
+   "A": 0.0364,
+   "B": 0.0,
+   "C": 0.178,
+   "D": 0.0,
+   "E": 0.0168
+  },
+  "first_flagged_model_step_of_fork_decisions": [
+   22,
+   16,
+   5,
+   12
+  ],
+  "chunk_label_same_decisions": {
+   "fork_auroc": 0.8628,
+   "recall_forks": 0.7,
+   "pre_lower_non_fork_flag_rate": {
+    "pooled": 0.0651,
+    "A": 0.0545,
+    "B": 0.0342,
+    "C": 0.2034,
+    "D": 0.0,
+    "E": 0.0336
+   }
+  },
+  "reading": "The 2-command move is a weaker unit than the planned chunk (chunk label on the same 933 decisions: AUROC 0.863, recall 70%). Only 24% of fork decisions are flagged at the chunk's first model step, the only kind of state the training set contains, so a margin trained on decision states with a 2-command label would miss most forks."
  }
 }
