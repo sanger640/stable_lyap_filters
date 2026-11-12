@@ -65,6 +65,12 @@ def undo_counts(sim, restore, start, chunks, rng, snippets):
     return c
 
 
+def unintended(c):
+    """c (K, objects), row 0 = the policy's own chunk -> r (K,): max over the objects row 0 does not move in >= N - 1 copies of c"""
+    free = c[0] < U.N - 1
+    return np.where(free[None], c, 0).max(-1) if free.any() else np.zeros(len(c), int)
+
+
 def frag(c):
     """c (..., objects) -> r (...,) = max over objects of min(c, N - c)"""
     return np.minimum(c, U.N - c).max(-1)
@@ -98,10 +104,10 @@ def labels(n=None):
 
 
 # ------------------------------------------------------------------------------------------------ margin network
-def feat(g, chunk):
-    """g (B, 4), chunk (B, 8, 4) -> the network's action input (B, 32): xyz relative to the target / A_SCALE, gripper commands"""
+def feat(g, chunk, d):
+    """g (B, 4), chunk (B, 8, 4) the policy's chunk, d (B, 3) the shift -> the network's action input (B, 35)"""
     import torch
-    return torch.cat([((chunk[:, :, :3] - g[:, None, :3]) / A_SCALE).flatten(1), chunk[:, :, 3]], 1)
+    return torch.cat([((chunk[:, :, :3] - g[:, None, :3]) / A_SCALE).flatten(1), chunk[:, :, 3], d / SHIFT], 1)
 
 
 def net():
@@ -112,46 +118,47 @@ def net():
         def __init__(self):
             super().__init__()
             self.c = nn.Sequential(nn.Conv2d(8, 32, 3, 2, 1), nn.ReLU(), nn.Conv2d(32, 64, 3, 2, 1), nn.ReLU(), nn.Conv2d(64, 64, 3, 2, 1), nn.ReLU(), nn.Flatten())
-            self.m = nn.Sequential(nn.Linear(1024 + 4 + 32, 512), nn.ReLU(), nn.Linear(512, 512), nn.ReLU(), nn.Linear(512, 512), nn.ReLU(), nn.Linear(512, 1))
+            self.m = nn.Sequential(nn.Linear(1024 + 4 + 35, 512), nn.ReLU(), nn.Linear(512, 512), nn.ReLU(), nn.Linear(512, 512), nn.ReLU(), nn.Linear(512, 1))
 
-        def forward(self, z, g, chunk):
-            return torch.tanh(self.m(torch.cat([self.c(z.float().permute(0, 3, 1, 2)), g, feat(g, chunk)], 1))).squeeze(1)
+        def forward(self, z, g, chunk, d):
+            return torch.tanh(self.m(torch.cat([self.c(z.float().permute(0, 3, 1, 2)), g, feat(g, chunk, d)], 1))).squeeze(1)
     return Margin()
 
 
 def dataset():
-    """rows: every labelled train state x (expert, 3 shifts, hold) -> z index, g, chunk, r, episode, config"""
-    Z, zi, G, C, R, E, CF = [], [], [], [], [], [], []
+    """rows: every labelled train state x (expert, 3 shifts, hold) -> z index, g, the policy's chunk, shift, r, episode, config.
+    Amendment 6: r = max over the objects the policy's own chunk does NOT move in >= 15 copies of c"""
+    Z, zi, G, C, Dd, R, E, CF = [], [], [], [], [], [], [], []
     for key in sorted(k for k, v in W.load_selection().items() if v == "train"):
         if not label_file(key).exists():
             continue
         L = np.load(label_file(key))
         with np.load(W.state_file("train", key)) as f:
             Z.append(f["z0"])
-        g, ch = L["g"].astype(np.float32), L["chunk"].astype(np.float32); r = frag(L["c"])
+        g, ch = L["g"].astype(np.float32), L["chunk"].astype(np.float32); r = unintended(L["c"])
         for d, rr in zip(L["d"], r):
-            zi.append(len(Z) - 1); G.append(g); C.append(shifted(ch, d)); R.append(rr); E.append(key[0]); CF.append(P.CONFIGS.index(key[1]))
-        zi.append(len(Z) - 1); G.append(g); C.append(np.tile(g[None], (8, 1))); R.append(0); E.append(key[0]); CF.append(P.CONFIGS.index(key[1]))
-    return np.stack(Z), np.array(zi), np.stack(G), np.stack(C), np.array(R, np.float32), np.array(E), np.array(CF)
+            zi.append(len(Z) - 1); G.append(g); C.append(ch); Dd.append(d); R.append(rr); E.append(key[0]); CF.append(P.CONFIGS.index(key[1]))
+        zi.append(len(Z) - 1); G.append(g); C.append(np.tile(g[None], (8, 1))); Dd.append(np.zeros(3, np.float32)); R.append(0); E.append(key[0]); CF.append(P.CONFIGS.index(key[1]))
+    return np.stack(Z), np.array(zi), np.stack(G), np.stack(C), np.stack(Dd).astype(np.float32), np.array(R, np.float32), np.array(E), np.array(CF)
 
 
 def margin(epochs=40):
     import torch
-    Z, zi, G, C, R, E, CF = dataset(); tgt = np.tanh(1.5 - R); val = E >= np.quantile(np.unique(E), 0.9)
+    Z, zi, G, C, Dd, R, E, CF = dataset(); tgt = np.tanh(1.5 - R); val = E >= np.quantile(np.unique(E), 0.9)
     W.log("margin rows", len(R), "states", len(Z), "val rows", int(val.sum()), "share r >= 2", round(float((R >= 2).mean()), 4),
           "per config", {c: round(float((R[CF == n] >= 2).mean()), 3) for n, c in enumerate(P.CONFIGS)})
     dev = "cuda"; torch.manual_seed(0); m = net().to(dev); opt = torch.optim.AdamW(m.parameters(), 3e-4, weight_decay=1e-4)
     Zt = torch.as_tensor(Z, device=dev); T = lambda a: torch.as_tensor(a, dtype=torch.float32, device=dev)
-    Gt, Ct, Tt = T(G), T(C), T(tgt); zit = torch.as_tensor(zi, device=dev); tr, va = np.flatnonzero(~val), np.flatnonzero(val)
+    Gt, Ct, Dt, Tt = T(G), T(C), T(Dd), T(tgt); zit = torch.as_tensor(zi, device=dev); tr, va = np.flatnonzero(~val), np.flatnonzero(val)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, epochs * (len(tr) // 256 + 1)); best = (1e9, None)
     for ep in range(epochs):
         m.train(); perm = np.random.default_rng(ep).permutation(tr)
         for b in range(0, len(perm), 256):
             i = torch.as_tensor(perm[b:b + 256], device=dev)
-            loss = ((m(Zt[zit[i]], Gt[i], Ct[i]) - Tt[i]) ** 2).mean(); opt.zero_grad(); loss.backward(); opt.step(); sched.step()
+            loss = ((m(Zt[zit[i]], Gt[i], Ct[i], Dt[i]) - Tt[i]) ** 2).mean(); opt.zero_grad(); loss.backward(); opt.step(); sched.step()
         m.eval()
         with torch.no_grad():
-            pv = torch.cat([m(Zt[zit[i]], Gt[i], Ct[i]) for i in torch.as_tensor(va, device=dev).split(1024)]).cpu().numpy()
+            pv = torch.cat([m(Zt[zit[i]], Gt[i], Ct[i], Dt[i]) for i in torch.as_tensor(va, device=dev).split(1024)]).cpu().numpy()
         mse = float(((pv - tgt[va]) ** 2).mean())
         if mse < best[0]:
             best = (mse, {k: v.detach().cpu().clone() for k, v in m.state_dict().items()}, pv)
@@ -176,18 +183,18 @@ class Filter:
         t = self.torch
         with t.no_grad():
             z, g, c = (t.as_tensor(np.asarray(x), dtype=t.float32, device=self.dev) for x in (z, g, chunks))
-            return t.cat([self.m(z[i:i + 1024], g[i:i + 1024], c[i:i + 1024]) for i in range(0, len(z), 1024)]).cpu().numpy()
+            return t.cat([self.m(z[i:i + 1024], g[i:i + 1024], c[i:i + 1024], t.zeros(len(z[i:i + 1024]), 3, device=self.dev)) for i in range(0, len(z), 1024)]).cpu().numpy()
 
     def edit(self, z, g, chunk, iters=20):
         """one decision -> (chunk to execute, m of the policy's chunk, m of the executed chunk, shift (3,))"""
         t = self.torch; z, g, c = (t.as_tensor(np.asarray(x)[None], dtype=t.float32, device=self.dev) for x in (z, g, chunk))
         with t.no_grad():
-            m0 = float(self.m(z, g, c))
+            m0 = float(self.m(z, g, c, t.zeros(1, 3, device=self.dev)))
         if m0 > 0:
             return chunk, m0, m0, np.zeros(3, np.float32)
         x = t.zeros(1, 3, device=self.dev, requires_grad=True); opt = t.optim.Adam([x], lr=1e-3); best = (m0, np.zeros(3, np.float32))
         for _ in range(iters):
-            cc = t.cat([c[:, :, :3] + x[:, None], c[:, :, 3:]], 2); m = self.m(z, g, cc); v = float(m)
+            m = self.m(z, g, c, x); v = float(m)
             if v > best[0]:
                 best = (v, x.detach().cpu().numpy()[0].copy())
             if v > 0:

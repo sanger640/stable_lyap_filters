@@ -618,5 +618,125 @@
   },
   "stage B (to be registered after stage A's smoke)": "add the value: V at decision level on the play data's real transitions (V(z) = min(m of the driver's chunk, V of the real next latents)), check V(f(z, A)) >= (1 - gamma) V(z) through the world model rolled 4 steps; note this is the driver-continuation value, not the max-over-moves reachability value, because a chunk-level actor is a larger build",
   "code": "eval/pnp_chunk.py"
+ },
+ "stage1_amendment5_result": {
+  "recorded": "2026-11-12 11:19 EST",
+  "verdict": "M1 PASS, M2 FAIL -> chain stopped before the smoke (no closed loop run).",
+  "margin": {
+   "time": "2026-11-12 11:15:46 EST",
+   "rows": 25000,
+   "states": 5000,
+   "share_fragile": 0.1659,
+   "best_val_mse": 0.2162,
+   "val_spearman": 0.6133,
+   "val_auroc_fragile": 0.937,
+   "val_m_below0_given_fragile": 0.6404,
+   "val_m_below0_given_safe": 0.063
+  },
+  "M1": {
+   "fork_auroc": 0.9671,
+   "per_config": {
+    "A": 0.9658,
+    "B": 0.9749,
+    "C": 0.9493,
+    "D": 0.9686,
+    "E": 0.986
+   },
+   "recall_forks": 0.9206,
+   "pre_lower_non_fork_flag_rate": {
+    "pooled": 0.0506,
+    "A": 0.0826,
+    "B": 0.0171,
+    "C": 0.1435,
+    "D": 0.0,
+    "E": 0.0126
+   },
+   "label_fork_auroc": 0.8779
+  },
+  "M2": {
+   "tested": 300,
+   "all": {
+    "n": 300,
+    "fail_share_original": 0.1525,
+    "fail_share_edited": 0.4477,
+    "edit_reaches_m_above0": 0.8733
+   },
+   "forks": {
+    "n": 164,
+    "fail_share_original": 0.2153,
+    "fail_share_edited": 0.6098,
+    "edit_reaches_m_above0": 0.8598
+   },
+   "non_forks": {
+    "n": 136,
+    "fail_share_original": 0.0767,
+    "fail_share_edited": 0.2523,
+    "edit_reaches_m_above0": 0.8897
+   },
+   "wilcoxon_p_edited_lower": 1.0,
+   "edit_mm_max_axis_median": 6.0,
+   "improved": 45,
+   "worse": 158,
+   "per_config": {
+    "A": {
+     "n": 82,
+     "fail_share_original": 0.1852,
+     "fail_share_edited": 0.686,
+     "edit_reaches_m_above0": 0.6951
+    },
+    "B": {
+     "n": 34,
+     "fail_share_original": 0.2206,
+     "fail_share_edited": 0.3768,
+     "edit_reaches_m_above0": 0.9706
+    },
+    "C": {
+     "n": 76,
+     "fail_share_original": 0.1069,
+     "fail_share_edited": 0.3487,
+     "edit_reaches_m_above0": 0.9474
+    },
+    "D": {
+     "n": 52,
+     "fail_share_original": 0.1178,
+     "fail_share_edited": 0.1502,
+     "edit_reaches_m_above0": 0.9615
+    },
+    "E": {
+     "n": 56,
+     "fail_share_original": 0.1574,
+     "fail_share_edited": 0.5525,
+     "edit_reaches_m_above0": 0.8929
+    }
+   },
+   "by_phase": {
+    "carry": {
+     "n": 52,
+     "fail_share_original": 0.1106,
+     "fail_share_edited": 0.3594,
+     "edit_reaches_m_above0": 0.9038
+    },
+    "lower": {
+     "n": 191,
+     "fail_share_original": 0.194,
+     "fail_share_edited": 0.5906,
+     "edit_reaches_m_above0": 0.8691
+    },
+    "release": {
+     "n": 34,
+     "fail_share_original": 0.0864,
+     "fail_share_edited": 0.0827,
+     "edit_reaches_m_above0": 0.9118
+    }
+   }
+  },
+  "cause (post-hoc, from the label files)": "the some-not-all count labels a chunk SAFE when it moves a neighbour irreversibly in (nearly) every copy: 23.0% of shifted lower chunks and 27.8% of shifted release chunks have a neighbour moved in >= 15 of 16 copies and are labelled safe (expert's own chunks: 9.7% / 30.8%). The gradient edit climbs toward those: it makes the harm certain instead of avoiding it."
+ },
+ "stage1_amendment6": {
+  "registered": "2026-11-12 11:19 EST",
+  "why": "M2 failed because, as an objective for an edit, 'irreversible in some futures, not all' rewards making an unintended irreversible change certain. The intended change must be defined by the POLICY'S OWN chunk, not by the edited one.",
+  "label change (no new simulation; the counts c are already in the label files)": "intended objects = objects the policy's (unshifted) chunk moves irreversibly in >= 15 of 16 copies. For any chunk built from it (the chunk itself or a shifted copy): r = max over the NON-intended objects of c (copies in which the object is moved irreversibly); unsafe when r >= 2. On the policy's own chunk this flags exactly the same decisions as before (some object with 2 <= c <= 14); on a shifted chunk a non-intended object moved in every copy is now maximally unsafe. Target tanh(1.5 - r).",
+  "network change": "the margin takes the policy's chunk and the shift separately: m(z, g, chunk, shift); run time: chunk = the policy's, shift = the edit",
+  "everything else": "as amendment 5: gates M1 and M2 (same bars), then the 60-episode smoke (seeds 89000-89059, unused so far), then the registered test only after a go"
  }
 }
