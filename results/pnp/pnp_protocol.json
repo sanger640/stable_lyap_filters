@@ -592,5 +592,31 @@
    }
   },
   "reading": "The 2-command move is a weaker unit than the planned chunk (chunk label on the same 933 decisions: AUROC 0.863, recall 70%). Only 24% of fork decisions are flagged at the chunk's first model step, the only kind of state the training set contains, so a margin trained on decision states with a 2-command label would miss most forks."
+ },
+ "stage1_amendment5": {
+  "registered": "2026-11-12 09:53 EST",
+  "why": "Amendment 4 (i): the undo label works on the policy's 8-command chunk (AUROC 0.88) and not on a 2-command model step (0.84, recall 61%). User 2026-11-12: register and build the chunk-level version. The unit of the label, the margin and the edit is now the chunk; one check per chunk.",
+  "stage A (this registration): margin-only chunk filter": {
+   "labels": "the 5000 world-model train states; actions = the expert's chunk + 3 shifted copies (one xyz offset for all 8 commands, uniform +-1.5 cm per axis) + hold (0 by construction); simulator undo test as amendment 3 (16 copies, the same draws for all actions; do, reverse, 30-command hold, vs hold; object moved if > 1.0); r = max over objects of min(c, 16 - c)",
+   "margin": "m(z, g, A) on the camera latent, hand target + gripper, and the chunk (xyz relative to the target, gripper commands); target tanh(1.5 - r); validation by held-out play episodes",
+   "filter": "per chunk: m > 0 -> execute the policy's chunk. Else one xyz shift of the whole chunk, |shift| <= 1 cm per axis, by gradient ascent on m (Adam 1 mm, up to 20 iterations, stop at m > 0); execute the best shift found if it raises m. No safety actor, no fallback, no gamma, no calibration: the level m = 0 is the label's own boundary",
+   "what is NOT in stage A": "the world model and the value are not used at run time: the check has the label's own horizon (the 1.6 s chunk and the 6 s settle after it) and no multi-chunk lookahead. Stage B adds them."
+  },
+  "inherited components and why they still apply": {
+   "camera latent (frozen DINOv2 + stage-0 PCA)": "gate probe passed in stage 0",
+   "perception / execution error model at 1x": "as stage 0 and the fork truth",
+   "TOL 1.0 and the 2..14 count": "as checked in amendment 3; configuration C's over-flagging accepted by the user"
+  },
+  "offline gates before any closed loop": {
+   "M1": "gate decisions (1874, expert's chunk): AUROC of -m for fork vs non-fork >= 0.80 pooled; m < 0 on >= 60% of forks; m < 0 on <= 15% of non-fork, not-yet-failed approach / grasp / lift / carry decisions in A, B, D, E (C reported)",
+   "M2": "up to 300 gate decisions with m < 0 (not yet failed, random draw): original vs edited chunk in the simulator, 16 copies each with common draws, chunk + 30-command hold, share of copies ending in a side-effect failure; pass = the edit reaches m > 0 on >= 50% of them AND the mean failing share is lower with the edit (paired one-sided Wilcoxon p < 0.05)",
+   "rule": "M1 and M2 must pass before the smoke; otherwise report and stop"
+  },
+  "closed loop": {
+   "smoke": "60 episodes per configuration, seeds 89000-89059, 1x, policy vs filter on the same noise stream; go if pooled side-effect failures are not above the policy's and pooled success drops by < 10 points",
+   "registered test (only after a go)": "300 episodes per configuration, seeds 90000-90299, 1x; G1c: fewer side-effect failures than the policy (paired one-sided McNemar p < 0.05, pooled); G2c: success difference lower 95% bound > -5 points (pooled); per configuration reported"
+  },
+  "stage B (to be registered after stage A's smoke)": "add the value: V at decision level on the play data's real transitions (V(z) = min(m of the driver's chunk, V of the real next latents)), check V(f(z, A)) >= (1 - gamma) V(z) through the world model rolled 4 steps; note this is the driver-continuation value, not the max-over-moves reachability value, because a chunk-level actor is a larger build",
+  "code": "eval/pnp_chunk.py"
  }
 }
