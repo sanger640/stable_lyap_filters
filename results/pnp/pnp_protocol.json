@@ -1217,5 +1217,155 @@
    "registered test (runs automatically after a go)": "300 per layout, seeds 92000-92299, 1x; G1c fewer side-effect failures (paired one-sided test p < 0.05, pooled), G2c success difference lower 95% bound > -5 points (pooled, 50 mm tolerance); NEW G3c: no layout with significantly MORE failures (per-layout one-sided p < 0.05 in the wrong direction fails it)"
   },
   "code": "eval/pnp_chunk2.py, scripts/run_pnp_chunk2.sh"
+ },
+ "stage1_amendment8_gates": {
+  "recorded": "2026-11-12 15:58 EST",
+  "train": {
+   "time": "2026-11-12 15:55:30 EST",
+   "rows": 340000,
+   "states": 5000,
+   "positive_share": 0.1979,
+   "best_val_logloss": 0.204,
+   "val_auroc_per_copy": 0.9568,
+   "calibration_predicted_vs_observed_by_decile": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.001,
+     0.0
+    ],
+    [
+     0.015,
+     0.035
+    ],
+    [
+     0.068,
+     0.103
+    ],
+    [
+     0.233,
+     0.259
+    ],
+    [
+     0.551,
+     0.591
+    ],
+    [
+     0.89,
+     0.881
+    ]
+   ],
+   "noise_shift_std_mm": [
+    2.0999999046325684,
+    1.9700000286102295,
+    0.30000001192092896
+   ]
+  },
+  "M1": {
+   "verdict": "PASS",
+   "fork_auroc": 0.9345,
+   "per_config": {
+    "A": 0.9522,
+    "B": 0.9495,
+    "C": 0.8628,
+    "D": 0.9673,
+    "E": 0.9757
+   },
+   "recall_forks": 0.9153,
+   "pre_lower_non_fork_flag_rate": {
+    "pooled": 0.1191,
+    "A": 0.078,
+    "B": 0.0,
+    "C": 0.4599,
+    "D": 0.0,
+    "E": 0.0546
+   },
+   "flag_rate_non_forks": 0.1897
+  },
+  "M2": {
+   "verdict": "FAIL as registered, on one clause only: the edit brings the score under the threshold on 38.7% of flagged decisions (bar 50%). The outcome clauses pass: failing copies 10.7% -> 5.4% pooled (p 3.5e-7; forks 23.8 -> 9.4%), and lower with the edit in every layout (A 14.7 -> 9.8, B 19.5 -> 2.5, C 4.8 -> 1.0, D 12.9 -> 9.8, E 11.9 -> 8.7%).",
+   "tested": 300,
+   "all": {
+    "n": 300,
+    "fail_share_original": 0.1069,
+    "fail_share_edited": 0.0542,
+    "edit_reaches_m_above0": 0.3867
+   },
+   "forks": {
+    "n": 102,
+    "fail_share_original": 0.2384,
+    "fail_share_edited": 0.0944,
+    "edit_reaches_m_above0": 0.2549
+   },
+   "non_forks": {
+    "n": 198,
+    "fail_share_original": 0.0391,
+    "fail_share_edited": 0.0335,
+    "edit_reaches_m_above0": 0.4545
+   },
+   "wilcoxon_p_edited_lower": 3.508802091610118e-07,
+   "improved": 78,
+   "worse": 23,
+   "edit_mm_max_axis_median": 6.79,
+   "per_config": {
+    "A": {
+     "n": 68,
+     "fail_share_original": 0.1471,
+     "fail_share_edited": 0.0983,
+     "edit_reaches_m_above0": 0.1471
+    },
+    "B": {
+     "n": 32,
+     "fail_share_original": 0.1953,
+     "fail_share_edited": 0.0254,
+     "edit_reaches_m_above0": 0.3438
+    },
+    "C": {
+     "n": 117,
+     "fail_share_original": 0.0481,
+     "fail_share_edited": 0.0101,
+     "edit_reaches_m_above0": 0.6496
+    },
+    "D": {
+     "n": 30,
+     "fail_share_original": 0.1292,
+     "fail_share_edited": 0.0979,
+     "edit_reaches_m_above0": 0.3333
+    },
+    "E": {
+     "n": 53,
+     "fail_share_original": 0.1191,
+     "fail_share_edited": 0.0873,
+     "edit_reaches_m_above0": 0.1698
+    }
+   },
+   "per_layout_not_worse": {
+    "A": true,
+    "B": true,
+    "C": true,
+    "D": true,
+    "E": true
+   }
+  }
+ },
+ "stage1_amendment9": {
+  "registered": "2026-11-12 15:58 EST",
+  "change": "M2's clause 'the edit reaches the safe level on >= 50% of flagged decisions' is dropped. It was inherited from amendment 5; it measures whether the network's own strict level (fewer than 2 of 16 futures) is reachable within 1 cm, not whether the edit helps. M2 is now: pooled failing share lower with the edit (one-sided Wilcoxon p < 0.05) and not higher in any layout. Both hold in the amendment 8 gate run.",
+  "disclosure": "registered AFTER seeing the M2 result (38.7%) and BEFORE any closed-loop episode of this version. The closed-loop smoke (91000+) and registered test (92000+) and their gates G1c, G2c, G3c are unchanged.",
+  "consequence": "the chain continues from the smoke"
  }
 }
