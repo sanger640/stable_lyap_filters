@@ -1188,5 +1188,34 @@
    }
   },
   "reading": "at 50 mm the amendment 6 filter's success is 1474 -> 1467 of 1500 (-0.47 points, lower bound -1.12); the registered G2c at 20 mm stays a narrow FAIL on record"
+ },
+ "stage1_amendment8": {
+  "registered": "2026-11-12 14:33 EST",
+  "why": "User 2026-11-12: the noisy copies already visit the nearby states, so each copy's own error and own outcome should be the training signal (the user expected this from the start); collapsing 16 copies into one count and then labelling a few extra shifts wasted the sensitivity information. Layout E failed because 3 shifts per state cannot teach direction at the 2-3 mm level.",
+  "premise checks run before this registration (gate data, no new physics; scratch scripts)": {
+   "a copy's own outcome from its realised errors (privileged, linear, held-out by decision; lower-phase decisions where copies disagree)": "AUROC A 0.61, B 0.76, C 0.38 (9 decisions), D 0.59, E 0.63; from the execution offset alone ~0.5 (its std is 0.95 / 0.18 / 0.30 mm; perception sigma 1.8 mm)",
+   "the same from the camera latent of the copy's actual shifted world": "AUROC 0.50-0.65; the latent changes by 0.01-0.02 (unit variance) for a 2-4 mm object shift, so the realised error must be given to the network as a number, not read from the image",
+   "consequence": "the copies carry direction information over about +-2 to 5 mm; the edit range is +-10 mm, so the 3 explicit shifts per state are kept and every copy adds its own offset around them"
+  },
+  "method": {
+   "labels": "the 5000 train states x (driver's chunk + 3 shifted chunks, uniform +-1.5 cm) x 16 copies with common draws; stored PER COPY: objects moved irreversibly (undo test, > 1.0), execution offset (mean over the chunk), perception shift of each object",
+   "row": "(state, move, copy): effective shift s = the move's shift + the copy's hand offset - the mean perception shift of the objects (the copy's error as an equivalent shift of the move; the per-object remainder stays as noise); y = the copy irreversibly moved an object the driver's own chunk does not move in >= 15 of 16 copies (amendment 6's intended-change rule, per copy). 320 rows per state + 4 hold rows",
+   "network": "q(z, g, chunk, s) -> P(y), cross-entropy; validation = held-out play episodes; calibration by decile reported",
+   "score at run time": "p(shift) = mean of q over 16 fixed draws of the noise shift added to the candidate shift = predicted share of futures with an unintended irreversible change; unsafe when p > 1.5 / 16 (two or more of 16 copies: the label's own boundary; no calibration)",
+   "filter": "one check per chunk; unsafe -> one xyz shift, |shift| <= 1 cm per axis, gradient descent on p (up to 30 iterations), the best shift found is executed if it lowers p; no safety actor, no fallback; no world model or value (still stage A)"
+  },
+  "inherited components and why they still apply": {
+   "undo test on the 8-command chunk, TOL 1.0": "checked in amendment 3",
+   "intended change from the driver's own chunk": "amendment 6, the edit gate depended on it",
+   "closed-loop harness, noise stream": "as amendment 6",
+   "placement tolerance 50 mm": "amendment 7"
+  },
+  "gates": {
+   "M1": "as amendment 5 on the 1874 gate decisions with score p(0): fork AUROC >= 0.80, flagged >= 60% of forks, flagged <= 15% of safe pre-lower decisions in A, B, D, E",
+   "M2": "as amendment 5 (300 flagged gate decisions, original vs edited chunk in the simulator; pooled failing share lower, one-sided Wilcoxon p < 0.05, edit passes on >= 50%) AND, new, in EVERY layout the edited failing share must not exceed the original",
+   "smoke": "60 episodes per layout, seeds 91000-91059, go if pooled side-effect failures are not above the policy's and pooled success drops by < 10 points",
+   "registered test (runs automatically after a go)": "300 per layout, seeds 92000-92299, 1x; G1c fewer side-effect failures (paired one-sided test p < 0.05, pooled), G2c success difference lower 95% bound > -5 points (pooled, 50 mm tolerance); NEW G3c: no layout with significantly MORE failures (per-layout one-sided p < 0.05 in the wrong direction fails it)"
+  },
+  "code": "eval/pnp_chunk2.py, scripts/run_pnp_chunk2.sh"
  }
 }
