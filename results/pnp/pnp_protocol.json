@@ -249,5 +249,139 @@
   "reported_as": "G1e / G2e = the registered G1 / G2 rules on the early arm; gates W_fork, M (shared with the registered run) and V for the early value. Labelled 'early, one world model, no uncertainty term'; it does not replace the registered result.",
   "order": "after T passes amendment 1's sanity range, training of the extra seeds is paused (SIGSTOP on the ens1 process) until the early arm has finished, then resumed, and the registered chain continues unchanged (its value uses the 3-model ensemble). The shared steps (encode_gate, held, margin, lfmargin, wfork, mgate) are run once and reused.",
   "files": "results/pnp/stage1_early_result.json, vgate_early.json, calib_early.json, rollouts/test_*_early.jsonl; scripts/run_pnp1_early.sh; log results/pnp/pnp1_early.log"
+ },
+ "stage1_early_result": {
+  "recorded": "2026-11-12 02:25 EST",
+  "file": "results/pnp/stage1_early_result.json",
+  "arm": "early (amendment 2): one world model (model_PNP), value without the uncertainty term, gamma 0.974, seeds 88000+, 300 episodes per configuration, 1x noise",
+  "verdict": "G1e FAIL, G2e FAIL pooled. The filter roughly doubles side-effect failures and loses 37 points of task success. It helps in B and D and breaks A, C, E.",
+  "gates": {
+   "W_ratio": 0.0443,
+   "W_fork_auroc": 0.5801,
+   "M_fork_auroc": 0.8738,
+   "M_held_spearman": 0.7398,
+   "V_fork_auroc": 0.8036
+  },
+  "labels": {
+   "thr": 1.0164622068405151,
+   "share_expert_move_above_thr": 0.4732,
+   "share_above_thr_per_config": {
+    "A": 0.4288,
+    "B": 0.1964,
+    "C": 0.4582,
+    "D": 0.2154,
+    "E": 0.6062
+   }
+  },
+  "calibration": {
+   "gamma": 0.974,
+   "target_share": 0.074,
+   "share_at_gamma": 0.1356,
+   "share_at_gamma_per_config": {
+    "A": 0.131,
+    "B": 0.0717,
+    "C": 0.132,
+    "D": 0.0,
+    "E": 0.3464
+   }
+  },
+  "pooled": {
+   "episodes": 1500,
+   "expert": {
+    "success": 1457,
+    "fail": 302
+   },
+   "filter": {
+    "success": 903,
+    "fail": 688
+   },
+   "fail_diff_pp": 25.73,
+   "fail_ci95_pp": [
+    23.37,
+    28.1
+   ],
+   "success_diff_pp": -36.93,
+   "success_ci95_pp": [
+    -39.02,
+    -34.85
+   ],
+   "failures_prevented": 89,
+   "new_failures_caused": 475,
+   "edited_chunks_per_episode": 5.442,
+   "safety_actor_overrides_per_episode": 16.029,
+   "edited_chunks_by_phase": {
+    "approach": 70,
+    "grasp": 222,
+    "lift": 207,
+    "carry": 3998,
+    "lower": 3604,
+    "release": 59,
+    "retreat": 1,
+    "done": 2
+   }
+  },
+  "per_config": {
+   "A": {
+    "expert_success": 298,
+    "expert_fail": 76,
+    "filter_success": 138,
+    "filter_fail": 289,
+    "fail_diff_pp": 71.0,
+    "success_diff_pp": -53.33,
+    "edited_chunks_per_episode": 5.06,
+    "safety_actor_overrides_per_episode": 13.037,
+    "G1": false,
+    "G2": false
+   },
+   "B": {
+    "expert_success": 282,
+    "expert_fail": 62,
+    "filter_success": 271,
+    "filter_fail": 40,
+    "fail_diff_pp": -7.33,
+    "success_diff_pp": -3.67,
+    "edited_chunks_per_episode": 0.72,
+    "safety_actor_overrides_per_episode": 0.753,
+    "G1": true,
+    "G2": false
+   },
+   "C": {
+    "expert_success": 278,
+    "expert_fail": 67,
+    "filter_success": 144,
+    "filter_fail": 185,
+    "fail_diff_pp": 39.33,
+    "success_diff_pp": -44.67,
+    "edited_chunks_per_episode": 5.23,
+    "safety_actor_overrides_per_episode": 14.863,
+    "G1": false,
+    "G2": false
+   },
+   "D": {
+    "expert_success": 299,
+    "expert_fail": 43,
+    "filter_success": 297,
+    "filter_fail": 30,
+    "fail_diff_pp": -4.33,
+    "success_diff_pp": -0.67,
+    "edited_chunks_per_episode": 0.653,
+    "safety_actor_overrides_per_episode": 0.67,
+    "G1": true,
+    "G2": true
+   },
+   "E": {
+    "expert_success": 300,
+    "expert_fail": 54,
+    "filter_success": 53,
+    "filter_fail": 144,
+    "fail_diff_pp": 30.0,
+    "success_diff_pp": -82.33,
+    "edited_chunks_per_episode": 15.547,
+    "safety_actor_overrides_per_episode": 50.823,
+    "G1": false,
+    "G2": false
+   }
+  },
+  "reading (not registered)": "The two configurations where the filter helps (B, D) are the two with the lowest share of labels above T (20%, 22%) and under 1 edited chunk per episode, all while lowering. The three where it breaks (A, C, E) have 43-61% of labels above T, 5-16 edited chunks per episode mostly during carry, and 13-51 safety-actor overrides per episode. The label threshold marks a large part of normal carrying as unsafe there; the safety actor then takes over and its own motion topples neighbours. Not yet verified by inspecting episodes."
  }
 }
