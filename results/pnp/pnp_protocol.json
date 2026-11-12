@@ -520,5 +520,32 @@
    ]
   },
   "post-hoc (not registered)": "C's 44 flagged pre-lower non-fork decisions: 42 have 0 failing truth copies; the flagged object is the carried cylinder itself in most (approach, lift, carry), i.e. the cylinder ends in a different pose in the hand after do-undo in some copies. Whether this is rotation about its symmetry axis or slip is not yet checked. A's 11: 6 have 1 failing truth copy (near-forks), 9 are the decision just before lower."
+ },
+ "stage1_amendment4": {
+  "registered": "2026-11-12 08:35 EST",
+  "why": "User 2026-11-12: accept the undo-test label as is (configuration C's over-flagging bar waived) and move on to the rerun. The margin, value and filter all work per model step (2 commands, 0.4 s; the actor's 6-number move d), so the label must be defined for a 2-command move. Before any retraining, check offline that the undo test on a 2-command move still finds the forks (fast-iteration step 1).",
+  "inherited components and why they still apply": {
+   "2-command move d as the action unit": "it is the world model's step and what the filter edits; no repetition any more (the 16-step repeat is dropped)",
+   "lsf.stage_sac reachability value": "unchanged method; trained on the new margin",
+   "safety actor": "still trained with the value (it defines the max over moves); NEVER used by the filter (LSF_NO_FALLBACK=1)",
+   "gradient edit within 1 cm (lfc), gamma by the 7.4% rule": "unchanged; if no edit passes, the best edit found is executed",
+   "world model model_PNP": "reused as trained (gate W passed); no new data"
+  },
+  "(i) offline check, runs now": {
+   "label": "at each of the 4 model steps of a decision's chunk (sub-state reached by the recorded plan without noise): 16 copies (fresh perception draw + execution snippet), do the plan's next 2 commands then reverse them, vs hold, 30-command hold; object moved irreversibly if > TOL = 1.0; a model step is flagged when some object is moved in 2..14 copies; decision score = max over its 4 model steps, decision flagged = any model step flagged",
+   "data": "gate episodes 84000-84019 x A-E (half the gate set, for speed), stage-0 style fork truth",
+   "bars": "L1 fork AUROC pooled >= 0.85 and every configuration >= 0.75; L2 flagged share of non-fork, not-yet-failed approach / grasp / lift / carry decisions <= 10% in A, B, D, E (C reported, waived by the user); L3 flagged share of fork decisions >= 70%",
+   "PROCEED": "L1 and L2 and L3. Otherwise report and stop: the 2-command horizon is too short and the label unit must be rethought (no retraining)",
+   "reported": "the chunk-level label of amendment 3 on the same decisions; recall using only the first model step (the only states the training set has); which model step flags first",
+   "disclosure": "mechanics smoke on episode 84000 A looked at before registration: its one flagged-by-chunk lower decision was NOT flagged by the 2-command label"
+  },
+  "(ii) rerun, only if (i) says PROCEED and after telling the user": {
+   "labels": "the 5000 world-model train states x (expert's next 2 commands, hold [= 0 by construction], 3 random d), 2-command undo test, 16 copies; r = max over objects of min(c, 16 - c); margin target tanh(1.5 - r) (positive when at most 1 copy disagrees)",
+   "margin, value": "irrm2 margin network on these labels; lsf.stage_sac value on model_PNP alone (no uncertainty term), 20000 updates for go / no-go",
+   "filter": "per model step: the move's own margin must be positive (level test) and V(z') >= (1 - gamma) V(z); gradient edit within 1 cm; no safety-actor fallback",
+   "smoke": "60 episodes per configuration, fresh seeds 89000+, 1x; go if pooled side-effect failures are not above the policy's and pooled success drops by < 10 points",
+   "registered test": "only after a go: 60000-update value, 300 episodes per configuration, seeds 90000+, gates G1e / G2e as in amendment 2"
+  },
+  "code": "eval/pnp_undo.py run_sub / analyse_sub -> results/pnp/undo_step_check.json"
  }
 }
