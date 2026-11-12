@@ -176,6 +176,9 @@ class Filter:
         return C1.shifted(np.asarray(chunk, np.float32), best[1]), m0, best[0], best[1]
 
 
+C1.Filter = Filter          # at import time, so spawned workers (which re-import this file as their main module) use it too
+
+
 def patch():
     """point pnp_chunk's gates and closed loop at the per-copy filter and this amendment's result files"""
     C1.Filter = Filter

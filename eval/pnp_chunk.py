@@ -316,7 +316,8 @@ def episode(config, seed, M=None, settle=20):
     for _ in range(settle):
         sim.execute(P.hold_action(sim))
     return {"ep": int(seed), "config": config, **P.outcome(sim), "chunks": c + 1, "seconds": round(time.time() - t0, 1),
-            "chunks_intervened": sum(x["intervened"] for x in log), "edit_mm_total": round(sum(x["edit_mm"] for x in log), 1), "log": log}
+            "chunks_intervened": sum(x["intervened"] for x in log), "edit_mm_total": round(sum(x["edit_mm"] for x in log), 1),
+            "filter": None if M is None else type(M.F).__module__, "log": log}
 
 
 def worker(args):
