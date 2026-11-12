@@ -383,5 +383,29 @@
    }
   },
   "reading (not registered)": "The two configurations where the filter helps (B, D) are the two with the lowest share of labels above T (20%, 22%) and under 1 edited chunk per episode, all while lowering. The three where it breaks (A, C, E) have 43-61% of labels above T, 5-16 edited chunks per episode mostly during carry, and 13-51 safety-actor overrides per episode. The label threshold marks a large part of normal carrying as unsafe there; the safety actor then takes over and its own motion topples neighbours. Not yet verified by inspecting episodes."
+ },
+ "stage1_amendment3": {
+  "registered": "2026-11-12 08:06 EST",
+  "why": "Stage 1 early arm failed (stage1_early_result). Post-hoc: the label (largest pose distance to the medoid copy > T, for the current 2-step motion repeated 16 steps) measures 'the futures differ', not irreversibility; its cut T sits inside the noise floor once an object is held; and the repeated move is not the planned move. User request 2026-11-12: use the undo test; run the offline check first. Also by user instruction the filter will have NO safety-actor fallback from here on (any rerun needs its own registration).",
+  "label (simulator, privileged, offline only)": {
+   "move tested": "the recorded 8-command chunk of the decision (plan16[1:9]), i.e. the planned move, the same horizon as the stage-0 fork truth",
+   "copies": "N = 16 per decision; each a fresh perception draw (shifted world, W.perception_shift) + execution snippet x 1",
+   "do-undo branch": "execute the chunk with the snippet, then the same targets in reverse order back to the start target (gripper commands reversed, no noise), then the 30-command hold",
+   "hold branch": "the same shifted world, hold for the same 46 commands",
+   "per copy, per object": "u = pose distance (1 cm / 10 deg units) between the two branches' end poses of that object; the copy moved the object irreversibly when u > TOL = 1.0 (one unit of the metric; fixed before the run)",
+   "irreversible fragility": "some object is moved irreversibly in at least M = 2 and at most N - 2 of the 16 copies (some futures, not all); score = max over objects of min(c, N - c) / N",
+   "no cut on spread": "the only tolerance is TOL on a copy's own do-undo vs hold difference; the copy's perception shift cancels"
+  },
+  "data": "the 200 gate episodes (84000-84039 x A-E), 1874 decisions, 189 forks (stage-0 style fork truth, 32 copies, already computed)",
+  "gates": {
+   "L1": "AUROC of the score for fork vs non-fork decisions: pooled >= 0.85 and every configuration >= 0.75 (old label: 0.78 pooled)",
+   "L2": "label flags <= 10% of non-fork, not-yet-failed decisions in approach + grasp + lift + carry, in EVERY configuration (old label: up to 97%)",
+   "L3": "label flags >= 70% of fork decisions, pooled",
+   "verdict": "PASS = L1 and L2 and L3"
+  },
+  "reported": "flag rate by configuration x phase next to the old label's; flag rate on non-fork decisions overall; quantiles of the copies' largest object distance by phase (noise floor); sensitivity to TOL 0.5 / 2.0 and M 1 / 3 (not used for the verdict)",
+  "disclosure": "mechanics smoke on one episode (84000 A) was run and looked at before this registration (9 decisions; pre-lower distances near 0, the lower decision flagged)",
+  "code": "eval/pnp_undo.py (run, analyse) -> results/pnp/undo_label_check.json",
+  "next (not run automatically)": "if PASS: register the relabel of the training states (planned chunk + small offsets), retrain margin and value on the existing world model, rerun the early arm with the edit-only filter. If FAIL: report, no retraining."
  }
 }
