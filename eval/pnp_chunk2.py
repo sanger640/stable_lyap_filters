@@ -132,7 +132,7 @@ def train(epochs=12):
     pv = best[2]; bins = np.quantile(pv, np.linspace(0, 1, 11)); cal = [(round(float(pv[(pv >= a) & (pv <= b)].mean()), 3), round(float(Y[va][(pv >= a) & (pv <= b)].mean()), 3)) for a, b in zip(bins[:-1], bins[1:])]
     out = {"time": W.now(), "rows": int(len(Y)), "states": int(len(Z)), "positive_share": round(float(Y.mean()), 4), "best_val_logloss": round(best[0], 4),
            "val_auroc_per_copy": W.auroc(Y[va] > 0, pv), "calibration_predicted_vs_observed_by_decile": cal, "noise_shift_std_mm": (pool.std(0) * 1000).round(2).tolist()}
-    torch.save({"state": best[1], "info": out, "pool": pool[np.random.default_rng(0).permutation(len(pool))[:4096]]}, NET)
+    torch.save({"state": best[1], "pool": torch.as_tensor(pool[np.random.default_rng(0).permutation(len(pool))[:4096]])}, NET)
     (W.RES / "percopy_train.json").write_text(json.dumps(out, indent=1)); print(json.dumps(out, indent=1), flush=True)
 
 
@@ -142,7 +142,7 @@ class Filter:
     def __init__(self, dev="cuda", n=16):
         import torch
         self.torch, self.dev = torch, dev; w = torch.load(NET, map_location=dev); self.q = net().to(dev); self.q.load_state_dict(w["state"]); self.q.eval()
-        self.s = torch.as_tensor(w["pool"][:n], dtype=torch.float32, device=dev)              # fixed noise draws (common random numbers)
+        self.s = w["pool"][:n].float().to(dev)              # fixed noise draws (common random numbers)
 
     def p(self, h, d):
         """h (B, F) trunk features, d (B, 3) -> predicted share of futures with an unintended irreversible change (B,)"""
