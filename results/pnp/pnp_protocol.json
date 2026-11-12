@@ -738,5 +738,412 @@
   "label change (no new simulation; the counts c are already in the label files)": "intended objects = objects the policy's (unshifted) chunk moves irreversibly in >= 15 of 16 copies. For any chunk built from it (the chunk itself or a shifted copy): r = max over the NON-intended objects of c (copies in which the object is moved irreversibly); unsafe when r >= 2. On the policy's own chunk this flags exactly the same decisions as before (some object with 2 <= c <= 14); on a shifted chunk a non-intended object moved in every copy is now maximally unsafe. Target tanh(1.5 - r).",
   "network change": "the margin takes the policy's chunk and the shift separately: m(z, g, chunk, shift); run time: chunk = the policy's, shift = the edit",
   "everything else": "as amendment 5: gates M1 and M2 (same bars), then the 60-episode smoke (seeds 89000-89059, unused so far), then the registered test only after a go"
+ },
+ "stage1_amendment6_result": {
+  "recorded": "2026-11-12 11:28 EST",
+  "verdict": "M1 PASS, M2 PASS, smoke GO, registered test: G1c PASS (side-effect failures 274 -> 190 of 1500, p 2.0e-7), G2c FAIL narrowly (success -4.4 points, lower 95% bound -5.55 vs -5). Per configuration: fewer failures in A, B, C, D (230 -> 91); MORE in E (44 -> 99); success -14.7 points in C.",
+  "margin": {
+   "time": "2026-11-12 11:19:30 EST",
+   "rows": 25000,
+   "states": 5000,
+   "share_fragile": 0.2316,
+   "best_val_mse": 0.1518,
+   "val_spearman": 0.7023,
+   "val_auroc_fragile": 0.9776,
+   "val_m_below0_given_fragile": 0.8605,
+   "val_m_below0_given_safe": 0.0509
+  },
+  "M1": {
+   "fork_auroc": 0.9538,
+   "per_config": {
+    "A": 0.9617,
+    "B": 0.9685,
+    "C": 0.9207,
+    "D": 0.9601,
+    "E": 0.977
+   },
+   "recall_forks": 0.8413,
+   "pre_lower_non_fork_flag_rate": {
+    "pooled": 0.0531,
+    "A": 0.0872,
+    "B": 0.0171,
+    "C": 0.1477,
+    "D": 0.0,
+    "E": 0.0168
+   }
+  },
+  "M2": {
+   "tested": 300,
+   "all": {
+    "n": 300,
+    "fail_share_original": 0.1515,
+    "fail_share_edited": 0.0954,
+    "edit_reaches_m_above0": 0.6133
+   },
+   "forks": {
+    "n": 146,
+    "fail_share_original": 0.232,
+    "fail_share_edited": 0.122,
+    "edit_reaches_m_above0": 0.5
+   },
+   "non_forks": {
+    "n": 154,
+    "fail_share_original": 0.0751,
+    "fail_share_edited": 0.0702,
+    "edit_reaches_m_above0": 0.7208
+   },
+   "wilcoxon_p_edited_lower": 9.449241618937178e-09,
+   "improved": 105,
+   "worse": 34,
+   "edit_mm_max_axis_median": 6.03,
+   "per_config": {
+    "A": {
+     "n": 85,
+     "fail_share_original": 0.1912,
+     "fail_share_edited": 0.1338,
+     "edit_reaches_m_above0": 0.4118
+    },
+    "B": {
+     "n": 37,
+     "fail_share_original": 0.2196,
+     "fail_share_edited": 0.0591,
+     "edit_reaches_m_above0": 0.8378
+    },
+    "C": {
+     "n": 75,
+     "fail_share_original": 0.095,
+     "fail_share_edited": 0.0475,
+     "edit_reaches_m_above0": 1.0
+    },
+    "D": {
+     "n": 41,
+     "fail_share_original": 0.1189,
+     "fail_share_edited": 0.029,
+     "edit_reaches_m_above0": 0.4878
+    },
+    "E": {
+     "n": 62,
+     "fail_share_original": 0.1462,
+     "fail_share_edited": 0.1663,
+     "edit_reaches_m_above0": 0.371
+    }
+   },
+   "by_phase": {
+    "carry": {
+     "n": 54,
+     "fail_share_original": 0.0868,
+     "fail_share_edited": 0.0799,
+     "edit_reaches_m_above0": 0.7963
+    },
+    "lower": {
+     "n": 173,
+     "fail_share_original": 0.2038,
+     "fail_share_edited": 0.1127,
+     "edit_reaches_m_above0": 0.4682
+    },
+    "release": {
+     "n": 46,
+     "fail_share_original": 0.0761,
+     "fail_share_edited": 0.0611,
+     "edit_reaches_m_above0": 0.9348
+    }
+   }
+  },
+  "smoke_89000": {
+   "pooled": {
+    "episodes": 300,
+    "policy": {
+     "success": 294,
+     "fail": 60
+    },
+    "filter": {
+     "success": 285,
+     "fail": 50
+    },
+    "failures_prevented": 36,
+    "new_failures_caused": 26,
+    "p_fewer_failures": 0.12642719709405537,
+    "success_diff_pp": -3.0,
+    "success_diff_lower95_pp": -5.14,
+    "edited_chunks_per_episode": 1.513,
+    "edit_mm_per_edited_chunk": 8.47,
+    "edited_chunks_by_phase": {
+     "carry": 86,
+     "lower": 283,
+     "release": 73,
+     "retreat": 1,
+     "approach": 11
+    }
+   },
+   "per_config": {
+    "A": {
+     "episodes": 60,
+     "policy": {
+      "success": 59,
+      "fail": 17
+     },
+     "filter": {
+      "success": 57,
+      "fail": 13
+     },
+     "failures_prevented": 11,
+     "new_failures_caused": 7,
+     "p_fewer_failures": 0.2403411865234375,
+     "success_diff_pp": -3.33,
+     "success_diff_lower95_pp": -7.91,
+     "edited_chunks_per_episode": 2.617,
+     "edit_mm_per_edited_chunk": 9.56,
+     "edited_chunks_by_phase": {
+      "carry": 51,
+      "lower": 61,
+      "release": 45
+     }
+    },
+    "B": {
+     "episodes": 60,
+     "policy": {
+      "success": 58,
+      "fail": 12
+     },
+     "filter": {
+      "success": 55,
+      "fail": 9
+     },
+     "failures_prevented": 3,
+     "new_failures_caused": 0,
+     "p_fewer_failures": 0.125,
+     "success_diff_pp": -5.0,
+     "success_diff_lower95_pp": -10.56,
+     "edited_chunks_per_episode": 0.733,
+     "edit_mm_per_edited_chunk": 5.47,
+     "edited_chunks_by_phase": {
+      "lower": 39,
+      "retreat": 1,
+      "release": 4
+     }
+    },
+    "C": {
+     "episodes": 60,
+     "policy": {
+      "success": 57,
+      "fail": 14
+     },
+     "filter": {
+      "success": 55,
+      "fail": 4
+     },
+     "failures_prevented": 10,
+     "new_failures_caused": 0,
+     "p_fewer_failures": 0.0009765625,
+     "success_diff_pp": -3.33,
+     "success_diff_lower95_pp": -9.87,
+     "edited_chunks_per_episode": 1.833,
+     "edit_mm_per_edited_chunk": 6.1,
+     "edited_chunks_by_phase": {
+      "approach": 11,
+      "lower": 55,
+      "carry": 29,
+      "release": 15
+     }
+    },
+    "D": {
+     "episodes": 60,
+     "policy": {
+      "success": 60,
+      "fail": 9
+     },
+     "filter": {
+      "success": 58,
+      "fail": 1
+     },
+     "failures_prevented": 8,
+     "new_failures_caused": 0,
+     "p_fewer_failures": 0.00390625,
+     "success_diff_pp": -3.33,
+     "success_diff_lower95_pp": -7.91,
+     "edited_chunks_per_episode": 1.133,
+     "edit_mm_per_edited_chunk": 10.26,
+     "edited_chunks_by_phase": {
+      "lower": 64,
+      "release": 4
+     }
+    },
+    "E": {
+     "episodes": 60,
+     "policy": {
+      "success": 60,
+      "fail": 8
+     },
+     "filter": {
+      "success": 60,
+      "fail": 23
+     },
+     "failures_prevented": 4,
+     "new_failures_caused": 19,
+     "p_fewer_failures": 0.999755859375,
+     "success_diff_pp": 0.0,
+     "success_diff_lower95_pp": 0.0,
+     "edited_chunks_per_episode": 1.25,
+     "edit_mm_per_edited_chunk": 9.79,
+     "edited_chunks_by_phase": {
+      "lower": 64,
+      "release": 5,
+      "carry": 6
+     }
+    }
+   }
+  },
+  "test_90000": {
+   "pooled": {
+    "episodes": 1500,
+    "policy": {
+     "success": 1471,
+     "fail": 274
+    },
+    "filter": {
+     "success": 1405,
+     "fail": 190
+    },
+    "failures_prevented": 178,
+    "new_failures_caused": 94,
+    "p_fewer_failures": 1.973996363347169e-07,
+    "success_diff_pp": -4.4,
+    "success_diff_lower95_pp": -5.55,
+    "edited_chunks_per_episode": 1.511,
+    "edit_mm_per_edited_chunk": 8.59,
+    "edited_chunks_by_phase": {
+     "lower": 1396,
+     "carry": 443,
+     "release": 335,
+     "approach": 77,
+     "retreat": 15
+    }
+   },
+   "per_config": {
+    "A": {
+     "episodes": 300,
+     "policy": {
+      "success": 299,
+      "fail": 61
+     },
+     "filter": {
+      "success": 293,
+      "fail": 41
+     },
+     "failures_prevented": 36,
+     "new_failures_caused": 16,
+     "p_fewer_failures": 0.0038937181528717613,
+     "success_diff_pp": -2.0,
+     "success_diff_lower95_pp": -3.84,
+     "edited_chunks_per_episode": 2.633,
+     "edit_mm_per_edited_chunk": 9.64,
+     "edited_chunks_by_phase": {
+      "lower": 305,
+      "carry": 244,
+      "release": 237,
+      "approach": 2,
+      "retreat": 2
+     }
+    },
+    "B": {
+     "episodes": 300,
+     "policy": {
+      "success": 290,
+      "fail": 63
+     },
+     "filter": {
+      "success": 276,
+      "fail": 27
+     },
+     "failures_prevented": 38,
+     "new_failures_caused": 2,
+     "p_fewer_failures": 7.466951501555741e-10,
+     "success_diff_pp": -4.67,
+     "success_diff_lower95_pp": -7.06,
+     "edited_chunks_per_episode": 0.86,
+     "edit_mm_per_edited_chunk": 6.53,
+     "edited_chunks_by_phase": {
+      "lower": 226,
+      "approach": 8,
+      "release": 14,
+      "retreat": 10
+     }
+    },
+    "C": {
+     "episodes": 300,
+     "policy": {
+      "success": 283,
+      "fail": 69
+     },
+     "filter": {
+      "success": 239,
+      "fail": 20
+     },
+     "failures_prevented": 52,
+     "new_failures_caused": 3,
+     "p_fewer_failures": 7.709388682997087e-13,
+     "success_diff_pp": -14.67,
+     "success_diff_lower95_pp": -19.27,
+     "edited_chunks_per_episode": 1.78,
+     "edit_mm_per_edited_chunk": 6.35,
+     "edited_chunks_by_phase": {
+      "carry": 155,
+      "lower": 260,
+      "approach": 63,
+      "release": 55,
+      "retreat": 1
+     }
+    },
+    "D": {
+     "episodes": 300,
+     "policy": {
+      "success": 299,
+      "fail": 37
+     },
+     "filter": {
+      "success": 298,
+      "fail": 3
+     },
+     "failures_prevented": 34,
+     "new_failures_caused": 0,
+     "p_fewer_failures": 5.820766091346741e-11,
+     "success_diff_pp": -0.33,
+     "success_diff_lower95_pp": -0.99,
+     "edited_chunks_per_episode": 1.033,
+     "edit_mm_per_edited_chunk": 10.36,
+     "edited_chunks_by_phase": {
+      "lower": 303,
+      "release": 6,
+      "approach": 1
+     }
+    },
+    "E": {
+     "episodes": 300,
+     "policy": {
+      "success": 300,
+      "fail": 44
+     },
+     "filter": {
+      "success": 299,
+      "fail": 99
+     },
+     "failures_prevented": 18,
+     "new_failures_caused": 73,
+     "p_fewer_failures": 0.999999999403296,
+     "success_diff_pp": -0.33,
+     "success_diff_lower95_pp": -0.99,
+     "edited_chunks_per_episode": 1.247,
+     "edit_mm_per_edited_chunk": 9.53,
+     "edited_chunks_by_phase": {
+      "lower": 302,
+      "carry": 44,
+      "retreat": 2,
+      "release": 23,
+      "approach": 3
+     }
+    }
+   }
+  },
+  "notes": "Stage A only: no world model, no value at run time. E (flat block among three neighbours): the edit reaches m > 0 on only 37% of flagged decisions in M2 and the best-shift-found is still executed; not yet analysed further."
  }
 }
