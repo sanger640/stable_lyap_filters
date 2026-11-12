@@ -407,5 +407,118 @@
   "disclosure": "mechanics smoke on one episode (84000 A) was run and looked at before this registration (9 decisions; pre-lower distances near 0, the lower decision flagged)",
   "code": "eval/pnp_undo.py (run, analyse) -> results/pnp/undo_label_check.json",
   "next (not run automatically)": "if PASS: register the relabel of the training states (planned chunk + small offsets), retrain margin and value on the existing world model, rerun the early arm with the edit-only filter. If FAIL: report, no retraining."
+ },
+ "stage1_amendment3_result": {
+  "recorded": "2026-11-12 08:20 EST",
+  "file": "results/pnp/undo_label_check.json",
+  "verdict": "FAIL on L2 in configuration C only (18.6% > 10%). L1 PASS, L3 PASS.",
+  "L1": {
+   "pooled_auroc": 0.8779,
+   "per_config": {
+    "A": 0.9264,
+    "B": 0.8626,
+    "C": 0.768,
+    "D": 0.8339,
+    "E": 0.9556
+   },
+   "old_label": 0.7796
+  },
+  "L2_pre_lower_non_fork_flag_rate": {
+   "pooled": 0.0608,
+   "A": 0.0505,
+   "B": 0.0427,
+   "C": 0.1857,
+   "D": 0.0042,
+   "E": 0.021
+  },
+  "L3_recall_forks": 0.7566,
+  "flag_rate_non_forks": 0.1001,
+  "sensitivity": {
+   "tol0.5_m2": {
+    "fork_auroc": 0.8145,
+    "recall_forks": 0.7196,
+    "flag_rate_non_forks": 0.1879,
+    "pre_lower_non_fork_flag_rate": {
+     "pooled": 0.1705,
+     "A": 0.1972,
+     "B": 0.0983,
+     "C": 0.3038,
+     "D": 0.1333,
+     "E": 0.1218
+    }
+   },
+   "tol2.0_m2": {
+    "fork_auroc": 0.8864,
+    "recall_forks": 0.6772,
+    "flag_rate_non_forks": 0.0766,
+    "pre_lower_non_fork_flag_rate": {
+     "pooled": 0.0437,
+     "A": 0.0321,
+     "B": 0.0171,
+     "C": 0.1688,
+     "D": 0.0,
+     "E": 0.0
+    }
+   },
+   "tol1.0_m1": {
+    "fork_auroc": 0.8779,
+    "recall_forks": 0.8571,
+    "flag_rate_non_forks": 0.1477,
+    "pre_lower_non_fork_flag_rate": {
+     "pooled": 0.1028,
+     "A": 0.1055,
+     "B": 0.0556,
+     "C": 0.2869,
+     "D": 0.0208,
+     "E": 0.0462
+    }
+   },
+   "tol1.0_m3": {
+    "fork_auroc": 0.8779,
+    "recall_forks": 0.6667,
+    "flag_rate_non_forks": 0.076,
+    "pre_lower_non_fork_flag_rate": {
+     "pooled": 0.0403,
+     "A": 0.0321,
+     "B": 0.0299,
+     "C": 0.1266,
+     "D": 0.0042,
+     "E": 0.0084
+    }
+   }
+  },
+  "copy_distance_quantiles_50_90_98_by_phase": {
+   "approach": [
+    0.03,
+    0.7,
+    0.984
+   ],
+   "grasp": [
+    0.056,
+    0.219,
+    0.707
+   ],
+   "lift": [
+    0.095,
+    0.272,
+    3.179
+   ],
+   "carry": [
+    0.063,
+    1.002,
+    10.84
+   ],
+   "lower": [
+    1.022,
+    10.747,
+    16.823
+   ],
+   "release": [
+    10.696,
+    43.45,
+    44.806
+   ]
+  },
+  "post-hoc (not registered)": "C's 44 flagged pre-lower non-fork decisions: 42 have 0 failing truth copies; the flagged object is the carried cylinder itself in most (approach, lift, carry), i.e. the cylinder ends in a different pose in the hand after do-undo in some copies. Whether this is rotation about its symmetry axis or slip is not yet checked. A's 11: 6 have 1 failing truth copy (near-forks), 9 are the decision just before lower."
  }
 }
