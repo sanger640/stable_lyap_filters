@@ -2910,5 +2910,20 @@
    }
   },
   "reading": "policy 70 failures / 294 successes; margin-only 1 cm 35 / 291; margin-only 5 cm 38 / 260; stage B 5 cm 70 / 243. Wider edits do not reduce failures further and cost success (C 58 -> 36); they do fix E for the margin-only filter (16 -> 8, vs 18 at 1 cm). The value filter still does not help: it edits carry in most episodes (565 chunks) without benefit."
+ },
+ "views_comparison": {
+  "registered": "2026-11-13 16:36 EST",
+  "kind": "exploratory comparison, choices confirmed by the user 2026-11-13",
+  "question": "does a better camera input improve the margin-only chunk filter?",
+  "arms": {
+   "current": "0.58 m, 30 deg down (the view used so far)",
+   "steep": "0.30 m, 63 deg down, as Jenga, looking at the layout's place target",
+   "steep+side": "+ a side view (0.30 m, 10 deg down, at 90 deg)",
+   "steep+wrist": "+ the wrist camera"
+  },
+  "held fixed": "Warp labels (default shifts, amendment 6 rule), DINOv2 + per-view PCA-8, same network size with one conv branch per view and concatenated features (separate branches, user's choice), one shift <= 1 cm, no fallback, no world model or value",
+  "readouts": "offline: fork AUROC, recall of forks, safe pre-lower decisions flagged, edit gate (failing copies original vs edited, per layout). Closed loop: 300 episodes, seeds 95000-95059 x 5 layouts, the same noise stream as the existing policy run (70 failures, 294 successes); failures, successes, per layout, edits per episode",
+  "then": "the best arm is repeated without PCA (384 numbers per patch); a 1500-episode registered test only for an arm the user picks",
+  "code": "eval/pnp_views.py (PNP_VIEWS=...), results in results/pnp/warp/views/<arm>/"
  }
 }
