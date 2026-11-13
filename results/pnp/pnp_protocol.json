@@ -1828,5 +1828,15 @@
    }
   },
   "incident": "the first smoke run of this version used the amendment 6 filter by mistake (spawned workers did not get the per-copy filter); caught from the near-identical edit counts, fixed (filter set at import time; every rollout row now records its filter), invalid file moved to results/pnp/invalid/, smoke rerun on the same seeds. The gates M1 / M2 were not affected (they run in the parent process)."
+ },
+ "stage1_amendment10": {
+  "registered": "2026-11-12 20:30 EST",
+  "why": "User 2026-11-12: run the ground-truth comparison. How much does the generic undo-count label cost against the task-specific failure label? Ceiling arm, not a proposed method (the failure definition is hand-written per task).",
+  "arm": "identical to the count-based chunk filter of amendment 6 (same 5000 states, same 3 shifts per state, same noise draws, same network, target tanh(1.5 - c), same check at 0, same single-shift edit, no fallback) except the label: c = number of the 16 copies that end in a registered side-effect failure (neighbour toppled / off the table, object off the table) after the chunk + 30-command hold; no undo. Already-failed states get c = 0.",
+  "test": "the same 1500 episodes as amendment 8's test (seeds 92000-92299, 1x, 50 mm tolerance), where the policy (306 failures, 1477 successes) and the count-based filter (215, 1470) are already recorded",
+  "primary comparison": "side-effect failures, ground-truth arm vs count-based arm, paired on the same episodes (two-sided exact test on discordant episodes); success difference with 95% bound; per layout reported, E in particular",
+  "reading fixed in advance": "if the ground-truth arm's failures are within 20 of the count-based arm's (215) and neither test is significant, the label is not the bottleneck; if it is significantly lower, the undo label leaves safety on the table",
+  "offline gates": "M1 and M2 (amendment 9 form) are computed and reported; they do not block this arm",
+  "code": "eval/pnp_chunk_gt.py, scripts/run_pnp_chunk_gt.sh; results in results/pnp/gt/"
  }
 }
