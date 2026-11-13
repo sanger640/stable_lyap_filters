@@ -30,3 +30,24 @@ def parse(spec):
     if spec.startswith("sub:"):
         return subset(int(spec[4:]))
     return [(int(a), b, int(c)) for a, b, c in (line.split(":") for line in Path(spec).read_text().split())]
+
+
+def stratified(n_per_cell, label_dir=None):
+    """a fixed sample of train keys: up to n_per_cell per (layout, phase), phases read from the CPU chunk labels"""
+    import pnp_task as P
+    import pnp_wm as W
+    label_dir = Path(label_dir) if label_dir else W.V1 / "labels_chunk"; cells = {}
+    for e, c, k in train_keys():
+        f = label_dir / f"ep{e}_{c}_s{k}.npz"
+        if f.exists():
+            with np.load(f) as L:
+                cells.setdefault((c, str(L["phase"])), []).append((e, c, k))
+    out = []
+    for (c, ph), ks in sorted(cells.items()):
+        out += [ks[i] for i in np.random.default_rng([20261113, 2, P.CONFIGS.index(c), len(ph), ord(ph[0]), ord(ph[-1])]).permutation(len(ks))[:n_per_cell]]
+    return sorted(out)
+
+
+if __name__ == "__main__":                         # python keys.py stratified <n> <out file>
+    if sys.argv[1] == "stratified":
+        Path(sys.argv[3]).write_text("\n".join("%d:%s:%d" % k for k in stratified(int(sys.argv[2]))) + "\n")

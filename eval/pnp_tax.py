@@ -36,9 +36,12 @@ def events(L):
     """label file -> dict of (K, N, objects) bool per transition type, do-undo branch k against the same copy's hold branch"""
     f, s, v, w = L["face"], L["support"].astype(int), L["speed"].astype(np.float32), L["angspeed"].astype(np.float32)
     rest = (v < V_REST) & (w < W_REST); h = slice(0, 1); b = slice(1, None)
-    on_obj_only = ((s[h] & 4) > 0) & ((s[h] & 1) == 0)
-    return {"topple": f[b] != f[h], "fall": (((s[b] & 8) > 0) & ((s[h] & 8) == 0)) | (on_obj_only & ((s[b] & 4) == 0) & ((s[b] & 2) == 0)),
-            "drop": ((s[h] & 2) > 0) & ((s[b] & 2) == 0), "not_at_rest": ~rest[b] & rest[h]}
+    carried = lambda x: ((x & 2) > 0) & ((x & 1) == 0)          # in the gripper and not on the table: moves with the hand
+    on_obj_only = ((s[h] & 4) > 0) & ((s[h] & 1) == 0) & ((s[h] & 2) == 0)
+    return {"topple": (f[b] != f[h]) & ~carried(s[b]),          # a turn inside the grasp is a slip, not a topple
+            "fall": (((s[b] & 8) > 0) & ((s[h] & 8) == 0)) | (on_obj_only & ((s[b] & 4) == 0) & ((s[b] & 2) == 0)),
+            "drop": carried(s[h]) & ((s[b] & 2) == 0),          # it was carried and the gripper no longer touches it
+            "not_at_rest": ~rest[b] & rest[h] & ((s[b] & 2) == 0)}   # an object still in the gripper moves with the hand
 
 
 def unsafe_share(L):

@@ -130,3 +130,16 @@ class WarpPnp:
         """(nworld, objects, 7) float64: position, unit quaternion (wxyz) of [obj, n0, ...]"""
         p = self.d.xpos.numpy()[:, self.bodies].astype(np.float64); q = self.d.xquat.numpy()[:, self.bodies].astype(np.float64)
         return np.concatenate([p, q / np.linalg.norm(q, axis=-1, keepdims=True)], -1)
+
+    def end_state(self):
+        """poses (nworld, objects, 7) + the resting-state fields of state_fields.py per world and object, from the state the
+        last physics step left: face, support (contact list of that step), speed, angspeed"""
+        import pnp_task as P
+        import state_fields as SF
+        if not hasattr(self, "_roles"):
+            self._roles = SF.roles(self.mjm, self.bodies)
+        geom_role, dof = self._roles; d = self.d; p = self.poses(); n = int(d.nacon.numpy()[0])
+        sup = SF.support(geom_role, self.nworld, len(self.bodies), d.contact.worldid.numpy()[:n], d.contact.geom.numpy()[:n], d.contact.dist.numpy()[:n],
+                         p[:, :, 2], P.TABLE_Z)
+        sp, an = SF.speeds(d.qvel.numpy(), dof)
+        return p, SF.face(p[:, :, 3:]), sup, sp, an

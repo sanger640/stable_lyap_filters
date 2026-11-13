@@ -3306,5 +3306,65 @@
    "3 only if 2 holds": "1500-episode registered test, image vs blind vs policy, fresh seeds; then the view comparison again"
   },
   "code": "eval/pnp_tax.py; labels by eval/warp_label (face, support, speed, angspeed per branch, copy, object) in labels_state_warp, labels_state_warp_low64, labels_state_warp_gate"
+ },
+ "label_v3_labelcheck_result": {
+  "verdict": "check 1 narrowly MISSED: within-lowering Spearman of the label with the true failing share 0.379 (bar 0.40; label v2: 0.15-0.17). Stop as registered; the user decides whether to continue.",
+  "labelcheck": {
+   "time": "2026-11-13 18:18:11 EST",
+   "decisions": 1874,
+   "label_unsafe_share_of_decisions": 0.1185,
+   "all_decisions": {
+    "auroc_forks": 0.8357,
+    "spearman_with_true_failing_share": 0.5769
+   },
+   "within_lowering": {
+    "decisions": 223,
+    "auroc_forks": 0.6884,
+    "spearman_with_true_failing_share": 0.3793,
+    "label_flags_forks": 0.5337,
+    "label_flags_non_forks": 0.3167,
+    "per_layout_spearman": {
+     "A": -0.077,
+     "B": 0.333,
+     "C": 0.535,
+     "D": 0.443,
+     "E": 0.649
+    }
+   },
+   "label_unsafe_by_phase": {
+    "approach": 0.013,
+    "grasp": 0.0,
+    "lift": 0.025,
+    "carry": 0.111,
+    "lower": 0.475,
+    "release": 0.388,
+    "retreat": 0.151,
+    "done": 0.0
+   },
+   "mean_share_of_copies_with_event (driver chunk, lowering)": {
+    "topple": 0.2169,
+    "fall": 0.0188,
+    "drop": 0.0045,
+    "not_at_rest": 0.0468
+   }
+  },
+  "implementation notes (consistent with the approved taxonomy, told to the user)": "'carried' = touching the gripper and not the table. A face change, or motion, of a carried object is a slip inside the grasp (safe); drop = carried in the hold branch and not touching the gripper after do-undo.",
+  "ceiling check (eval/pnp_errmodel_check.py)": {
+   "what": "the ground-truth failure definition itself (chunk + hold, no undo, 32 copies) under the labels' error model (recorded chunk kept, every object shifted by a perception draw) against the stored truth (the driver re-plans the chunk from a fresh perception draw)",
+   "within_lowering_spearman": {
+    "pooled": 0.491,
+    "A": 0.18,
+    "B": 0.54,
+    "C": 0.54,
+    "D": 0.61,
+    "E": 0.64
+   },
+   "mean_failing_share": {
+    "truth": 0.222,
+    "world_shift": 0.216
+   }
+  },
+  "reading": "the taxonomy label reaches 0.38 where the ground-truth definition under the same error model reaches 0.49, so it is close to its ceiling in B-E (0.33-0.65 vs 0.54-0.64) and the 0.40 bar was set without knowing that ceiling. Layout A is off for both (label -0.08, ceiling 0.18): there the labels' error model (shift the world) does not reproduce what the driver does when it re-plans from a noisy perception.",
+  "agent validation of the new label fields": "Warp vs CPU on 240 states: face identical 97.9%, each support bit 99.2-99.7%; the at-rest flag differs in layout D on CPU (the overhanging neighbour never settles there), cancelled by comparing with the same copy's hold branch"
  }
 }

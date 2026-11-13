@@ -8,10 +8,12 @@ the GPU batch (--worlds) is full.
            (the repo's own functions on a small stand-in for PnpSim) -> per-copy qpos, velocities, controls, warm start
   GPU part: warp_sim.WarpPnp; do-undo = chunk with the snippet, reversed without noise to the start target, 30-command hold;
            hold = 46 commands at the restored target. moved = pnp_undo.obj_dist(do-undo, hold) > TOL per object.
-Output: one file per state, the keys and dtypes of pnp_chunk.label_file (d, c, g, chunk, phase, fail0) + moved (K, N, objects).
+Output: one file per state, the keys and dtypes of pnp_chunk.label_file (d, c, g, chunk, phase, fail0) + moved, u (K, N, objects),
+held, copies, and the resting state of every object at the end of every branch (branch 0 = hold, 1..K = the chunks; definitions
+in state_fields.py): face, support int8 and speed, angspeed float16, each (1 + K, N, objects), and pose float32 (1 + K, N, objects, 7) = end position + quaternion.
 
   cd <repo> && env -u PYTHONPATH PYTHONNOUSERSITE=1 <probe python> -B eval/warp_label/warp_label.py <keys> [--wide]
-       [--out DIR] [--worlds 4096] [--procs 4] [--overwrite]
+       [--out DIR] [--worlds 4096] [--procs 4] [--overwrite] [--copies N] [--tag gate]
   keys: all | sub:<n per layout> | a file with one episode:layout:chunk per line
   default DIR: results/program_b/pnp_v1/labels_chunk_warp (wide: labels_chunk_warp_wide)"""
 import argparse
@@ -31,7 +33,7 @@ FORBIDDEN = ("labels_chunk", "labels_chunk_wide", "labels_chunk_gt", "labels_chu
 _G = {}
 
 
-def _init(wide, xmls, copies=None):
+def _init(wide, xmls, copies=None, tag=None):
     if copies:                                     # more noisy futures per move (2026-11-13); the first 16 draws stay those of the 16-copy labels
         import pnp_undo as U
         U.N = int(copies)
@@ -42,7 +44,24 @@ def _init(wide, xmls, copies=None):
     import pnp_chunk as C
     import uncertainty_monitor_dev as um
     assert C.WIDE == bool(wide)
-    _G.update(xmls=xmls, sims={}, runs={}, snippets=np.load(um.BENCH)["snippets"], wide=wide)
+    _G.update(xmls=xmls, sims={}, runs={}, snippets=np.load(um.BENCH)["snippets"], wide=wide, tag=tag)
+
+
+def seed_seq(tag, config, e, k):
+    """the label rng of a state: pnp_chunk.label_job's for the play runs; other tags (gate) get their own stream"""
+    import pnp_chunk as C
+    import pnp_task as P
+    return [C.SEED, P.CONFIGS.index(config), e, k] if tag in (None, "play") else [C.SEED, 7, P.CONFIGS.index(config), e, k]
+
+
+def tag_keys(tag):
+    """every decision of every episode of a tag"""
+    import pnp_wm as W
+    out = []
+    for e, c, p in W.episodes(tag):
+        with np.load(p) as f:
+            out += [(e, c, int(k)) for k in f["chunk_index"]]
+    return sorted(out)
 
 
 def prep(key):
@@ -60,9 +79,9 @@ def prep(key):
     if (e, config) not in _G["runs"]:
         if len(_G["runs"]) > 8:
             _G["runs"].clear()
-        _G["runs"][(e, config)] = dict(np.load(W.run_file(W.TRAIN_TAG, e, config)))
+        _G["runs"][(e, config)] = dict(np.load(W.run_file(_G.get("tag") or W.TRAIN_TAG, e, config)))
     S = _G["runs"][(e, config)]; i = int(np.flatnonzero(S["chunk_index"] == k)[0])
-    rng = np.random.default_rng([C.SEED, P.CONFIGS.index(config), e, k]); plan = S["plan16"][i].astype(np.float32)
+    rng = np.random.default_rng(seed_seq(_G.get("tag"), config, e, k)); plan = S["plan16"][i].astype(np.float32)
     d = np.vstack([np.zeros((1, 3)), rng.uniform(-C.SHIFT, C.SHIFT, (C.K_SHIFT, 3))]).astype(np.float32)
     if C.WIDE:
         d = np.vstack([np.zeros((1, 3)), rng.uniform(-C.SHIFT, C.SHIFT, (2, 3)), rng.uniform(-C.SHIFT_WIDE, C.SHIFT_WIDE, (3, 3))]).astype(np.float32)
@@ -115,45 +134,53 @@ def run_batch(sim, states):
         sim.execute(A[:, t])
         if t % 6 == 5:
             nefc = max(nefc, int(sim.d.nefc.numpy().max()))
-    P_ = sim.poses()[:len(states) * n_state].reshape(len(states), N, B, -1, 7)
+    P_, face, sup, sp, an = sim.end_state(); S_ = len(states)
+    P_ = P_[:S_ * n_state].reshape(S_, N, B, -1, 7)
+    br = lambda x, t: np.moveaxis(x[:S_ * n_state].reshape(S_, N, B, -1), 2, 1).astype(t)                      # noqa: E731  -> (states, 1 + K, N, objects)
+    face, sup, sp, an = br(face, np.int8), br(sup, np.int8), br(sp, np.float16), br(an, np.float16)
     out = []
-    for s in range(len(states)):
+    for s in range(S_):
         u = np.stack([[U.obj_dist(P_[s, n, 1 + k], P_[s, n, 0]) for n in range(N)] for k in range(B - 1)])    # (K, N, objects)
-        out.append(u.astype(np.float16))
+        out.append(dict(u=u.astype(np.float16), pose=np.moveaxis(P_[s], 1, 0).astype(np.float32), face=face[s], support=sup[s], speed=sp[s], angspeed=an[s]))
     return out, nefc
 
 
-def write(out_dir, st, u):
+def write(out_dir, st, res):
+    """res: u (K, N, objects) + the resting state at the end of every branch (branch 0 = hold, 1.. = the chunks), see state_fields.py:
+    face, support int8 and speed, angspeed float16, each (1 + K, N, objects)"""
     import pnp_chunk as C
     import pnp_undo as U
-    moved = u.astype(np.float32) > U.TOL
+    u = res["u"]; moved = u.astype(np.float32) > U.TOL
     out = out_dir / C.label_file(st["key"]).name; tmp = out.with_suffix(".tmp.npz")
-    np.savez(tmp, d=st["d"], c=moved.sum(1).astype(int), g=st["plan"][0], chunk=st["plan"][1:9], phase=st["phase"], fail0=st["fail0"], moved=moved, u=u, held=st["held"], copies=moved.shape[1])
+    np.savez(tmp, d=st["d"], c=moved.sum(1).astype(int), g=st["plan"][0], chunk=st["plan"][1:9], phase=st["phase"], fail0=st["fail0"], moved=moved, u=u, held=st["held"], copies=moved.shape[1],
+             face=res["face"], support=res["support"], speed=res["speed"], angspeed=res["angspeed"], pose=res["pose"])
     tmp.replace(out)
 
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("keys"); ap.add_argument("--wide", action="store_true"); ap.add_argument("--out")
     ap.add_argument("--worlds", type=int, default=4096); ap.add_argument("--procs", type=int, default=4); ap.add_argument("--overwrite", action="store_true"); ap.add_argument("--copies", type=int)
+    ap.add_argument("--tag", help="runs/<tag> to read the states from (default play); other tags use their own rng stream; keys 'all' = every decision of the tag")
     a = ap.parse_args(); t0 = time.time()
     import multiprocessing as mp
     import keys as KY
     import warp_sim as WS
-    xmls = WS.scene_xmls(); _init(a.wide, xmls, a.copies)
+    xmls = WS.scene_xmls(); _init(a.wide, xmls, a.copies, a.tag)
     import pnp_chunk as C
     import pnp_task as P
     import pnp_undo as U
     import pnp_wm as W
+    assert a.out or a.tag in (None, "play"), "--tag needs --out"
     out_dir = Path(a.out) if a.out else W.V1 / ("labels_chunk_warp_wide" if a.wide else "labels_chunk_warp")
     assert out_dir.resolve().name not in FORBIDDEN, f"refusing to write into {out_dir}"
     out_dir.mkdir(parents=True, exist_ok=True)
-    keys = KY.parse(a.keys); todo = [k for k in keys if a.overwrite or not (out_dir / C.label_file(k).name).exists()]
+    keys = tag_keys(a.tag) if a.tag not in (None, "play") and a.keys == "all" else KY.parse(a.keys); todo = [k for k in keys if a.overwrite or not (out_dir / C.label_file(k).name).exists()]
     K = 1 + (5 if a.wide else C.K_SHIFT); n_state = U.N * (1 + K); per_batch = a.worlds // n_state; nworld = per_batch * n_state
     print(f"{len(keys)} keys, {len(todo)} to do; {'wide' if a.wide else 'default'} shifts, K = {K} chunks x {U.N} copies -> {n_state} worlds per state, "
           f"{per_batch} states ({nworld} worlds) per batch -> {out_dir}", flush=True)
     stats = dict(states=0, batches=0, t_gpu=0.0, t_wait_prep=0.0, t_write=0.0, t_setup=0.0, max_nefc=0, per_layout={})
     todo.sort(key=lambda k: (k[1], k[0], k[2]))
-    with mp.get_context("spawn").Pool(a.procs, initializer=_init, initargs=(a.wide, xmls, a.copies)) as pool:
+    with mp.get_context("spawn").Pool(a.procs, initializer=_init, initargs=(a.wide, xmls, a.copies, a.tag)) as pool:
         it = pool.imap(prep, todo, chunksize=8); pos = 0
         for config in P.CONFIGS:
             n_c = sum(k[1] == config for k in todo)
