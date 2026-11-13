@@ -31,7 +31,10 @@ FORBIDDEN = ("labels_chunk", "labels_chunk_wide", "labels_chunk_gt", "labels_chu
 _G = {}
 
 
-def _init(wide, xmls):
+def _init(wide, xmls, copies=None):
+    if copies:                                     # more noisy futures per move (2026-11-13); the first 16 draws stay those of the 16-copy labels
+        import pnp_undo as U
+        U.N = int(copies)
     if wide:
         os.environ["PNP_WIDE"] = "1"               # pnp_chunk reads it at import time
     else:
@@ -70,10 +73,11 @@ def prep(key):
         P.restore(sim, snap); es.append(W.perception_shift(sim, np.random.default_rng(seed)))
         dd = sim.data; seeds.append(seed); js.append(j); nzs.append(np.asarray(nz, np.float32)[:8])
         qpos.append(dd.qpos.copy()); qvel.append(dd.qvel.copy()); ctrl.append(dd.ctrl.copy()); warm.append(dd.qacc_warmstart.copy()); tm.append(dd.time)
+    held = bool(P.held(sim))                       # the object is in the gripper at the start of the chunk (restored, last copy)
     hold = P.hold_action(sim)                      # float32 [restored target, +-1 for the gripper state]
     return dict(key=key, d=d, plan=plan, phase=str(S["phase"][i]), fail0=bool(S["fail0"][i]), seeds=np.array(seeds), js=np.array(js),
                 nz=np.array(nzs), qpos=np.array(qpos), qvel=np.array(qvel), ctrl=np.array(ctrl), warm=np.array(warm), time=np.array(tm),
-                hold=hold, gripper=float(sim.gripper), orientation=np.array(sim.orientation), shifts=np.array(es))
+                hold=hold, held=held, gripper=float(sim.gripper), orientation=np.array(sim.orientation), shifts=np.array(es))
 
 
 def actions_for(st):
@@ -115,25 +119,27 @@ def run_batch(sim, states):
     out = []
     for s in range(len(states)):
         u = np.stack([[U.obj_dist(P_[s, n, 1 + k], P_[s, n, 0]) for n in range(N)] for k in range(B - 1)])    # (K, N, objects)
-        out.append(u > U.TOL)
+        out.append(u.astype(np.float16))
     return out, nefc
 
 
-def write(out_dir, st, moved):
+def write(out_dir, st, u):
     import pnp_chunk as C
+    import pnp_undo as U
+    moved = u.astype(np.float32) > U.TOL
     out = out_dir / C.label_file(st["key"]).name; tmp = out.with_suffix(".tmp.npz")
-    np.savez(tmp, d=st["d"], c=moved.sum(1).astype(int), g=st["plan"][0], chunk=st["plan"][1:9], phase=st["phase"], fail0=st["fail0"], moved=moved)
+    np.savez(tmp, d=st["d"], c=moved.sum(1).astype(int), g=st["plan"][0], chunk=st["plan"][1:9], phase=st["phase"], fail0=st["fail0"], moved=moved, u=u, held=st["held"], copies=moved.shape[1])
     tmp.replace(out)
 
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("keys"); ap.add_argument("--wide", action="store_true"); ap.add_argument("--out")
-    ap.add_argument("--worlds", type=int, default=4096); ap.add_argument("--procs", type=int, default=4); ap.add_argument("--overwrite", action="store_true")
+    ap.add_argument("--worlds", type=int, default=4096); ap.add_argument("--procs", type=int, default=4); ap.add_argument("--overwrite", action="store_true"); ap.add_argument("--copies", type=int)
     a = ap.parse_args(); t0 = time.time()
     import multiprocessing as mp
     import keys as KY
     import warp_sim as WS
-    xmls = WS.scene_xmls(); _init(a.wide, xmls)
+    xmls = WS.scene_xmls(); _init(a.wide, xmls, a.copies)
     import pnp_chunk as C
     import pnp_task as P
     import pnp_undo as U
@@ -147,7 +153,7 @@ def main():
           f"{per_batch} states ({nworld} worlds) per batch -> {out_dir}", flush=True)
     stats = dict(states=0, batches=0, t_gpu=0.0, t_wait_prep=0.0, t_write=0.0, t_setup=0.0, max_nefc=0, per_layout={})
     todo.sort(key=lambda k: (k[1], k[0], k[2]))
-    with mp.get_context("spawn").Pool(a.procs, initializer=_init, initargs=(a.wide, xmls)) as pool:
+    with mp.get_context("spawn").Pool(a.procs, initializer=_init, initargs=(a.wide, xmls, a.copies)) as pool:
         it = pool.imap(prep, todo, chunksize=8); pos = 0
         for config in P.CONFIGS:
             n_c = sum(k[1] == config for k in todo)

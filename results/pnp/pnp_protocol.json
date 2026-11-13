@@ -3141,5 +3141,26 @@
     ]
    }
   }
+ },
+ "label_v2": {
+  "registered": "2026-11-13 17:07 EST",
+  "user_ok": "2026-11-13: 'sure go ahead with this'; the user adds that the object in the hand has no irreversible fragility, so not labelling it should not matter. REMIND THE USER in reports that the held object is not labelled.",
+  "why": "the margin filter barely uses the image (blind 70 -> 49 vs 34-40) and cannot tell risky from safe lowerings (within-lowering AUROC 0.56-0.63); within lowering the label tracks the true failing share at Spearman 0.15 because the held object's in-hand slips are counted (its part alone: -0.03; neighbours only: 0.37); only 595 lowering states are in the training set",
+  "changes": {
+   "label": "the object held in the gripper at the start of the chunk is not counted; the bar for 'moved' stays 1 cm / 10 deg (distances are now stored, so other bars can be checked without new simulation)",
+   "coverage": "all 1607 not-yet-failed lowering states of the existing 1500 play episodes (no new episodes), 64 noisy futures per move for them (number of futures, not of shifts: still the driver's chunk + 3 shifts per state); other phases keep the 5000-state selection with 16 futures",
+   "simulator": "MuJoCo Warp labels"
+  },
+  "held fixed": "current camera view, PCA-8, network size, one shift <= 1 cm, no fallback, no world model or value",
+  "arms": [
+   "image (current view)",
+   "blind (image features zeroed)"
+  ],
+  "readouts": {
+   "offline, within the lowering phase of the gate decisions": "AUROC for forks; Spearman of the margin with the true failing share (32 copies); share of fork / non-fork lowerings flagged; edit gate",
+   "closed loop": "300 episodes, seeds 95000+, same noise stream as the policy run (70 failures / 294 successes)"
+  },
+  "success, fixed in advance": "the image arm beats the blind arm: within-lowering Spearman higher by >= 0.10, and fewer closed-loop failures. If so, a 1500-episode registered test of image vs blind on fresh seeds follows, then the view comparison is repeated. If not, report and stop.",
+  "code": "eval/pnp_cov.py, eval/warp_label/warp_label.py --copies 64"
  }
 }
