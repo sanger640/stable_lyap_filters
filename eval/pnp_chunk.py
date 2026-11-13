@@ -33,9 +33,17 @@ MARGIN = W.V1 / "lsf" / "margin_chunk.pt"
 K_SHIFT, SHIFT, EDIT_MAX, SEED = 3, 0.015, 0.01, 20261950
 A_SCALE = 0.04
 EDIT_LR, EDIT_ITERS, D_SCALE = 1e-3, 20, SHIFT
+# Simulator for the labels (user 2026-11-13): MuJoCo Warp on the GPU by default (eval/warp_label, 5000 states in ~14 min);
+# PNP_LABEL_SIM=cpu reproduces the earlier CPU-labelled results (amendments 5-10, stage B up to amendment 3). A label set, and
+# every network trained on it, comes from ONE simulator: the Warp files and networks carry "_warp" in their names.
+SIM = os.environ.get("PNP_LABEL_SIM", "warp")
+WARP_PY = os.environ.get("WARP_PYTHON", "/home/corey/wksp/mjwarp_probe/venv/bin/python")
+if SIM == "warp":
+    LAB, MARGIN = W.V1 / "labels_chunk_warp", W.V1 / "lsf" / "margin_chunk_warp.pt"
+    W.RES = W.RES / "warp"; W.RES.mkdir(parents=True, exist_ok=True)
 WIDE = os.environ.get("PNP_WIDE") == "1"          # stage B amendment 2 (user: do not limit the edit to 1 cm): shifts up to 5 cm
 if WIDE:                                           # set at import time (the environment reaches spawned workers)
-    LAB, MARGIN = W.V1 / "labels_chunk_wide", W.V1 / "lsf" / "margin_chunk_wide.pt"
+    LAB, MARGIN = W.V1 / ("labels_chunk_warp_wide" if SIM == "warp" else "labels_chunk_wide"), W.V1 / "lsf" / ("margin_chunk_warp_wide.pt" if SIM == "warp" else "margin_chunk_wide.pt")
     EDIT_MAX, EDIT_LR, EDIT_ITERS, D_SCALE, SHIFT_WIDE = 0.05, 3e-3, 40, 0.05, 0.05
     W.RES = W.RES / "wide"; W.RES.mkdir(parents=True, exist_ok=True)
 
@@ -107,6 +115,12 @@ def label_job(key):
 
 def labels(n=None):
     LAB.mkdir(parents=True, exist_ok=True); t0 = time.time()
+    if SIM == "warp":                              # n = total states for a go / no-go subset (n / 5 per layout, nested subsets)
+        import subprocess
+        env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"} | {"PYTHONNOUSERSITE": "1"}
+        cmd = [WARP_PY, "-B", str(ROOT / "eval/warp_label/warp_label.py"), f"sub:{n // 5}" if n else "all", "--out", str(LAB)] + (["--wide"] if WIDE else [])
+        subprocess.run(cmd, check=True, env=env, cwd=ROOT); W.log("warp labels", len(list(LAB.glob("ep*.npz"))), "files, wall_s", round(time.time() - t0, 1))
+        return
     keys = sorted(k for k, v in W.load_selection().items() if v == "train")
     if n:                                          # fast iteration: a fixed random subset for a go / no-go before labelling everything
         keys = [keys[i] for i in np.sort(np.random.default_rng(SEED).permutation(len(keys))[:n])]

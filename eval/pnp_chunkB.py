@@ -24,7 +24,7 @@ import pnp_task as P  # noqa: E402
 import pnp_undo as U  # noqa: E402
 import pnp_wm as W  # noqa: E402
 
-VALUE = W.V1 / "lsf" / ("value_chunk_wide.pt" if C1.WIDE else "value_chunk.pt")
+VALUE = W.V1 / "lsf" / ("value_chunk" + ("_warp" if C1.SIM == "warp" else "") + ("_wide" if C1.WIDE else "") + ".pt")
 GAMMA, N_CAND, EDIT_MAX, SEED = 0.8, 8, C1.EDIT_MAX, 20261970
 BASE_RES = W.RES
 
