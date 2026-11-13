@@ -44,6 +44,21 @@ class View:
         p = self.pca; return (((tokens - p["mean"]) @ p["basis"] - p["z_mean"]) / p["z_std"]).reshape(len(tokens), 28, 28, 8)
 
 
+def encode_raw(name):
+    """all 384 numbers per patch for the train states and gate decisions of one view -> train_tok.npy, gate_tok.npy (float16)"""
+    out = DIR / name; out.mkdir(parents=True, exist_ok=True); V = View(name)
+    keys = sorted(k for k, v in W.load_selection().items() if v == "train"); fr = []
+    for e, c, k in keys:
+        sim = W.cpu_sim(c); S = dict(np.load(W.run_file(W.TRAIN_TAG, e, c))); W.restore_rec(sim, S, int(np.flatnonzero(S["chunk_index"] == k)[0])); fr.append(V.frame(sim))
+    np.save(out / "train_tok.npy", V.tokens(fr).reshape(len(fr), 28, 28, 384).cpu().numpy().astype(np.float16)); (out / "train_keys.json").write_text(json.dumps([f"{e}:{c}:{k}" for e, c, k in keys]))
+    fr = []
+    for e, c, p in W.episodes("gate"):
+        sim = W.cpu_sim(c); S = dict(np.load(p))
+        for i in range(len(S["chunk_index"])):
+            W.restore_rec(sim, S, i); fr.append(V.frame(sim))
+    np.save(out / "gate_tok.npy", V.tokens(fr).reshape(len(fr), 28, 28, 384).cpu().numpy().astype(np.float16)); W.log("view", name, "raw tokens: train", len(keys), "gate", len(fr))
+
+
 def encode(name):
     import torch
     out = DIR / name; out.mkdir(parents=True, exist_ok=True); V = View(name)
@@ -68,7 +83,9 @@ import pnp_chunk as C1  # noqa: E402
 import pnp_undo as U  # noqa: E402
 
 ARM = [v for v in os.environ.get("PNP_VIEWS", "current").split(",") if v]
-TAG = "+".join(ARM)
+NOPCA = os.environ.get("PNP_NOPCA") == "1"          # all 384 DINOv2 numbers per patch instead of the PCA to 8
+CH = 384 if NOPCA else 8
+TAG = "+".join(ARM) + ("_nopca" if NOPCA else "")
 BASE_RES = W.RES
 
 
@@ -79,7 +96,7 @@ def net(n_views):
     class Margin(nn.Module):
         def __init__(self):
             super().__init__()
-            self.c = nn.ModuleList([nn.Sequential(nn.Conv2d(8, 32, 3, 2, 1), nn.ReLU(), nn.Conv2d(32, 64, 3, 2, 1), nn.ReLU(), nn.Conv2d(64, 64, 3, 2, 1), nn.ReLU(), nn.Flatten()) for _ in range(n_views)])
+            self.c = nn.ModuleList([nn.Sequential(nn.Conv2d(CH, 32, 3, 2, 1), nn.ReLU(), nn.Conv2d(32, 64, 3, 2, 1), nn.ReLU(), nn.Conv2d(64, 64, 3, 2, 1), nn.ReLU(), nn.Flatten()) for _ in range(n_views)])
             self.m = nn.Sequential(nn.Linear(1024 * n_views + 4 + 35, 512), nn.ReLU(), nn.Linear(512, 512), nn.ReLU(), nn.Linear(512, 512), nn.ReLU(), nn.Linear(512, 1))
 
         def forward(self, zs, g, chunk, d):
@@ -91,7 +108,9 @@ def net(n_views):
 def train_latents():
     keys = sorted(k for k, v in W.load_selection().items() if v == "train"); Z = []
     for v in ARM:
-        if v == "current":
+        if NOPCA:
+            assert json.loads((DIR / v / "train_keys.json").read_text()) == [f"{e}:{c}:{k}" for e, c, k in keys]; Z.append(np.load(DIR / v / "train_tok.npy"))
+        elif v == "current":
             Z.append(np.stack([np.load(W.state_file("train", k))["z0"] for k in keys]))
         else:
             assert json.loads((DIR / v / "train_keys.json").read_text()) == [f"{e}:{c}:{k}" for e, c, k in keys]; Z.append(np.load(DIR / v / "train_z.npy"))
@@ -99,7 +118,7 @@ def train_latents():
 
 
 def gate_latents(D):
-    Z = [D["z"] if v == "current" else np.load(DIR / v / "gate_z.npy") for v in ARM]
+    Z = [np.load(DIR / v / "gate_tok.npy") if NOPCA else D["z"] if v == "current" else np.load(DIR / v / "gate_z.npy") for v in ARM]
     assert all(len(z) == len(D["z"]) for z in Z); return Z
 
 
@@ -169,13 +188,15 @@ class Monitor:
     """closed loop: the arm's views of the current simulator state -> list of latents"""
 
     def __init__(self):
-        self.lat = W.Latent(); self.F = Filter(); self.views = {v: View(v, self.lat.encoder) for v in ARM if v != "current"}; self.rend = {}
+        self.lat = W.Latent(); self.F = Filter(); self.views = {v: View(v, self.lat.encoder) for v in ARM if v != "current" or NOPCA}; self.rend = {}
 
     def z(self, sim):
         import mujoco
         out = []
         for v in ARM:
-            if v == "current":
+            if NOPCA:
+                V = self.views[v]; out.append(V.tokens([V.frame(sim)])[0].reshape(28, 28, 384).cpu().numpy().astype(np.float32))
+            elif v == "current":
                 if sim.config not in self.rend:
                     self.rend[sim.config] = mujoco.Renderer(sim.model, height=384, width=384); self.cam = P.camera(mujoco)
                 r = self.rend[sim.config]; r.update_scene(sim.data, camera=self.cam); out.append(np.asarray(self.lat(r.render().copy()[None])[0], np.float32))
@@ -210,5 +231,5 @@ def gates():
 
 if __name__ == "__main__":
     a = sys.argv[2:]
-    {"encode": lambda: encode(a[0]), "margin": margin, "gates": gates, "run": lambda: C1.run(a[0], int(a[1]), int(a[2]), int(a[3]) if len(a) > 3 else 6),
+    {"encode": lambda: encode(a[0]), "encode_raw": lambda: encode_raw(a[0]), "margin": margin, "gates": gates, "run": lambda: C1.run(a[0], int(a[1]), int(a[2]), int(a[3]) if len(a) > 3 else 6),
      "compare": lambda: C1.compare(*a)}[sys.argv[1]]()
