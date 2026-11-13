@@ -3273,5 +3273,38 @@
   },
   "reading": "the network learns its own label well within lowering (Spearman 0.81 with the image, 0.72 blind) but that label (1 cm / 10 deg undo bar, held object not counted, 64 futures) tracks the true failing share at only 0.17. More coverage did not help because the label is the weak part. The share of neighbour copies counted as moved swings from 80% (0.1 mm bar) to 31% (3 cm bar): the tolerance decides the label.",
   "reminder": "the object held in the gripper is not counted in this label"
+ },
+ "label_v3_taxonomy": {
+  "registered": "2026-11-13 17:37 EST",
+  "user_ok": "2026-11-13: taxonomy v1 approved ('i approve and rolling should be handled as stated above'); a neighbour pushed a few cm but still standing is safe; falling off the table counts; rigid-body transitions only; start simple, extend later",
+  "why": "label v2 failed its criterion (image 0.17 vs blind 0.14); the 1 cm / 10 deg bar decides the label (80% of neighbour copies 'moved' at 0.1 mm, 31% at 3 cm) and the user rejects a distance tolerance and a rank budget",
+  "taxonomy v1 (per noisy copy and object: resting state after do-then-undo vs the same copy's hold branch)": {
+   "unsafe": {
+    "topple": "a different side is up",
+    "fall": "off its support: below the table, or off the object it stood on",
+    "drop": "leaves the gripper",
+    "not at rest": "still moving after the settle (>= 0.01 m/s or >= 0.1 rad/s) while at rest in the hold branch"
+   },
+   "safe": [
+    "slide (same support, same side up)",
+    "spin in place",
+    "slip inside the grasp",
+    "a roll that stops (a roll that does not stop or leaves the table is caught by 'not at rest' / 'fall')"
+   ],
+   "left for later": [
+    "wedging / jamming",
+    "lifting the wrong object",
+    "non-rigid: spill, break, deform"
+   ]
+  },
+  "irreversible fragility on top": "share of copies with an unsafe transition per object; intended = >= 15/16 of the copies of the policy's own chunk (release, placing on a stack); r = max over non-intended objects; the move is unsafe when r >= 2/16. The held object is no longer excluded by hand.",
+  "numbers that remain, stated": "the at-rest speeds (0.01 m/s, 0.1 rad/s), the contact criterion of the simulator, the 2/16 and 15/16 shares",
+  "held fixed": "Warp simulator, same shifts and draws, all 1607 lowering states with 64 futures + the 5000-state selection with 16, current camera view, PCA-8, network size, one shift <= 1 cm, no fallback, no world model or value",
+  "checks in order": {
+   "1 label check (before training)": "on the 1874 gate decisions, within lowering: Spearman of the label's unsafe share with the true failing share (32 copies) >= 0.40 (label v2: 0.15-0.17), reported per layout and per event type. If below, report and stop.",
+   "2 image vs blind": "within-lowering Spearman of the margin with the true failing share: image above blind by >= 0.10; closed loop 300 episodes, seeds 95000+ (policy 70 failures / 294 successes): image has fewer failures than blind",
+   "3 only if 2 holds": "1500-episode registered test, image vs blind vs policy, fresh seeds; then the view comparison again"
+  },
+  "code": "eval/pnp_tax.py; labels by eval/warp_label (face, support, speed, angspeed per branch, copy, object) in labels_state_warp, labels_state_warp_low64, labels_state_warp_gate"
  }
 }
