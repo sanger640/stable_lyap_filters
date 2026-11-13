@@ -2217,5 +2217,109 @@
    "registered test": "300 per layout, seeds 94000-94299, 1x, three arms on the same noise stream: policy, margin-only (amendment 6), stage B. G1c: stage B has fewer side-effect failures than the policy (paired one-sided p < 0.05); G2c: success lower bound > -5 points; G3c: no layout significantly worse than the policy. PRIMARY NEW QUESTION: stage B vs margin-only, paired, two-sided: does the value add anything; layout E reported"
   },
   "code": "eval/pnp_chunkB.py, scripts/run_pnp_stageB.sh; results in results/pnp/stageB/"
+ },
+ "stageB_gateV_result": {
+  "recorded": "2026-11-13 02:10 EST",
+  "verdict": "gate V FAIL on the over-flagging clause (A 27.1%, E 30.1% of safe pre-lower decisions flagged; bar 15%; B 2.9, D 5.6, C 19.0). AUROC 0.901 and recall 89.4% pass. Chain stopped; no closed loop under the registration.",
+  "value": {
+   "history_last": {
+    "sweep": 40,
+    "target_mean": 0.448,
+    "share_target_below0": 0.1572,
+    "val_mse": 0.0203
+   },
+   "share_V_below0": 0.1604,
+   "share_margin_of_driver_chunk_below0": 0.1732,
+   "by_phase": {
+    "approach": {
+     "n": 1034,
+     "V_below0": 0.018,
+     "margin_below0": 0.032,
+     "V_median": 0.598
+    },
+    "grasp": {
+     "n": 534,
+     "V_below0": 0.0,
+     "margin_below0": 0.0,
+     "V_median": 0.605
+    },
+    "lift": {
+     "n": 507,
+     "V_below0": 0.002,
+     "margin_below0": 0.002,
+     "V_median": 0.602
+    },
+    "carry": {
+     "n": 1108,
+     "V_below0": 0.273,
+     "margin_below0": 0.144,
+     "V_median": 0.378
+    },
+    "lower": {
+     "n": 595,
+     "V_below0": 0.64,
+     "margin_below0": 0.837,
+     "V_median": -0.35
+    },
+    "release": {
+     "n": 308,
+     "V_below0": 0.227,
+     "margin_below0": 0.477,
+     "V_median": 0.32
+    },
+    "retreat": {
+     "n": 374,
+     "V_below0": 0.078,
+     "margin_below0": 0.072,
+     "V_median": 0.798
+    },
+    "done": {
+     "n": 540,
+     "V_below0": 0.0,
+     "margin_below0": 0.0,
+     "V_median": 0.932
+    }
+   }
+  },
+  "gate": {
+   "fork_auroc_margin_alone": 0.9538,
+   "recall_forks_Q": 0.8942,
+   "recall_forks_margin_alone": 0.8413,
+   "safe_pre_lower_flag_rate_Q": {
+    "pooled": 0.1668,
+    "A": 0.2707,
+    "B": 0.0293,
+    "C": 0.1902,
+    "D": 0.0563,
+    "E": 0.3014
+   },
+   "safe_pre_lower_flag_rate_margin_alone": {
+    "pooled": 0.0237,
+    "A": 0.0221,
+    "B": 0.0195,
+    "C": 0.0732,
+    "D": 0.0,
+    "E": 0.0048
+   },
+   "one_chunk_before_a_fork": {
+    "n": 160,
+    "flagged_Q": 0.775,
+    "flagged_margin_alone": 0.2625,
+    "per_config_Q": {
+     "A": 0.946,
+     "B": 0.29,
+     "C": 0.735,
+     "D": 0.926,
+     "E": 0.968
+    }
+   },
+   "flag_rate_non_forks_Q": 0.2454
+  },
+  "fork_auroc_Q": 0.901,
+  "reading": "the value warns one chunk before a fork on 77.5% of such decisions (margin alone 26%), but in A and E it is negative through carry in general: lowering there is flagged almost always and no allowed shift makes it safe, so the value says the task itself cannot be completed safely."
+ },
+ "stageB_amendment1": {
+  "registered": "2026-11-13 02:10 EST",
+  "change": "after the gate V failure: run M2 and the 60-episode smoke (seeds 93000-93059, policy / stage B / margin-only) as EXPLORATORY diagnostics, to show the user what the over-flagging does in closed loop. The registered test (94000+) does not run; no pass can be claimed from these."
  }
 }
