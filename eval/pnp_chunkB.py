@@ -85,6 +85,8 @@ def value(sweeps=40, steps=200):
     dev = "cuda"; torch.manual_seed(0); rng = np.random.default_rng(SEED); mdl = world_model(); M = load_margin()
     Z, G, CH, E, PH = [], [], [], [], []
     for key in sorted(k for k, v in W.load_selection().items() if v == "train"):
+        if not C1.label_file(key).exists():        # a go / no-go label subset
+            continue
         L = np.load(C1.label_file(key))
         with np.load(W.state_file("train", key)) as f:
             Z.append(f["z0"])

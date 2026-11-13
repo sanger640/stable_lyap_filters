@@ -107,7 +107,9 @@ def label_job(key):
 
 def labels(n=None):
     LAB.mkdir(parents=True, exist_ok=True); t0 = time.time()
-    keys = sorted(k for k, v in W.load_selection().items() if v == "train")[:n]
+    keys = sorted(k for k, v in W.load_selection().items() if v == "train")
+    if n:                                          # fast iteration: a fixed random subset for a go / no-go before labelling everything
+        keys = [keys[i] for i in np.sort(np.random.default_rng(SEED).permutation(len(keys))[:n])]
     W.pool_map(label_job, keys, W.CPU_WORKERS, 250, "chunk labels"); W.log("chunk labels", len(keys), "wall_s", round(time.time() - t0, 1))
 
 
