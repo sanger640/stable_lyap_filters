@@ -85,7 +85,8 @@ import pnp_undo as U  # noqa: E402
 ARM = [v for v in os.environ.get("PNP_VIEWS", "current").split(",") if v]
 NOPCA = os.environ.get("PNP_NOPCA") == "1"          # all 384 DINOv2 numbers per patch instead of the PCA to 8
 CH = 384 if NOPCA else 8
-TAG = "+".join(ARM) + ("_nopca" if NOPCA else "")
+BLIND = os.environ.get("PNP_BLIND") == "1"          # ablation: the image features are zeroed; only hand target, gripper, chunk and shift remain
+TAG = "+".join(ARM) + ("_nopca" if NOPCA else "") + ("_blind" if BLIND else "")
 BASE_RES = W.RES
 
 
@@ -100,7 +101,7 @@ def net(n_views):
             self.m = nn.Sequential(nn.Linear(1024 * n_views + 4 + 35, 512), nn.ReLU(), nn.Linear(512, 512), nn.ReLU(), nn.Linear(512, 512), nn.ReLU(), nn.Linear(512, 1))
 
         def forward(self, zs, g, chunk, d):
-            h = [c(z.float().permute(0, 3, 1, 2)) for c, z in zip(self.c, zs)]
+            h = [c(z.float().permute(0, 3, 1, 2)) * (0.0 if BLIND else 1.0) for c, z in zip(self.c, zs)]
             return torch.tanh(self.m(torch.cat(h + [g, C1.feat(g, chunk, d)], 1))).squeeze(1)
     return Margin()
 
