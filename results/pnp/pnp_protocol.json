@@ -2636,5 +2636,27 @@
    }
   },
   "reading": "stage B as built is worse than margin-only on the same 300 episodes (failures 57 -> 66 vs 57 -> 33; success -10.7 points vs 0; 4.6 vs 1.5 edited chunks per episode, mostly in lift and carry). The value is negative early wherever lowering cannot be made safe by a 1 cm shift (A, E), and the edits it then asks for do not help."
+ },
+ "stageB_amendment2": {
+  "registered": "2026-11-13 11:25 EST",
+  "why": "User 2026-11-13: 'dont limit it to 1cm'. Stage B failed because a 1 cm shift cannot avoid the unsafe lowering in A and E, so the value's early warnings had nothing to act on.",
+  "change": "the edit may shift the chunk by up to 5 cm per axis (was 1 cm). 5 cm is the range the labels cover, not a tuned safety number: the margin can only be trusted where it has seen labels. Labels are redone with wider training shifts: per state the driver's chunk + 2 shifts within 1.5 cm + 3 within 5 cm (same undo test, same intended-change rule of amendment 6). Edit search: Adam step 3 mm, up to 40 iterations. Value candidates drawn within 5 cm.",
+  "arms (all on the same seeds)": [
+   "policy",
+   "margin-only, 1 cm (amendment 6, reference)",
+   "margin-only, 5 cm",
+   "stage B (margin + world model + value), 5 cm"
+  ],
+  "offline gates": {
+   "margin-only 5 cm": "M1 (amendment 5 bars) and M2 (amendment 9 form: failing copies lower pooled, p < 0.05, and not higher in any layout)",
+   "stage B 5 cm": "gate V (stage B bars) and M2 (same form)",
+   "rule": "an arm whose gate fails does not go to closed loop; the other arm continues"
+  },
+  "closed loop": {
+   "smoke": "60 per layout, seeds 95000-95059; go per arm if pooled failures are not above the policy's and success drops by < 10 points (50 mm placement tolerance)",
+   "registered test": "300 per layout, seeds 96000-96299; per arm G1c (fewer side-effect failures than the policy, paired one-sided p < 0.05), G2c (success lower bound > -5 points), G3c (no layout significantly worse than the policy); reported: each 5 cm arm against the 1 cm margin-only reference, paired; layout E; edited distance per episode"
+  },
+  "known trade-off": "a wide shift while lowering places the object away from its target; the success gate (50 mm) measures that cost",
+  "code": "PNP_WIDE=1 with eval/pnp_chunk.py and eval/pnp_chunkB.py; scripts/run_pnp_wide.sh; results in results/pnp/wide/"
  }
 }

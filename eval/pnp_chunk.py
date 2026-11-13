@@ -32,6 +32,12 @@ LAB = W.V1 / "labels_chunk"
 MARGIN = W.V1 / "lsf" / "margin_chunk.pt"
 K_SHIFT, SHIFT, EDIT_MAX, SEED = 3, 0.015, 0.01, 20261950
 A_SCALE = 0.04
+EDIT_LR, EDIT_ITERS, D_SCALE = 1e-3, 20, SHIFT
+WIDE = os.environ.get("PNP_WIDE") == "1"          # stage B amendment 2 (user: do not limit the edit to 1 cm): shifts up to 5 cm
+if WIDE:                                           # set at import time (the environment reaches spawned workers)
+    LAB, MARGIN = W.V1 / "labels_chunk_wide", W.V1 / "lsf" / "margin_chunk_wide.pt"
+    EDIT_MAX, EDIT_LR, EDIT_ITERS, D_SCALE, SHIFT_WIDE = 0.05, 3e-3, 40, 0.05, 0.05
+    W.RES = W.RES / "wide"; W.RES.mkdir(parents=True, exist_ok=True)
 
 
 def shifted(chunk, d):
@@ -91,6 +97,8 @@ def label_job(key):
     sim = W.cpu_sim(config); S = dict(np.load(W.run_file(W.TRAIN_TAG, e, config))); i = int(np.flatnonzero(S["chunk_index"] == k)[0])
     rng = np.random.default_rng([SEED, P.CONFIGS.index(config), e, k]); plan = S["plan16"][i].astype(np.float32)
     d = np.vstack([np.zeros((1, 3)), rng.uniform(-SHIFT, SHIFT, (K_SHIFT, 3))]).astype(np.float32)
+    if WIDE:                                       # 2 shifts within 1.5 cm + 3 within 5 cm
+        d = np.vstack([np.zeros((1, 3)), rng.uniform(-SHIFT, SHIFT, (2, 3)), rng.uniform(-SHIFT_WIDE, SHIFT_WIDE, (3, 3))]).astype(np.float32)
     c = undo_counts(sim, lambda: W.restore_rec(sim, S, i), plan[0], [shifted(plan[1:9], x) for x in d], rng, np.load(um.BENCH)["snippets"])
     tmp = out.with_suffix(".tmp.npz"); np.savez(tmp, d=d, c=c, g=plan[0], chunk=plan[1:9], phase=str(S["phase"][i]), fail0=bool(S["fail0"][i]))
     tmp.replace(out)
@@ -107,7 +115,7 @@ def labels(n=None):
 def feat(g, chunk, d):
     """g (B, 4), chunk (B, 8, 4) the policy's chunk, d (B, 3) the shift -> the network's action input (B, 35)"""
     import torch
-    return torch.cat([((chunk[:, :, :3] - g[:, None, :3]) / A_SCALE).flatten(1), chunk[:, :, 3], d / SHIFT], 1)
+    return torch.cat([((chunk[:, :, :3] - g[:, None, :3]) / A_SCALE).flatten(1), chunk[:, :, 3], d / D_SCALE], 1)
 
 
 def net():
@@ -185,15 +193,15 @@ class Filter:
             z, g, c = (t.as_tensor(np.asarray(x), dtype=t.float32, device=self.dev) for x in (z, g, chunks))
             return t.cat([self.m(z[i:i + 1024], g[i:i + 1024], c[i:i + 1024], t.zeros(len(z[i:i + 1024]), 3, device=self.dev)) for i in range(0, len(z), 1024)]).cpu().numpy()
 
-    def edit(self, z, g, chunk, iters=20):
+    def edit(self, z, g, chunk, iters=None):
         """one decision -> (chunk to execute, m of the policy's chunk, m of the executed chunk, shift (3,))"""
         t = self.torch; z, g, c = (t.as_tensor(np.asarray(x)[None], dtype=t.float32, device=self.dev) for x in (z, g, chunk))
         with t.no_grad():
             m0 = float(self.m(z, g, c, t.zeros(1, 3, device=self.dev)))
         if m0 > 0:
             return chunk, m0, m0, np.zeros(3, np.float32)
-        x = t.zeros(1, 3, device=self.dev, requires_grad=True); opt = t.optim.Adam([x], lr=1e-3); best = (m0, np.zeros(3, np.float32))
-        for _ in range(iters):
+        x = t.zeros(1, 3, device=self.dev, requires_grad=True); opt = t.optim.Adam([x], lr=EDIT_LR); best = (m0, np.zeros(3, np.float32))
+        for _ in range(iters or EDIT_ITERS):
             m = self.m(z, g, c, x); v = float(m)
             if v > best[0]:
                 best = (v, x.detach().cpu().numpy()[0].copy())

@@ -24,8 +24,8 @@ import pnp_task as P  # noqa: E402
 import pnp_undo as U  # noqa: E402
 import pnp_wm as W  # noqa: E402
 
-VALUE = W.V1 / "lsf" / "value_chunk.pt"
-GAMMA, N_CAND, EDIT_MAX, SEED = 0.8, 8, 0.01, 20261970
+VALUE = W.V1 / "lsf" / ("value_chunk_wide.pt" if C1.WIDE else "value_chunk.pt")
+GAMMA, N_CAND, EDIT_MAX, SEED = 0.8, 8, C1.EDIT_MAX, 20261970
 BASE_RES = W.RES
 
 
@@ -155,14 +155,14 @@ class FilterB:
         o = t.cat(out).cpu().numpy()
         return o if parts else o[:, 0]
 
-    def edit(self, z, g, chunk, iters=20):
+    def edit(self, z, g, chunk, iters=None):
         t = self.torch; a, b, c = (t.as_tensor(np.asarray(x)[None], dtype=t.float32, device=self.dev) for x in (z, g, chunk))
         with t.no_grad():
             q0 = float(self.q(a, b, c, t.zeros(1, 3, device=self.dev)))
         if q0 > 0:
             return chunk, q0, q0, np.zeros(3, np.float32)
-        x = t.zeros(1, 3, device=self.dev, requires_grad=True); opt = t.optim.Adam([x], lr=1e-3); best = (q0, np.zeros(3, np.float32))
-        for _ in range(iters):
+        x = t.zeros(1, 3, device=self.dev, requires_grad=True); opt = t.optim.Adam([x], lr=C1.EDIT_LR); best = (q0, np.zeros(3, np.float32))
+        for _ in range(iters or C1.EDIT_ITERS):
             q = self.q(a, b, c, x); v = float(q)
             if v > best[0]:
                 best = (v, x.detach().cpu().numpy()[0].copy())
