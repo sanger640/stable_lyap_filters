@@ -1,0 +1,132 @@
+"""Batched PnpSim on mujoco_warp (probe env: Python >= 3.11, mujoco 4.x, mujoco_warp, warp). One object per layout: the
+MuJoCo model of pnp_task.scene_xml on the GPU, nworld worlds, DirectJengaSim's impedance controller as a Warp kernel that runs
+before every physics step, and DirectJengaSim.execute's command semantics (absolute site target, gripper > 0.9 closes,
+< -0.9 opens, anything else keeps the gripper) per world. One CUDA graph holds a whole command (50 physics steps)."""
+import os
+import subprocess
+import sys
+import types
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+sys.path[:0] = [str(ROOT / "eval"), str(ROOT / "src")]
+DP_PYTHON = os.environ.get("DP_PYTHON", "/home/corey/wksp/dp_venv/bin/python")
+NJMAX, NCONMAX = int(os.environ.get("WARP_NJMAX", 320)), int(os.environ.get("WARP_NCONMAX", 96))
+
+
+def scene_xmls():
+    """pnp_task.scene_xml needs jenga_short_held_tails (torch), which the probe env does not have: ask dp_venv for the paths
+    (it writes the XMLs into the repo's usual simulator cache if they are not there yet)"""
+    code = ("import sys; sys.path.insert(0, 'eval'); import pnp_task as P\n"
+            "for c in P.CONFIGS: print('XML', c, P.scene_xml(c))")
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONNOUSERSITE",)}; env["PYTHONDONTWRITEBYTECODE"] = "1"
+    out = subprocess.run([DP_PYTHON, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True, check=True).stdout
+    return {l.split()[1]: l.split()[2] for l in out.splitlines() if l.startswith("XML ")}
+
+
+def cpu_shim(config, xml):
+    """what pnp_task.restore / held and pnp_wm.perception_shift need of a PnpSim, on this env's CPU MuJoCo (no renderers)"""
+    import mujoco
+    import pnp_task as P
+    m = mujoco.MjModel.from_xml_path(str(xml)); d = mujoco.MjData(m)
+    bodies = [m.body(n).id for n in ("obj",) + tuple(f"n{i}" for i in range(len(P.CFG[config]["nb"])))]
+    return types.SimpleNamespace(mj=mujoco, model=m, data=d, config=config, bodies=bodies, obj=bodies[0], table_id=m.body("table").id,
+                                 fingers=[m.body(n).id for n in ("left_finger", "right_finger")], site=m.site("attachment_site").id,
+                                 target=np.zeros(3), orientation=np.zeros(4), gripper=110.0, T=np.zeros(3))
+
+
+def quat2mat(q):
+    """(..., 4) wxyz -> (..., 3, 3), mju_quat2Mat"""
+    w, x, y, z = np.moveaxis(np.asarray(q, np.float64), -1, 0)
+    return np.stack([np.stack([w * w + x * x - y * y - z * z, 2 * (x * y - w * z), 2 * (x * z + w * y)], -1),
+                     np.stack([2 * (x * y + w * z), w * w - x * x + y * y - z * z, 2 * (y * z - w * x)], -1),
+                     np.stack([2 * (x * z - w * y), 2 * (y * z + w * x), w * w - x * x - y * y + z * z], -1)], -2)
+
+
+class WarpPnp:
+    def __init__(self, config, xml, nworld, njmax=NJMAX, nconmax=NCONMAX):
+        import mujoco
+        import mujoco_warp as mjw
+        import warp as wp
+        wp.config.kernel_cache_dir = os.environ.get("WARP_CACHE", str(Path(sys.prefix).parent / "warp_cache")); wp.config.quiet = True
+        self.wp, self.mjw, self.nworld, self.config = wp, mjw, nworld, config
+        shim = cpu_shim(config, xml); mjm = self.mjm = shim.model; self.bodies = shim.bodies
+        site = self.site = shim.site; nv = mjm.nv; self.nq, self.nv = mjm.nq, nv
+        mujoco.mj_resetDataKeyframe(mjm, shim.data, 0); mujoco.mj_forward(mjm, shim.data)
+        self.m = mjw.put_model(mjm); self.d = mjw.put_data(mjm, shim.data, nworld=nworld, nconmax=nconmax, njmax=njmax)
+        if os.environ.get("WARP_TOL"):             # diagnostic only: mujoco_warp itself loosens the model's 1e-8 solver tolerance to 1e-6 (float32)
+            self.m.opt.tolerance = wp.array(np.full(self.m.opt.tolerance.shape, float(os.environ["WARP_TOL"])), dtype=float)
+        self.njmax, self.steps = njmax, int(round(0.1 / mjm.opt.timestep))
+        self.rt = wp.zeros(nworld, dtype=wp.mat33); self.target = wp.zeros(nworld, dtype=wp.vec3); self.grip = wp.zeros(nworld, dtype=float)
+        self.point = wp.zeros(nworld, dtype=wp.vec3); self.body = wp.array(np.full(nworld, int(mjm.site_bodyid[site])), dtype=int)
+        self.jacp = wp.zeros((nworld, 3, nv), dtype=float); self.jacr = wp.zeros((nworld, 3, nv), dtype=float)
+        self._grip_host = np.full(nworld, 110.0, np.float32); self.graph = None
+
+        @wp.kernel(enable_backward=False)
+        def point_kernel(site_xpos: wp.array2d(dtype=wp.vec3), site: int, point: wp.array(dtype=wp.vec3)):
+            w = wp.tid(); point[w] = site_xpos[w, site]
+
+        @wp.kernel(enable_backward=False)
+        def ctrl_kernel(site_xpos: wp.array2d(dtype=wp.vec3), site_xmat: wp.array2d(dtype=wp.mat33), qvel: wp.array2d(dtype=float),
+                        jacp: wp.array3d(dtype=float), jacr: wp.array3d(dtype=float), target: wp.array(dtype=wp.vec3),
+                        rt: wp.array(dtype=wp.mat33), grip: wp.array(dtype=float), site: int, nv: int, ctrl: wp.array2d(dtype=float)):
+            # DirectJengaSim._control: wrench = [500 (target - x) - 30 v, 20 dr - 0.5 w]; ctrl[:7] = (J^T wrench - 0.1 qvel)[:7]
+            w = wp.tid()
+            e = rt[w] * wp.transpose(site_xmat[w, site])
+            dr = wp.vec3(e[2, 1] - e[1, 2], e[0, 2] - e[2, 0], e[1, 0] - e[0, 1]) * 0.5
+            vp = wp.vec3(0.0); vr = wp.vec3(0.0)
+            for j in range(nv):
+                q = qvel[w, j]
+                vp += wp.vec3(jacp[w, 0, j], jacp[w, 1, j], jacp[w, 2, j]) * q
+                vr += wp.vec3(jacr[w, 0, j], jacr[w, 1, j], jacr[w, 2, j]) * q
+            fp = 500.0 * (target[w] - site_xpos[w, site]) - 30.0 * vp
+            fr = 20.0 * dr - 0.5 * vr
+            for j in range(7):
+                ctrl[w, j] = (jacp[w, 0, j] * fp[0] + jacp[w, 1, j] * fp[1] + jacp[w, 2, j] * fp[2]
+                              + jacr[w, 0, j] * fr[0] + jacr[w, 1, j] * fr[1] + jacr[w, 2, j] * fr[2] - 0.1 * qvel[w, j])
+            ctrl[w, 7] = grip[w]
+        self._point_kernel, self._ctrl_kernel = point_kernel, ctrl_kernel
+
+    def _command(self):
+        wp, mjw, d = self.wp, self.mjw, self.d
+        for _ in range(self.steps):
+            wp.launch(self._point_kernel, dim=self.nworld, inputs=[d.site_xpos, self.site], outputs=[self.point])
+            mjw.jac(self.m, d, self.jacp, self.jacr, self.point, self.body)
+            wp.launch(self._ctrl_kernel, dim=self.nworld, inputs=[d.site_xpos, d.site_xmat, d.qvel, self.jacp, self.jacr, self.target, self.rt,
+                                                                  self.grip, self.site, self.nv], outputs=[d.ctrl])
+            mjw.step(self.m, d)
+
+    def warm(self):
+        """compile the kernels and capture the one-command graph (changes the state: call load() afterwards)"""
+        if self.graph is None:
+            self._command()
+            with self.wp.ScopedCapture() as cap:
+                self._command()
+            self.graph = cap.graph
+
+    def load(self, qpos, qvel, ctrl, warm, time, target, orientation, gripper):
+        """per-world state (nworld, .) as left by pnp_task.restore (+ perception_shift) on the CPU: positions, velocities,
+        controls, solver warm start, time, and the controller state (target, commanded orientation wxyz, gripper ctrl value);
+        then the forward pass both of those end with"""
+        wp, d = self.wp, self.d; f = np.float32
+        d.qpos.assign(np.asarray(qpos, f)); d.qvel.assign(np.asarray(qvel, f)); d.ctrl.assign(np.asarray(ctrl, f))
+        d.qacc_warmstart.assign(np.asarray(warm, f)); d.time.assign(np.asarray(time, f))
+        d.qfrc_applied.zero_(); d.xfrc_applied.zero_()
+        self.target.assign(np.asarray(target, f)); self.rt.assign(quat2mat(orientation).astype(f))
+        self._grip_host = np.asarray(gripper, f).copy(); self.grip.assign(self._grip_host)
+        self.mjw.forward(self.m, d); d.qacc_warmstart.assign(np.asarray(warm, f))
+
+    def execute(self, actions):
+        """one command per world: actions (nworld, 4) = site target xyz + gripper command"""
+        a = np.asarray(actions, np.float32); g = self._grip_host
+        g[a[:, 3] > 0.9] = 0.0; g[a[:, 3] < -0.9] = 110.0
+        self.grip.assign(g); self.target.assign(np.ascontiguousarray(a[:, :3]))
+        assert self.graph is not None, "call warm() before load()"
+        self.wp.capture_launch(self.graph)
+
+    def poses(self):
+        """(nworld, objects, 7) float64: position, unit quaternion (wxyz) of [obj, n0, ...]"""
+        p = self.d.xpos.numpy()[:, self.bodies].astype(np.float64); q = self.d.xquat.numpy()[:, self.bodies].astype(np.float64)
+        return np.concatenate([p, q / np.linalg.norm(q, axis=-1, keepdims=True)], -1)
