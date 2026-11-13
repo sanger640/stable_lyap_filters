@@ -3162,5 +3162,116 @@
   },
   "success, fixed in advance": "the image arm beats the blind arm: within-lowering Spearman higher by >= 0.10, and fewer closed-loop failures. If so, a 1500-episode registered test of image vs blind on fresh seeds follows, then the view comparison is repeated. If not, report and stop.",
   "code": "eval/pnp_cov.py, eval/warp_label/warp_label.py --copies 64"
+ },
+ "label_v2_result": {
+  "verdict": "success criterion NOT met: within-lowering Spearman with the true failing share image 0.17 vs blind 0.14 (needed +0.10); closed loop image 46 vs blind 54 failures (policy 70). Stop as registered.",
+  "arms": {
+   "current": {
+    "val_within_lowering_spearman_with_own_label": 0.8125,
+    "gate_within_lowering": {
+     "decisions": 223,
+     "forks": 163,
+     "auroc_forks": 0.6743,
+     "spearman_with_true_failing_share": 0.1693,
+     "flagged_forks": 0.7362,
+     "flagged_non_forks": 0.45,
+     "per_layout_spearman": {
+      "A": 0.113,
+      "B": -0.044,
+      "C": 0.044,
+      "D": 0.336,
+      "E": 0.051
+     }
+    },
+    "M2": [
+     0.2005,
+     0.1145
+    ],
+    "smoke_failures": [
+     70,
+     46
+    ],
+    "smoke_success": [
+     294,
+     290
+    ],
+    "per_layout": {
+     "A": [
+      14,
+      10
+     ],
+     "B": [
+      13,
+      9
+     ],
+     "C": [
+      17,
+      14
+     ],
+     "D": [
+      10,
+      8
+     ],
+     "E": [
+      16,
+      5
+     ]
+    }
+   },
+   "current_blind": {
+    "val_within_lowering_spearman_with_own_label": 0.7226,
+    "gate_within_lowering": {
+     "decisions": 223,
+     "forks": 163,
+     "auroc_forks": 0.6579,
+     "spearman_with_true_failing_share": 0.1368,
+     "flagged_forks": 0.7423,
+     "flagged_non_forks": 0.45,
+     "per_layout_spearman": {
+      "A": 0.11,
+      "B": 0.163,
+      "C": 0.122,
+      "D": -0.168,
+      "E": 0.199
+     }
+    },
+    "M2": [
+     0.1693,
+     0.125
+    ],
+    "smoke_failures": [
+     70,
+     54
+    ],
+    "smoke_success": [
+     294,
+     289
+    ],
+    "per_layout": {
+     "A": [
+      14,
+      12
+     ],
+     "B": [
+      13,
+      5
+     ],
+     "C": [
+      17,
+      12
+     ],
+     "D": [
+      10,
+      9
+     ],
+     "E": [
+      16,
+      16
+     ]
+    }
+   }
+  },
+  "reading": "the network learns its own label well within lowering (Spearman 0.81 with the image, 0.72 blind) but that label (1 cm / 10 deg undo bar, held object not counted, 64 futures) tracks the true failing share at only 0.17. More coverage did not help because the label is the weak part. The share of neighbour copies counted as moved swings from 80% (0.1 mm bar) to 31% (3 cm bar): the tolerance decides the label.",
+  "reminder": "the object held in the gripper is not counted in this label"
  }
 }
