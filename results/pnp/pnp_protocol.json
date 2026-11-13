@@ -2192,5 +2192,30 @@
    }
   },
   "notes": "The ground-truth arm edits less (0.95 vs 1.54 chunks per episode) and costs no success. Even with ground-truth labels a third of the failures are removed, not more: the remaining gap is in the filter (one check per chunk, one shift <= 1 cm, no lookahead), not in the label. My earlier statement that ground truth would not change layout E was wrong: E is 41 with ground truth vs 98 with the undo count (policy 45)."
+ },
+ "stageB": {
+  "registered": "2026-11-13 02:08 EST",
+  "why": "User 2026-11-12/13: register and build stage B, with the irreversibility (undo) label, not the ground-truth failure label. Amendment 10 showed the label is not the bottleneck; even ground-truth labels remove only a third of the failures with a margin-only, one-move check. Stage B puts the world model and a reachability value in the loop, as in the user's design.",
+  "interpretation of 'irreversibility filter not the count filter'": "the failure set stays the simulator undo-test label of amendment 6 (an unintended object irreversibly moved in >= 2 of 16 noisy copies), not the ground-truth failure count of amendment 10. If the user meant a different irreversibility rule (e.g. any copy), only the margin has to be retrained from the stored counts.",
+  "method": {
+   "margin (failure set)": "amendment 6's network m(z, g, chunk, shift), unchanged",
+   "world model": "model_PNP, unchanged, rolled over the chunk's 4 model steps: z' = f(z, chunk + shift). Check before registration: 4-step rollout error on 300 validation states = 0.061 x the copy-the-start error",
+   "value": "V(z, g) by fitted value iteration on the 5000 play states: V = max over 8 shifts (none + 7 random within +-1 cm) of [(1 - 0.8) m + 0.8 min(m, V(z', g'))]; 40 sweeps x 200 steps; reachability over the filter's own moves (the driver's chunk plus a shift), not over arbitrary moves",
+   "check at run time": "Q(shift) = min(m(z, g, chunk, shift), V(f(z, chunk + shift), g')); Q(0) > 0 -> the policy's chunk; else the shift maximising Q by gradient through margin, world model and value (|shift| <= 1 cm per axis, 20 iterations), executed if it raises Q; no fallback, no gamma calibration (level 0)"
+  },
+  "inherited components and why they still apply": {
+   "margin, labels, edit class, closed-loop harness": "amendment 6, replicated on two seed sets (274 -> 190, 306 -> 215)",
+   "world model": "gate W passed; chunk rollout checked above",
+   "50 mm placement tolerance": "amendment 7"
+  },
+  "offline gates (block the closed loop)": {
+   "V": "1874 gate decisions, Q(0): fork AUROC >= 0.80; Q < 0 on >= 60% of forks; Q < 0 on <= 15% of safe pre-lower decisions in A, B, D, E, where 'safe' now also excludes decisions whose NEXT decision is a fork (warning one chunk early is the value's job; that share is reported)",
+   "M2": "amendment 9 form with the stage B edit: failing copies lower pooled (one-sided Wilcoxon p < 0.05) and not higher in any layout"
+  },
+  "closed loop": {
+   "smoke": "60 per layout, seeds 93000-93059, go if pooled failures are not above the policy's and success drops by < 10 points",
+   "registered test": "300 per layout, seeds 94000-94299, 1x, three arms on the same noise stream: policy, margin-only (amendment 6), stage B. G1c: stage B has fewer side-effect failures than the policy (paired one-sided p < 0.05); G2c: success lower bound > -5 points; G3c: no layout significantly worse than the policy. PRIMARY NEW QUESTION: stage B vs margin-only, paired, two-sided: does the value add anything; layout E reported"
+  },
+  "code": "eval/pnp_chunkB.py, scripts/run_pnp_stageB.sh; results in results/pnp/stageB/"
  }
 }
