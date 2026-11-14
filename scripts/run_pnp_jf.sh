@@ -4,12 +4,14 @@
 cd /home/corey/wksp/stable_lyap_filters; PY=/home/corey/wksp/dp_venv/bin/python; R=results/pnp/vary/jf; mkdir -p $R; L=$R/chain.log
 say() { echo "$* $(date)" >> $L; }
 while kill -0 $1 2>/dev/null; do sleep 30; done; say "5 cm labels done ($(ls results/program_b/pnp_v1/labels_vary_play_wide | grep -c npz) files)"
+[ -f $R/labels_rand.done ] || {
 say "random-chunk labels start"
 env -u PYTHONPATH PYTHONNOUSERSITE=1 PNP_VARY=1 /home/corey/wksp/mjwarp_probe/venv/bin/python -B eval/warp_label/warp_label.py all --tag playv --error-model replan --random-moves 3 --out results/program_b/pnp_v1/labels_vary_play_rand >> $R/labels_rand.log 2>&1 || { say "random-chunk labels FAILED"; exit 1; }
-say "random-chunk labels done"
+touch $R/labels_rand.done; say "random-chunk labels done"; }
 WMENV="PNP_VARY=1 PNP_RESULTS=/home/corey/wksp/stable_lyap_filters/results/pnp/vary/jf/wm PNP_V1=/home/corey/wksp/stable_lyap_filters/results/program_b/pnp_vary PNP_TRAIN_TAG=playv PNP_VAL_FROM=110180"
-for s in select data train wgate; do
-  say "wm $s start"; env $WMENV $PY eval/pnp_wm.py $s >> $R/wm_$s.log 2>&1 || { say "wm $s FAILED"; exit 1; }; say "wm $s done"
+for s in select data "train PNP 0" wgate; do
+  [ -f $R/wm_${s%% *}.done ] && continue
+  say "wm $s start"; env $WMENV $PY eval/pnp_wm.py $s >> $R/wm_${s%% *}.log 2>&1 || { say "wm $s FAILED"; exit 1; }; touch $R/wm_${s%% *}.done; say "wm $s done"
 done
 export PNP_VARY=1 PNP_VIEWS=current JF_WIDE=1
 say "margin_sac start"; $PY eval/pnp_jf.py margin_sac >> $R/margin_sac.log 2>&1 || { say "margin_sac FAILED"; exit 1; }; say "margin_sac done"
