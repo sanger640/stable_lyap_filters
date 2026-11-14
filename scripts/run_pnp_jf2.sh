@@ -4,7 +4,7 @@
 cd /home/corey/wksp/stable_lyap_filters; PY=/home/corey/wksp/dp_venv/bin/python; R=results/pnp/vary/jf2; L=$R/chain_arms.log; export PNP_VARY=1
 say() { echo "$* $(date)" >> $L; }
 until grep -q "data chain done" $R/chain.log 2>/dev/null && grep -q "labels2 gate done" $R/chain_labels.log 2>/dev/null; do
-  grep -q FAILED $R/chain.log $R/chain_labels.log 2>/dev/null && { say "an upstream step FAILED"; exit 1; }; sleep 60; done
+  { tail -n 1 $R/chain.log; tail -n 1 $R/chain_labels.log; } 2>/dev/null | grep -q FAILED && { say "an upstream step FAILED"; exit 1; }; sleep 60; done
 say "inputs ready"
 [ -f $R/policy.done ] || { JF_LABEL=a JF_VIEWS=steep PNP_ARM=policy $PY eval/pnp_jf2.py run vary_smoke_policy 130000 60 24 >> $R/policy.log 2>&1 && touch $R/policy.done; say "policy run done"; }
 for LB in a b; do JF_LABEL=$LB JF_VIEWS=steep $PY eval/pnp_jf2.py labelcheck >> $R/labelcheck.log 2>&1; done
