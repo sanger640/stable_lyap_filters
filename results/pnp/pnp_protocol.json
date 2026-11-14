@@ -3938,5 +3938,20 @@
    "verdict": "worse than the policy: 77 -> 89 side-effect failures (prevented 7, caused 19), success 295 -> 291. Within lowering the check does not track the true risk (Spearman -0.12, AUROC 0.53); its edits raise failing copies 15.4 -> 22.0% offline. V(now) is nearly constant (q10 / 50 / 90 = 0.88 / 0.92 / 0.94) and only 2-3% of imagined transitions have a negative margin in SAC.",
    "reading": "the SAC value answers 'can the best safety actor stay safe from here', and in pick-and-place it almost always can (hold or back away), so V is high everywhere; the risk lives in the driver's own move and its consequence, which the deterministic world model does not imagine within one chunk (topples finish during the settle; gate W 0.148). In Jenga the bad action's next latent already showed the topple developing, so V(z') dropped."
   }
+ },
+ "jenga_filter_faithful": {
+  "registered": "2026-11-14 14:53 EST",
+  "user": "2026-11-14: the previous port was not faithful; do a faithful port; CBF-style with a fixed gamma (not the 7.4% rule); try label options a and b; views close steep and close steep + side; faster world-model training; split rendering from encoding",
+  "as lfc000": "every 0.4 s: the policy's next 2 commands; 8 noisy futures (perceived start by the world model's start-noise operator per view x execution snippet rows); one world-model step; check min over the 8 of V(z') > (1 - gamma) V(z) with gamma = 0.1 (ours90's value); else Adam lr 1 mm, 10 iterations on the soft-min of V w.r.t. the 2 commands' xyz, first passing iterate else best; value by SAC as eval/lsf.py stage_sac (perceived starts, 8 noisy executions per imagined step keeping the worst, margin of the transition's own action, no uncertainty term)",
+  "user's changes": "failure label = taxonomy v1 from the simulator (Warp, re-plan error model); no bound on the edit",
+  "remaining differences, stated": "the worst noisy execution in SAC is picked by the target value (Jenga picked it by its state classifier, which this label has no counterpart for); start noise from the world model's Gauss_TE operator (Jenga used its trained G operator)",
+  "arms": {
+   "a": "label and SAC action = 2-command moves (driver's next 2 + 3 random 2-command moves + hold), SAC episodes of 15 model steps",
+   "b": "label and SAC action = whole chunks (driver's chunk + 5 shifts within 5 cm + 3 random chunks + hold), SAC episodes of 4 chunks; the filter still checks every 2 commands, reading the value one world-model step ahead",
+   "views": "close steep (0.30 m, 63 deg down, as Jenga) and close steep + side (0.30 m, 10 deg down, at 90 deg); one world model per view, separate branches in margin and value"
+  },
+  "data": "varied play data (playv, 1000 episodes), one world model per view trained from scratch on 5000 + 300 states x 8 futures (rendering split from fp16 encoding; training with the futures on the GPU); SAC 20000 updates (go / no-go)",
+  "readouts": "label check within lowering (gatev); within-lowering AUROC / Spearman of the check score vs the truth; flagged share by phase; closed loop 300 episodes seeds 130000+ against the policy (77 / 295 on these seeds) and the 1 cm margin-only filter (73)",
+  "7.4% rule": "NOT used. Origin, for the record: ACAL1 (2026-11-02) at the user's request to normalise values so gamma means the same for every value: each value got the gamma at which its check fails on the same share of the policy's own moves as ours90 at gamma 0.1 (7.4% on Jenga). Carrying that share into pick-and-place as THE rule was my choice, never approved."
  }
 }
