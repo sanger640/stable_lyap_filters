@@ -3778,6 +3778,165 @@
    "filter": "unchanged: every 0.4 s, remaining chunk imagined under 8 noisy executions, soft-min of V at the end >= (1 - gamma) V(now), else unbounded gradient edit of every remaining command's xyz through world model and critics, no fallback",
    "control": "the same with the critics' and actor's image features zeroed (blind value), run after the main arm",
    "comparison kept": "the fitted-iteration value is not run now (JF_VALUE=fit reproduces it)"
+  },
+  "result_sac_20k": {
+   "calib": {
+    "time": "2026-11-14 07:13:18 EST",
+    "tag": "jf_wide",
+    "decisions": 871,
+    "gamma": 0.055,
+    "share_at_gamma": 0.0723,
+    "share_at_gamma_by_phase": {
+     "approach": 0.015,
+     "grasp": 0.05,
+     "lift": 0.06,
+     "carry": 0.121,
+     "lower": 0.236,
+     "release": 0.0,
+     "retreat": 0.0,
+     "done": 0.0
+    }
+   },
+   "gates": {
+    "time": "2026-11-14 07:13:49 EST",
+    "tag": "jf_wide",
+    "gamma": 0.055,
+    "all_decisions_auroc_forks": 0.7011,
+    "within_lowering": {
+     "decisions": 217,
+     "auroc_forks": 0.5325,
+     "spearman_with_true_failing_share": -0.1193,
+     "flagged_forks": 0.2597,
+     "flagged_non_forks": 0.1714,
+     "per_layout_spearman": {
+      "A": -0.057,
+      "B": -0.335,
+      "C": -0.134,
+      "D": 0.224,
+      "E": -0.509
+     }
+    },
+    "flagged_by_phase": {
+     "approach": 0.003,
+     "grasp": 0.055,
+     "lift": 0.065,
+     "carry": 0.114,
+     "lower": 0.203,
+     "release": 0.0,
+     "retreat": 0.0,
+     "done": 0.0
+    },
+    "edit_gate": {
+     "tested": 114,
+     "fail_share_original": 0.1535,
+     "fail_share_edited": 0.2204,
+     "p_edited_lower": 0.9994848498183075,
+     "edit_mm_median": 6.7,
+     "per_layout (n, original, edited)": {
+      "A": [
+       22,
+       0.233,
+       0.3239
+      ],
+      "B": [
+       1,
+       0.0,
+       0.0
+      ],
+      "C": [
+       38,
+       0.0016,
+       0.0
+      ],
+      "D": [
+       7,
+       0.1964,
+       0.375
+      ],
+      "E": [
+       46,
+       0.2378,
+       0.3342
+      ]
+     }
+    }
+   },
+   "margin_sac": {
+    "time": "2026-11-14 05:04:02 EST",
+    "rows": 94100,
+    "unsafe_share": 0.1679,
+    "val_auroc_unsafe": 0.9511,
+    "best_val_mse": 0.1897
+   },
+   "sac_last": {
+    "update": 20000,
+    "gamma": 0.8778,
+    "alpha": 0.1354,
+    "critic_loss": 0.0066,
+    "l_mean": 0.8456,
+    "l_fail_share": 0.0195
+   },
+   "wm_gate_W_ratio": 0.1481,
+   "smoke_vs_policy": {
+    "pooled": {
+     "policy": {
+      "success": 295,
+      "fail": 77
+     },
+     "filter": {
+      "success": 291,
+      "fail": 89
+     },
+     "failures_prevented": 7,
+     "new_failures_caused": 19,
+     "p_fewer_failures": 0.9953223466873169,
+     "success_diff_pp": -1.33,
+     "edited_chunks_per_episode": 0.85,
+     "edit_mm_per_edited_chunk": 8.23,
+     "edited_chunks_by_phase": {
+      "lower": 99,
+      "carry": 88,
+      "grasp": 46,
+      "lift": 16,
+      "approach": 5,
+      "release": 1
+     }
+    },
+    "per_layout": {
+     "A": [
+      12,
+      13,
+      60,
+      60
+     ],
+     "B": [
+      11,
+      11,
+      59,
+      59
+     ],
+     "C": [
+      9,
+      14,
+      56,
+      52
+     ],
+     "D": [
+      13,
+      16,
+      60,
+      60
+     ],
+     "E": [
+      32,
+      35,
+      60,
+      60
+     ]
+    }
+   },
+   "verdict": "worse than the policy: 77 -> 89 side-effect failures (prevented 7, caused 19), success 295 -> 291. Within lowering the check does not track the true risk (Spearman -0.12, AUROC 0.53); its edits raise failing copies 15.4 -> 22.0% offline. V(now) is nearly constant (q10 / 50 / 90 = 0.88 / 0.92 / 0.94) and only 2-3% of imagined transitions have a negative margin in SAC.",
+   "reading": "the SAC value answers 'can the best safety actor stay safe from here', and in pick-and-place it almost always can (hold or back away), so V is high everywhere; the risk lives in the driver's own move and its consequence, which the deterministic world model does not imagine within one chunk (topples finish during the settle; gate W 0.148). In Jenga the bad action's next latent already showed the topple developing, so V(z') dropped."
   }
  }
 }
