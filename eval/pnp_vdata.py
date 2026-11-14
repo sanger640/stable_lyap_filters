@@ -103,8 +103,11 @@ def data(views, procs=24):
     todo = [(k, s, views) for k, s in sel if not all((dirs[v] / s / f"ep{k[0]}_{k[1]}_s{k[2]}.npz").exists() for v in views)]
     E = Enc(views); t0 = time.time(); n = 0
     W.log("vdata", views, "states", len(sel), "to do", len(todo), "procs", procs)
+    def waves():                                   # bounded in-flight work: rendered frames are ~140 MB per state (RAM OOM on 2026-11-14)
+        for w0 in range(0, len(todo), 2 * procs):
+            yield from pool.imap_unordered(render_job, todo[w0:w0 + 2 * procs], chunksize=1)
     with mp.get_context("spawn").Pool(procs) as pool:
-        for meta, fr in pool.imap_unordered(render_job, todo, chunksize=1):
+        for meta, fr in waves():
             (e, c, k), s = meta["key"], meta["split"]
             for v in views:
                 z = E(fr[v], v); K = W.K
