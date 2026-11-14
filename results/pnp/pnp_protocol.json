@@ -3493,6 +3493,60 @@
    "2 image vs blind": "within-lowering Spearman of the margin with the true failing share: image above blind by >= 0.10; closed loop: the image filter has fewer side-effect failures than the blind filter, and fewer than the policy",
    "3 only if 2 holds": "scale the play data, 1500-episode registered test (policy / image / blind), then the camera-view comparison again"
   },
-  "code": "eval/pnp_task.py (VARY, gaps, offsets), eval/pnp_vary.py, scripts/run_pnp_vary.sh; results in results/pnp/vary/"
+  "code": "eval/pnp_task.py (VARY, gaps, offsets), eval/pnp_vary.py, scripts/run_pnp_vary.sh; results in results/pnp/vary/",
+  "amendment1": {
+   "recorded": "2026-11-13 22:58 EST",
+   "change": "labels use the re-plan error model (it raises the label's within-lowering Spearman from 0.38 to 0.62 on the fixed layouts); the gatev labels use 32 futures and also store the plain ground-truth futures (ceiling)",
+   "premise_check_0": {
+    "result": "PASS",
+    "spearman": {
+     "exact geometry": 0.604,
+     "blind inputs": 0.452,
+     "hand relative to the place target": 0.325
+    },
+    "bar": 0.5,
+    "fixed_layouts_exact_geometry": 0.21,
+    "per_layout_exact_geometry": {
+     "A": 0.69,
+     "B": 0.49,
+     "C": 0.25,
+     "D": 0.7,
+     "E": 0.52
+    },
+    "data": "gatev lowerings, 40 episodes per layout"
+   }
+  }
+ },
+ "replan_error_model_result": {
+  "recorded": "2026-11-13 22:58 EST",
+  "what": "the Warp labeller's re-plan error model (world as recorded, the driver re-plans from a fresh perception draw, as the fork truth), built by a subagent (it stopped on a usage limit before reporting); the gate check run by me on the fixed-layout gate decisions",
+  "within_lowering_spearman_with_true_failing_share": {
+   "ground-truth failure under the re-plan model, 32 copies (ceiling)": {
+    "pooled": 0.861,
+    "A": 0.854,
+    "B": 0.875,
+    "C": 0.889,
+    "D": 0.882,
+    "E": 0.765
+   },
+   "taxonomy label, re-plan model": {
+    "pooled": 0.617,
+    "A": 0.371,
+    "B": 0.494,
+    "C": 0.711,
+    "D": 0.638,
+    "E": 0.659
+   },
+   "taxonomy label, shift model (before)": {
+    "pooled": 0.379,
+    "A": -0.077,
+    "B": 0.333,
+    "C": 0.535,
+    "D": 0.443,
+    "E": 0.649
+   },
+   "ceiling under the shift model (before)": 0.491
+  },
+  "not verified": "the agent's CPU agreement and re-plan fidelity reports were not delivered (50 CPU reference files exist in labels_replan_cpu_ref, unchecked)"
  }
 }
