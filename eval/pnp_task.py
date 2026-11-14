@@ -110,6 +110,27 @@ def layout(config, clear):
     return T, off
 
 
+VARY = os.environ.get("PNP_VARY") == "1"            # scene variation (user-approved 2026-11-13): a random gap per neighbour and episode
+GAP_RANGE = (0.0, 0.025)                             # m, uniform, drawn independently for every neighbour
+
+
+def gaps(config, seed):
+    """the episode's gap (m) to each neighbour; a function of (layout, episode seed) so that any copy of the episode can recompute it"""
+    return np.random.default_rng([20261113, 31, CONFIGS.index(config), int(seed)]).uniform(*GAP_RANGE, len(CFG[config]["nb"]))
+
+
+def offsets(config, seed, clear):
+    """nominal target spot and the neighbours' offsets from it for one episode: the tuned clearance, or (PNP_VARY=1) the episode's own gaps"""
+    if not VARY:
+        return layout(config, clear)
+    c = CFG[config]; hx, hy, _ = c["half"]; off = []
+    for ((nx, ny, nz), side), g in zip(c["nb"], gaps(config, seed)):
+        off.append({"x": (hx + g + nx, 0.0), "+y": (0.0, hy + g + SIDE + ny), "-y": (0.0, -(hy + g + SIDE + ny))}[side])
+    off = np.array(off)
+    T = np.array(c["T"]) if c["T"] is not None else np.array([EDGE_X - EDGE_IN - off[0][0], 0.05])
+    return T, off
+
+
 def scene_xml(config):
     import uncertainty_monitor_dev as um
     from jenga_short_held_tails import extract_sim
@@ -178,7 +199,7 @@ def reset(sim, seed):
     m, d, mj = sim.model, sim.data, sim.mj; c = CFG[sim.config]
     rng = np.random.default_rng([20261111, 11, CONFIGS.index(sim.config), int(seed)])
     mj.mj_resetDataKeyframe(m, d, 0)
-    T, off = layout(sim.config, sim.clear)
+    T, off = offsets(sim.config, seed, sim.clear)
     T = T + rng.uniform(-0.01, 0.01, 2) * ([0, 1] if sim.config == "D" else [1, 1])
     a = adr(sim, sim.obj)
     d.qpos[a:a + 2] = PICK + rng.uniform(-0.01, 0.01, 2); d.qpos[a + 3:a + 7] = quat_z(np.radians(rng.uniform(-5, 5)))
@@ -243,7 +264,7 @@ class Expert:
         self.rng = np.random.default_rng([20261111, 13, CONFIGS.index(sim.config), int(ep_seed)])
         self.bias = self.rng.normal(0, sigma, (len(sim.bodies), 2)); self.sigma = sigma
         self.offset = np.zeros(2) if offset is None else np.asarray(offset, float)     # stage 1 play data: a sloppy target
-        self.c = CFG[sim.config]; self.off = layout(sim.config, sim.clear)[1]
+        self.c = CFG[sim.config]; self.off = offsets(sim.config, ep_seed, sim.clear)[1]   # the task: where the object goes relative to the neighbours
         self.zg = TABLE_Z + self.c["grasp"]
         self.i, self.wait, self.phase, self.hold_at = 0, 0, "approach", None
 
