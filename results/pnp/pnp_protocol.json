@@ -3515,6 +3515,203 @@
     },
     "data": "gatev lowerings, 40 episodes per layout"
    }
+  },
+  "result": {
+   "recorded": "2026-11-13 23:32 EST",
+   "labelcheck": {
+    "time": "2026-11-13 23:28:03 EST",
+    "lowering_decisions": 217,
+    "forks_in_lowering": 77,
+    "true_failing_share_lowering_q10_50_90": [
+     0.0,
+     0.031,
+     0.906
+    ],
+    "label_within_lowering": 0.5413,
+    "label_per_layout": {
+     "A": 0.628,
+     "B": 0.7354,
+     "C": 0.3318,
+     "D": 0.4049,
+     "E": 0.5595
+    },
+    "ceiling_groundtruth_failure_same_error_model": 0.9479,
+    "label_all_decisions_auroc_forks": 0.9104,
+    "label_unsafe_by_phase": {
+     "approach": 0.0,
+     "grasp": 0.0,
+     "lift": 0.045,
+     "carry": 0.101,
+     "lower": 0.355,
+     "release": 0.136,
+     "retreat": 0.036,
+     "done": 0.0
+    }
+   },
+   "arms": {
+    "current": {
+     "val_within_lowering": {
+      "rows": 590,
+      "auroc_unsafe": 0.8641,
+      "spearman_with_label_share": 0.6682
+     },
+     "gate_within_lowering": {
+      "decisions": 217,
+      "auroc_forks": 0.7459,
+      "spearman_with_true_failing_share": 0.3919,
+      "flagged_forks": 0.6104,
+      "flagged_non_forks": 0.2,
+      "per_layout_spearman": {
+       "A": 0.32,
+       "B": 0.521,
+       "C": 0.04,
+       "D": 0.506,
+       "E": 0.35
+      }
+     },
+     "edit_gate": {
+      "tested": 114,
+      "fail_share_original": 0.2802,
+      "fail_share_edited": 0.2231,
+      "p_edited_lower": 0.00014852550554938,
+      "per_layout (n, original, edited)": {
+       "A": [
+        18,
+        0.2465,
+        0.2431
+       ],
+       "B": [
+        16,
+        0.3125,
+        0.125
+       ],
+       "C": [
+        34,
+        0.0074,
+        0.0018
+       ],
+       "D": [
+        20,
+        0.4406,
+        0.3219
+       ],
+       "E": [
+        26,
+        0.5168,
+        0.4832
+       ]
+      }
+     },
+     "smoke": {
+      "policy": {
+       "success": 295,
+       "fail": 77
+      },
+      "filter": {
+       "success": 293,
+       "fail": 73
+      },
+      "prevented": 11,
+      "caused": 7,
+      "p_fewer": 0.2403411865234375,
+      "edits_per_episode": 0.653,
+      "per_layout_failures": {
+       "A": [
+        12,
+        15
+       ],
+       "B": [
+        11,
+        6
+       ],
+       "C": [
+        9,
+        8
+       ],
+       "D": [
+        13,
+        12
+       ],
+       "E": [
+        32,
+        32
+       ]
+      }
+     }
+    },
+    "current_blind": {
+     "val_within_lowering": {
+      "rows": 590,
+      "auroc_unsafe": 0.8321,
+      "spearman_with_label_share": 0.6166
+     },
+     "gate_within_lowering": {
+      "decisions": 217,
+      "auroc_forks": 0.5921,
+      "spearman_with_true_failing_share": -0.0058,
+      "flagged_forks": 0.0519,
+      "flagged_non_forks": 0.0,
+      "per_layout_spearman": {
+       "A": -0.137,
+       "B": 0.113,
+       "C": 0.029,
+       "D": 0.301,
+       "E": -0.324
+      }
+     },
+     "edit_gate": {
+      "tested": 4,
+      "fail_share_original": 0.2969,
+      "fail_share_edited": 0.2812,
+      "p_edited_lower": 0.5,
+      "per_layout (n, original, edited)": {
+       "D": [
+        4,
+        0.2969,
+        0.2812
+       ]
+      }
+     },
+     "smoke": {
+      "policy": {
+       "success": 295,
+       "fail": 77
+      },
+      "filter": {
+       "success": 295,
+       "fail": 77
+      },
+      "prevented": 0,
+      "caused": 0,
+      "p_fewer": 1.0,
+      "edits_per_episode": 0.1,
+      "per_layout_failures": {
+       "A": [
+        12,
+        12
+       ],
+       "B": [
+        11,
+        11
+       ],
+       "C": [
+        9,
+        9
+       ],
+       "D": [
+        13,
+        13
+       ],
+       "E": [
+        32,
+        32
+       ]
+      }
+     }
+    }
+   },
+   "verdict": "check 1 (label): 0.54 within lowering (ceiling 0.95). Check 2 offline PASSES clearly: within-lowering Spearman of the margin with the true failing share image 0.39 vs blind -0.01; AUROC for forks 0.75 vs 0.59; image flags 61% of fork and 20% of non-fork lowerings, blind 5% / 0%. Check 2 closed loop: image 73, blind 77, policy 77 failures of 300 episodes; technically fewer, not significant (p 0.24). Step 3 (scaling, 1500-episode test) not started: the closed-loop effect is too small.",
+   "reading": "on varied scenes the filter uses the image and the blind one cannot do anything; the remaining limit is the action: one shift <= 1 cm, 0.65 edited chunks per episode, and the edit gate shows little help where gaps are tight (A 24.7 -> 24.3%, E 51.7 -> 48.3% failing copies)."
   }
  },
  "replan_error_model_result": {
