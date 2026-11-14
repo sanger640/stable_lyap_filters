@@ -3753,5 +3753,22 @@
    "ceiling under the shift model (before)": 0.491
   },
   "not verified": "the agent's CPU agreement and re-plan fidelity reports were not delivered (50 CPU reference files exist in labels_replan_cpu_ref, unchecked)"
+ },
+ "jenga_filter_vary": {
+  "registered": "2026-11-14 00:05 EST",
+  "user": "2026-11-14: stop the 5 cm margin-only run and run the Jenga filter on the varied scenes, no 1 cm limit",
+  "what the Jenga filter is (FINDINGS TO2x / N1M, lfc000)": "every world-model step (2 commands, 0.4 s): the policy's own commands, imagined through the world model, a learned reachability value read at the result, check V(end) >= (1 - gamma) V(now), gradient edit of the commands through world model and value if it fails; no fallback",
+  "this run": {
+   "world model": "model_PNP retrained on the varied play data (1000 states per layout x 8 futures, train episodes 110000-110179, val 110180-110199), 15000 steps, gate W as before",
+   "failure set": "the varied-scene chunk margin (Warp re-plan labels, taxonomy v1); the 5 cm version (training shifts up to 5 cm) because the edit is not bounded",
+   "value": "fitted value iteration through the retrained world model on the 9410 varied play decisions: V = max over 8 chunk shifts (none + 7 random within 5 cm) of [0.2 m + 0.8 min(m, V(z'))]; a chunk-level value, read at the end of the remaining chunk",
+   "check and edit": "every 0.4 s inside the chunk: latent of the current image; remaining planned commands imagined under 8 noisy executions; Q = soft-min of V at the chunk's end; pass if Q >= (1 - gamma) V(now); else Adam on a per-command xyz offset of every remaining command, NO bound, with a small size penalty (1e-3 per (1 cm)^2) to prefer the smallest change; first passing iterate or the best; no fallback",
+   "gamma": "label-free: the check fails on 7.4% of the driver's own chunks on the held-out play episodes",
+   "differences from the Jenga run, stated": "value by fitted iteration over chunk shifts instead of SAC; value read at the chunk's end, the check repeated every 0.4 s on the remaining chunk; deterministic world model with execution noise only (no latent start noise)"
+  },
+  "control": "the same filter with a blind value (image features zeroed in V; margin and world model unchanged)",
+  "readouts": "gate W; value by phase; within-lowering AUROC / Spearman of the check score vs the truth on gatev; edit gate per layout (driver's vs edited chunk, 16 copies); closed loop 300 episodes seeds 130000+ against the existing policy run (77 failures / 295 successes) and the 1 cm margin-only filter (73)",
+  "kept running": "the 5 cm Warp labels (labels_vary_play_wide): the margin-only 5 cm arm was stopped as asked, the labels are needed for the 5 cm margin used here",
+  "code": "eval/pnp_jf.py, scripts/run_pnp_jf.sh; WM data under results/program_b/pnp_vary"
  }
 }

@@ -35,7 +35,7 @@ SEED = 20261900
 NOISE = float(os.environ.get("PNP_NOISE", 1.0))                       # 1x everywhere in stage 1
 K = 8
 N_TRAIN, N_VAL = int(os.environ.get("PNP_N_TRAIN", 1000)), int(os.environ.get("PNP_N_VAL", 60))      # per configuration
-TRAIN_TAG, VAL_FROM = "play", int(os.environ.get("PNP_VAL_FROM", 83270))   # record play 83000 300: episodes >= 83270 are val
+TRAIN_TAG, VAL_FROM = os.environ.get("PNP_TRAIN_TAG", "play"), int(os.environ.get("PNP_VAL_FROM", 83270))   # record play 83000 300: episodes >= 83270 are val
 STEPS = int(os.environ.get("PNP_STEPS", 15000))
 COPIES = 32
 WORKERS = int(os.environ.get("PNP_WORKERS", 10))                     # GPU pool (rendering + DINOv2)
