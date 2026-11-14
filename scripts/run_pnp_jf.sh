@@ -13,8 +13,8 @@ for s in select data "train PNP 0" wgate; do
   [ -f $R/wm_${s%% *}.done ] && continue
   say "wm $s start"; env $WMENV $PY eval/pnp_wm.py $s >> $R/wm_${s%% *}.log 2>&1 || { say "wm $s FAILED"; exit 1; }; touch $R/wm_${s%% *}.done; say "wm $s done"
 done
-export PNP_VARY=1 PNP_VIEWS=current JF_WIDE=1
-say "margin_sac start"; $PY eval/pnp_jf.py margin_sac >> $R/margin_sac.log 2>&1 || { say "margin_sac FAILED"; exit 1; }; say "margin_sac done"
+export PNP_VARY=1 PNP_VIEWS=current JF_WIDE=1 JF_UPDATES=${JF_UPDATES:-20000}   # go / no-go value length (fast-iteration rule); 60000 for the registered result
+[ -f $R/margin_sac.done ] || { say "margin_sac start"; $PY eval/pnp_jf.py margin_sac >> $R/margin_sac.log 2>&1 || { say "margin_sac FAILED"; exit 1; }; touch $R/margin_sac.done; say "margin_sac done"; }
 for B in 0 1; do
   T=jf_sac; [ $B = 1 ] && T=jf_sac_blindV
   ( export JF_BLIND=$B; say "$T sac start"; $PY eval/pnp_jf.py sac && say "$T sac done" && $PY eval/pnp_jf.py calib && $PY eval/pnp_jf.py gates && PNP_ARM=chunk $PY eval/pnp_jf.py run vary_${T}_smoke 130000 60 6 && $PY eval/pnp_jf.py compare vary_smoke_policy vary_${T}_smoke smoke_vs_policy ) >> $R/$T.log 2>&1 || { say "$T FAILED"; exit 1; }
