@@ -20,8 +20,8 @@ import pnp_undo as U  # noqa: E402
 import pnp_wm as W  # noqa: E402
 
 assert P.VARY, "run with PNP_VARY=1"
-PLAY, GATE = W.V1 / "labels_vary_play", W.V1 / "labels_vary_gate32"
-C1.MARGIN = W.V1 / "lsf" / f"margin_vary_{PVW.TAG}.pt"
+PLAY, GATE = W.V1 / ("labels_vary_play_wide" if C1.WIDE else "labels_vary_play"), W.V1 / "labels_vary_gate32"
+C1.MARGIN = W.V1 / "lsf" / f"margin_vary_{PVW.TAG}{'_wide' if C1.WIDE else ''}.pt"   # PNP_WIDE=1: edits and training shifts up to 5 cm
 W.RES = PVW.BASE_RES / "vary" / PVW.TAG; W.RES.mkdir(parents=True, exist_ok=True)
 
 

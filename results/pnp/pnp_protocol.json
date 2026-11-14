@@ -3712,6 +3712,14 @@
    },
    "verdict": "check 1 (label): 0.54 within lowering (ceiling 0.95). Check 2 offline PASSES clearly: within-lowering Spearman of the margin with the true failing share image 0.39 vs blind -0.01; AUROC for forks 0.75 vs 0.59; image flags 61% of fork and 20% of non-fork lowerings, blind 5% / 0%. Check 2 closed loop: image 73, blind 77, policy 77 failures of 300 episodes; technically fewer, not significant (p 0.24). Step 3 (scaling, 1500-episode test) not started: the closed-loop effect is too small.",
    "reading": "on varied scenes the filter uses the image and the blind one cannot do anything; the remaining limit is the action: one shift <= 1 cm, 0.65 edited chunks per episode, and the edit gate shows little help where gaps are tight (A 24.7 -> 24.3%, E 51.7 -> 48.3% failing copies)."
+  },
+  "amendment2_wide": {
+   "registered": "2026-11-13 23:46 EST",
+   "user": "2026-11-13: 'i thought we were already doing large edit range do that'",
+   "change": "the varied-scene image arm with edits up to 5 cm (training shifts: driver's chunk + 2 within 1.5 cm + 3 within 5 cm, Warp re-plan labels, taxonomy v1); everything else as the 1 cm run",
+   "arms": "image 5 cm (and blind 5 cm as the control); the policy run is repeated on the same seeds 130000+",
+   "readouts": "within-lowering Spearman and AUROC vs the truth, edit gate per layout, closed loop 300 episodes failures and successes (50 mm tolerance)",
+   "decision rule": "if the image 5 cm arm cuts closed-loop failures clearly (paired p < 0.05 vs the policy) without losing more than 5 points of success, scale up (more play data) and run the 1500-episode registered test; otherwise report"
   }
  },
  "replan_error_model_result": {
