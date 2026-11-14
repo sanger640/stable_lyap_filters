@@ -34,7 +34,8 @@ def cpu_shim(config, xml):
     bodies = [m.body(n).id for n in ("obj",) + tuple(f"n{i}" for i in range(len(P.CFG[config]["nb"])))]
     return types.SimpleNamespace(mj=mujoco, model=m, data=d, config=config, bodies=bodies, obj=bodies[0], table_id=m.body("table").id,
                                  fingers=[m.body(n).id for n in ("left_finger", "right_finger")], site=m.site("attachment_site").id,
-                                 target=np.zeros(3), orientation=np.zeros(4), gripper=110.0, T=np.zeros(3))
+                                 target=np.zeros(3), orientation=np.zeros(4), gripper=110.0, T=np.zeros(3),
+                                 clear=P.clearance(config))          # clear: pnp_task.Expert reads the layout from it (PnpSim's default)
 
 
 def quat2mat(q):
