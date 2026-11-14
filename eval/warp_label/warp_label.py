@@ -40,7 +40,7 @@ FORBIDDEN = ("labels_chunk", "labels_chunk_wide", "labels_chunk_gt", "labels_chu
 _G = {}
 
 
-def _init(wide, xmls, copies=None, tag=None, error_model="shift", plain=False):
+def _init(wide, xmls, copies=None, tag=None, error_model="shift", plain=False, random_moves=0):
     if copies:                                     # more noisy futures per move (2026-11-13); the first 16 draws stay those of the 16-copy labels
         import pnp_undo as U
         U.N = int(copies)
@@ -51,7 +51,7 @@ def _init(wide, xmls, copies=None, tag=None, error_model="shift", plain=False):
     import pnp_chunk as C
     import uncertainty_monitor_dev as um
     assert C.WIDE == bool(wide)
-    _G.update(xmls=xmls, sims={}, runs={}, snippets=np.load(um.BENCH)["snippets"], wide=wide, tag=tag, error_model=error_model, plain=plain)
+    _G.update(xmls=xmls, sims={}, runs={}, snippets=np.load(um.BENCH)["snippets"], wide=wide, tag=tag, error_model=error_model, plain=plain, random_moves=int(random_moves or 0))
 
 
 def seed_seq(tag, config, e, k):
@@ -104,12 +104,18 @@ def prep(key):
             es.append(W.perception_shift(sim, np.random.default_rng(seed))); chs.append(plan[1:9].copy())
         dd = sim.data; seeds.append(seed); js.append(j); nzs.append(np.asarray(nz, np.float32)[:8])
         qpos.append(dd.qpos.copy()); qvel.append(dd.qvel.copy()); ctrl.append(dd.ctrl.copy()); warm.append(dd.qacc_warmstart.copy()); tm.append(dd.time)
+    moves = None
+    if _G.get("random_moves"):                     # --random-moves R (2026-11-14, SAC value coverage): move 0 = the copy's driver chunk, moves 1..R = random
+        R = _G["random_moves"]; rr = np.random.default_rng([C.SEED, 99, P.CONFIGS.index(config), e, k])          # chunks from the start target: 8 steps,
+        steps = rr.uniform(-0.01, 0.01, (R, 8, 3)).astype(np.float32)                                         # each <= 1 cm per axis (the policy's own range)
+        moves = np.concatenate([plan[0][:3] + np.cumsum(steps, 1), np.full((R, 8, 1), plan[0][3], np.float32)], 2).astype(np.float32)
+        d = np.zeros((1 + R, 3), np.float32)       # no shifts; same per-copy draws as above (perception / snippet)
     held = bool(P.held(sim))                       # the object is in the gripper at the start of the chunk (restored, last copy)
     hold = P.hold_action(sim)                      # float32 [restored target, +-1 for the gripper state]
     return dict(key=key, d=d, plan=plan, phase=str(S["phase"][i]), fail0=bool(S["fail0"][i]), seeds=np.array(seeds), js=np.array(js),
                 nz=np.array(nzs), qpos=np.array(qpos), qvel=np.array(qvel), ctrl=np.array(ctrl), warm=np.array(warm), time=np.array(tm),
                 hold=hold, held=held, gripper=float(sim.gripper), orientation=np.array(sim.orientation), shifts=np.array(es),
-                chunks=np.array(chs), replan=replan, plain=bool(_G.get("plain")))
+                chunks=np.array(chs), replan=replan, plain=bool(_G.get("plain")), moves=moves)
 
 
 def actions_for(st):
@@ -123,7 +129,7 @@ def actions_for(st):
     A[:, 0, :, :3] = st["hold"][:3]
     for n in range(N):                                                  # the copy's own chunk: the recorded one (shift) or its re-plan
         for k in range(K):
-            ch = C.shifted(st["chunks"][n], d[k])
+            ch = C.shifted(st["chunks"][n], d[k]) if k == 0 or st.get("moves") is None else st["moves"][k - 1]
             a = ch.copy(); a[:, :3] -= st["nz"][n]                      # float32, as a[:3] -= nz[j]
             A[n, 1 + k, :8] = a; A[n, 1 + k, 8:15] = ch[-2::-1]; A[n, 1 + k, 15] = start; A[n, 1 + k, 16:, :3] = start[:3]
         if st["plain"]:                                                 # move 0 as pnp_wm.truth_job runs it: chunk with the snippet, then hold where it ended
@@ -178,7 +184,7 @@ def write(out_dir, st, res):
     import pnp_chunk as C
     import pnp_undo as U
     u = res["u"]; moved = u.astype(np.float32) > U.TOL
-    out = out_dir / C.label_file(st["key"]).name; tmp = out.with_suffix(".tmp.npz"); extra = {}
+    out = out_dir / C.label_file(st["key"]).name; tmp = out.with_suffix(".tmp.npz"); extra = {} if st.get("moves") is None else {"moves": st["moves"]}
     if st["replan"]:                               # chunk stays the RECORDED chunk; chunks = each copy's re-planned (unshifted) one
         extra.update(chunks=st["chunks"].astype(np.float32), seeds=st["seeds"].astype(np.int64), snippet=st["js"].astype(np.int64), error_model="replan")
     if res.get("plain_pose") is not None:          # move 0, chunk + 30-command hold, no undo: end poses (N, objects, 7) and pnp_task.failure per copy
@@ -194,12 +200,13 @@ def main():
     ap.add_argument("--tag", help="runs/<tag> to read the states from (default play); other tags use their own rng stream; keys 'all' = every decision of the tag")
     ap.add_argument("--error-model", choices=("shift", "replan"), default="shift", help="shift: recorded chunk, objects moved by the perception draw (pnp_chunk); "
                     "replan: world as recorded, the driver re-plans the chunk from the perception draw (pnp_wm.truth_job); needs --out")
+    ap.add_argument("--random-moves", type=int, default=0, help="moves 1..R = random chunks (8 steps <= 1 cm per axis from the start target, gripper held) instead of shifts")
     ap.add_argument("--plain", action="store_true", help="one more branch per copy: move 0 + 30-command hold without the undo -> plain_pose, plain_fail")
     a = ap.parse_args(); t0 = time.time()
     import multiprocessing as mp
     import keys as KY
     import warp_sim as WS
-    xmls = WS.scene_xmls(); _init(a.wide, xmls, a.copies, a.tag, a.error_model, a.plain)
+    xmls = WS.scene_xmls(); _init(a.wide, xmls, a.copies, a.tag, a.error_model, a.plain, a.random_moves)
     import pnp_chunk as C
     import pnp_task as P
     import pnp_undo as U
@@ -209,12 +216,12 @@ def main():
     assert out_dir.resolve().name not in FORBIDDEN, f"refusing to write into {out_dir}"
     out_dir.mkdir(parents=True, exist_ok=True)
     keys = tag_keys(a.tag) if a.tag not in (None, "play") and a.keys == "all" else KY.parse(a.keys); todo = [k for k in keys if a.overwrite or not (out_dir / C.label_file(k).name).exists()]
-    K = 1 + (5 if a.wide else C.K_SHIFT); n_state = U.N * (1 + K + int(a.plain)); per_batch = a.worlds // n_state; nworld = per_batch * n_state
+    K = 1 + (a.random_moves if a.random_moves else 5 if a.wide else C.K_SHIFT); n_state = U.N * (1 + K + int(a.plain)); per_batch = a.worlds // n_state; nworld = per_batch * n_state
     print(f"{len(keys)} keys, {len(todo)} to do; error model {a.error_model}{' + plain branch' if a.plain else ''}, {'wide' if a.wide else 'default'} shifts, K = {K} chunks x {U.N} copies -> {n_state} worlds per state, "
           f"{per_batch} states ({nworld} worlds) per batch -> {out_dir}", flush=True)
     stats = dict(states=0, batches=0, t_gpu=0.0, t_wait_prep=0.0, t_write=0.0, t_setup=0.0, max_nefc=0, per_layout={})
     todo.sort(key=lambda k: (k[1], k[0], k[2]))
-    with mp.get_context("spawn").Pool(a.procs, initializer=_init, initargs=(a.wide, xmls, a.copies, a.tag, a.error_model, a.plain)) as pool:
+    with mp.get_context("spawn").Pool(a.procs, initializer=_init, initargs=(a.wide, xmls, a.copies, a.tag, a.error_model, a.plain, a.random_moves)) as pool:
         it = pool.imap(prep, todo, chunksize=8); pos = 0
         for config in P.CONFIGS:
             n_c = sum(k[1] == config for k in todo)

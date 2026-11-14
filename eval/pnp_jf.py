@@ -26,13 +26,14 @@ import pnp_views as PVW  # noqa: E402
 import pnp_chunk as C1  # noqa: E402
 import pnp_task as P  # noqa: E402
 import pnp_wm as W  # noqa: E402
+import pnp_tax as T_  # noqa: E402
 
 WIDE, BLIND = os.environ.get("JF_WIDE") == "1", os.environ.get("JF_BLIND") == "1"
 if WIDE:                                           # the 5 cm margin: its shift input is scaled by 5 cm
     C1.MARGIN, C1.D_SCALE = W.V1 / "lsf" / "margin_vary_current_wide.pt", 0.05
 CAND = 0.05 if WIDE else 0.015
 WM_FILE = ROOT / "results/program_b/pnp_vary/model/model_PNP.pt"
-TAG = "jf" + ("_wide" if WIDE else "") + ("_blindV" if BLIND else "")
+TAG = "jf" + ("_wide" if WIDE else "") + ("_blindV" if BLIND else "") + ("_fit" if os.environ.get("JF_VALUE", "sac") == "fit" else "")
 VALUE = W.V1 / "lsf" / f"value_{TAG}.pt"
 GV, NOISE_N, TARGET_SHARE, SEED, VAL_FROM = 0.8, 8, 0.074, 20261114, 110180
 W.RES = PVW.BASE_RES / "jf" / TAG; W.RES.mkdir(parents=True, exist_ok=True)
@@ -195,6 +196,186 @@ def episode(config, seed, M=None, settle=20):
             "chunks_intervened": sum(x["intervened"] for x in log), "edit_mm_total": round(sum(x["edit_mm"] for x in log), 1), "filter": f"FilterJF:{TAG}", "log": log}
 
 
+# ------------------------------------------------------------------------------------------------ SAC value, as Jenga (2026-11-14, user)
+RAND = W.V1 / "labels_vary_play_rand"
+MARGIN_SAC = W.V1 / "lsf" / "margin_jf_sac.pt"
+SAC_FILE = W.V1 / "lsf" / f"value_{TAG}_sac.pt"
+DD, MAX_STEP, HORIZON, ALEA, UPDATES = 24, 0.01, 8, 8, int(os.environ.get("JF_UPDATES", 60000))
+
+
+def margin_sac(epochs=40):
+    """the failure margin for SAC: m(z, g, chunk, shift) trained on the driver's chunk + 5 shifts (5 cm labels), 3 random chunks per
+    state (random-move labels), and hold; target tanh(1.5 - 16 r), taxonomy v1, re-plan error model"""
+    import torch
+    D = PV.table("playv"); zi, G, C, Dd, R, E = [], [], [], [], [], []
+    for n in range(len(D["ep"])):
+        key = (int(D["ep"][n]), P.CONFIGS[D["config"][n]], int(D["k"][n])); g = D["g"][n].astype(np.float32)
+        Lw = np.load(W.V1 / "labels_vary_play_wide" / C1.label_file(key).name); ch = Lw["chunk"].astype(np.float32)
+        for d, rr in zip(Lw["d"], T_.unsafe_share(Lw)):
+            zi.append(n); G.append(g); C.append(ch); Dd.append(d); R.append(rr); E.append(key[0])
+        Lr = np.load(RAND / C1.label_file(key).name); rr = T_.unsafe_share(Lr)
+        for j, mv in enumerate(Lr["moves"]):
+            zi.append(n); G.append(g); C.append(mv.astype(np.float32)); Dd.append(np.zeros(3, np.float32)); R.append(rr[1 + j]); E.append(key[0])
+        zi.append(n); G.append(g); C.append(np.tile(g[None], (8, 1))); Dd.append(np.zeros(3, np.float32)); R.append(0.0); E.append(key[0])
+    zi, R, E = np.array(zi), np.array(R, np.float32), np.array(E); tgt = np.tanh(1.5 - 16 * R); val = E >= VAL_FROM
+    dev = "cuda"; torch.manual_seed(0); m = PVW.net(1).to(dev); opt = torch.optim.AdamW(m.parameters(), 3e-4, weight_decay=1e-4)
+    Tt_ = lambda a: torch.as_tensor(np.asarray(a), dtype=torch.float32, device=dev); Zt = torch.as_tensor(D["z"], device=dev); zit = torch.as_tensor(zi, device=dev)
+    Gt, Ct, Dt, Tt = Tt_(np.stack(G)), Tt_(np.stack(C)), Tt_(np.stack(Dd)), Tt_(tgt); tr, va = np.flatnonzero(~val), np.flatnonzero(val); f = lambda i: m([Zt[zit[i]]], Gt[i], Ct[i], Dt[i])
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, epochs * (len(tr) // 256 + 1)); best = (1e9, None, None)
+    for ep in range(epochs):
+        m.train(); perm = np.random.default_rng(ep).permutation(tr)
+        for b in range(0, len(perm), 256):
+            i = torch.as_tensor(perm[b:b + 256], device=dev); loss = ((f(i) - Tt[i]) ** 2).mean(); opt.zero_grad(); loss.backward(); opt.step(); sched.step()
+        m.eval()
+        with torch.no_grad():
+            pv = torch.cat([f(i) for i in torch.as_tensor(va, device=dev).split(1024)]).cpu().numpy()
+        mse = float(((pv - tgt[va]) ** 2).mean())
+        if mse < best[0]:
+            best = (mse, {k: v.detach().cpu().clone() for k, v in m.state_dict().items()}, pv)
+    out = {"time": W.now(), "rows": int(len(R)), "unsafe_share": round(float((R >= 2 / 16).mean()), 4), "val_auroc_unsafe": W.auroc(R[va] >= 2 / 16, -best[2]), "best_val_mse": round(best[0], 4)}
+    torch.save({"state": best[1]}, MARGIN_SAC); (W.RES / "margin_sac.json").write_text(json.dumps(out, indent=1)); print(json.dumps(out), flush=True)
+
+
+def sac_nets():
+    """Jenga's UNISafe-style SAC nets (lsf.sac_nets) with a chunk action: 8 commands x xyz (24 numbers), each step <= MAX_STEP"""
+    import torch
+    from torch import nn
+
+    def mlp(i, o, h=512, n=3):
+        layers, d = [], i
+        for _ in range(n):
+            layers += [nn.Linear(d, h), nn.ReLU()]; d = h
+        return nn.Sequential(*layers, nn.Linear(d, o))
+
+    def Trunk():
+        return nn.Sequential(nn.Conv2d(8, 32, 3, 2, 1), nn.ReLU(), nn.Conv2d(32, 64, 3, 2, 1), nn.ReLU(), nn.Conv2d(64, 64, 3, 2, 1), nn.ReLU(), nn.Flatten())
+
+    def feat(t, z):
+        return t(z.float().permute(0, 3, 1, 2)) * (0.0 if BLIND else 1.0)
+
+    class QNet(nn.Module):
+        def __init__(self):
+            super().__init__(); self.t = Trunk(); self.m = mlp(1024 + 4 + DD, 1)
+
+        def forward(self, z, g, d):
+            return self.m(torch.cat([feat(self.t, z), g, d], 1)).squeeze(1)
+
+    class SACActor(nn.Module):
+        def __init__(self):
+            super().__init__(); self.t = Trunk(); self.m = mlp(1024 + 4, 2 * DD)
+
+        def dist(self, z, g):
+            mu, ls = self.m(torch.cat([feat(self.t, z), g], 1)).chunk(2, 1); return mu, ls.clamp(-5, 2)
+
+        def sample(self, z, g):
+            mu, ls = self.dist(z, g); u = mu + ls.exp() * torch.randn_like(mu); d = torch.tanh(u)
+            return d, (-0.5 * ((u - mu) / ls.exp()) ** 2 - ls - 0.9189385).sum(1) - torch.log(1 - d.pow(2) + 1e-6).sum(1)
+
+        def mean(self, z, g):
+            return torch.tanh(self.dist(z, g)[0])
+    return QNet, SACActor
+
+
+def chunk_from_d(g, d):
+    """normalised action (B, 24) from the current target g (B, 4) -> absolute chunk (B, 8, 4), gripper held"""
+    import torch
+    xyz = g[:, None, :3] + torch.cumsum(d.view(-1, 8, 3) * MAX_STEP, 1)
+    return torch.cat([xyz, g[:, None, 3:].expand(-1, 8, 1)], 2)
+
+
+def d_from_chunk(g, ch):
+    """inverse of chunk_from_d (clipped to the actor's range): absolute chunk (B, 8, 4) -> (B, 24)"""
+    import torch
+    steps = torch.diff(torch.cat([g[:, None, :3], ch[:, :, :3]], 1), dim=1) / MAX_STEP
+    return steps.clamp(-1, 1).reshape(len(g), DD)
+
+
+def sac():
+    """Jenga's stage_sac recipe (eval/lsf.py) in the retrained world model's imagination, chunk actions: margin l = the failure
+    margin of THIS transition's action (LSF_MARGIN_MODE=irr, no uncertainty term), ALEA = 8 noisy executions per imagined step,
+    keep the worst (lowest target value), twin critics, entropy term, learned alpha (target entropy -24), gamma 0.85 -> 0.9999
+    (period 4000 updates, decay 0.95), episodes of 8 chunks truncated as terminal, lr 1e-4, tau 0.005, 4 updates per step"""
+    import copy
+    import lookahead_check as la
+    import torch
+    import uncertainty_monitor_dev as um
+    dev = "cuda"; torch.manual_seed(SEED); rng = np.random.default_rng(SEED); mdl = world_model(); QNet, SACActor = sac_nets()
+    M = PVW.net(1).to(dev); M.load_state_dict(torch.load(MARGIN_SAC, map_location=dev)["state"]); M.eval()
+    for q in M.parameters():
+        q.requires_grad_(False)
+    q1, q2, A = QNet().to(dev), QNet().to(dev), SACActor().to(dev); q1t, q2t = copy.deepcopy(q1), copy.deepcopy(q2)
+    oq = torch.optim.Adam(list(q1.parameters()) + list(q2.parameters()), lr=1e-4); oa = torch.optim.Adam(A.parameters(), lr=1e-4)
+    log_alpha = torch.zeros(1, device=dev, requires_grad=True); oal = torch.optim.Adam([log_alpha], lr=1e-4)
+    D = PV.table("playv"); tr = np.flatnonzero(D["ep"] < VAL_FROM); R_z, R_g = D["z"][tr], D["g"][tr].astype(np.float32)
+    snip = torch.as_tensor(np.stack([la.noise_for(np.load(um.BENCH)["snippets"], j)[:8] for j in range(64)]) * W.NOISE, dtype=torch.float32, device=dev)
+    cap, envs, batch = 300_000, 256, 512
+    buf = {"z": torch.zeros(cap, 28, 28, 8, dtype=torch.float16, device=dev), "g": torch.zeros(cap, 4, device=dev), "d": torch.zeros(cap, DD, device=dev),
+           "z2": torch.zeros(cap, 28, 28, 8, dtype=torch.float16, device=dev), "g2": torch.zeros(cap, 4, device=dev), "l": torch.zeros(cap, device=dev), "done": torch.zeros(cap, dtype=torch.bool, device=dev)}
+    n, ptr, upd, log = 0, 0, 0, []
+    zero3 = torch.zeros(envs, 3, device=dev)
+    while upd < UPDATES:
+        i = rng.choice(len(R_z), envs); z = torch.as_tensor(R_z[i], device=dev).float(); g = torch.as_tensor(R_g[i], device=dev)
+        for t in range(HORIZON):
+            with torch.no_grad():
+                d, _ = A.sample(z, g); ch = chunk_from_d(g, d); l = M([z], g, ch, zero3); g2 = ch[:, -1]
+                nz = snip[torch.as_tensor(rng.integers(64, size=(ALEA, envs)), device=dev)]                    # (ALEA, envs, 8, 3)
+                ex = ch[None].repeat(ALEA, 1, 1, 1).clone(); ex[..., :3] = ex[..., :3] - nz
+                zz = roll(mdl, z.repeat(ALEA, 1, 1, 1), ex.flatten(0, 1)).view(ALEA, envs, 28, 28, 8)
+                da = A.mean(zz.flatten(0, 1), g2.repeat(ALEA, 1)); vv = torch.minimum(q1t(zz.flatten(0, 1), g2.repeat(ALEA, 1), da), q2t(zz.flatten(0, 1), g2.repeat(ALEA, 1), da)).view(ALEA, envs)
+                z2 = zz[vv.argmin(0), torch.arange(envs, device=dev)]                                           # the worst noisy execution
+                k = torch.arange(ptr, ptr + envs, device=dev) % cap
+                buf["z"][k], buf["g"][k], buf["d"][k], buf["z2"][k], buf["g2"][k], buf["l"][k] = z.half(), g, d, z2.half(), g2, l
+                buf["done"][k] = t == HORIZON - 1; ptr = (ptr + envs) % cap; n = min(n + envs, cap); z, g = z2, g2
+            for _ in range(4):
+                gam = 0.9999 - (0.9999 - 0.85) * 0.95 ** (upd // 4000); alpha = float(log_alpha.exp())
+                j = torch.as_tensor(rng.integers(0, n, batch), device=dev); zb, gb, db, z2b, g2b, lb, dn = (buf[x][j] for x in ("z", "g", "d", "z2", "g2", "l", "done"))
+                with torch.no_grad():
+                    d2, lp2 = A.sample(z2b, g2b); vn = torch.minimum(q1t(z2b, g2b, d2), q2t(z2b, g2b, d2)) - alpha * lp2
+                    y = torch.where(dn, lb, gam * torch.minimum(lb, vn) + (1 - gam) * lb)
+                lq = ((q1(zb, gb, db) - y) ** 2).mean() + ((q2(zb, gb, db) - y) ** 2).mean(); oq.zero_grad(); lq.backward(); oq.step()
+                dn_, lp = A.sample(zb, gb); la_ = (alpha * lp - torch.minimum(q1(zb, gb, dn_), q2(zb, gb, dn_))).mean(); oa.zero_grad(); la_.backward(); oa.step()
+                lal = -(log_alpha * (lp.detach() - DD).mean()); oal.zero_grad(); lal.backward(); oal.step()
+                with torch.no_grad():
+                    for net, tgt in ((q1, q1t), (q2, q2t)):
+                        for p_, pt in zip(net.parameters(), tgt.parameters()):
+                            pt.mul_(0.995).add_(0.005 * p_)
+                upd += 1
+                if upd % 2000 == 0:
+                    log.append({"update": upd, "gamma": round(gam, 4), "alpha": round(alpha, 4), "critic_loss": round(float(lq), 4), "l_mean": round(float(lb.mean()), 4), "l_fail_share": round(float((lb < 0).float().mean()), 4)})
+                    print(log[-1], flush=True)
+    torch.save({"algo": "sac", "q1": q1.state_dict(), "q2": q2.state_dict(), "actor": A.state_dict(), "blind": BLIND}, SAC_FILE)
+    (W.RES / "sac_log.json").write_text(json.dumps(log, indent=1))
+
+
+class SACValue:
+    """V(z, g) = min of the twin critics at the actor's mean action (lsf.ValueFn), as an nn-like callable"""
+
+    def __init__(self, dev="cuda"):
+        import torch
+        QNet, SACActor = sac_nets(); w = torch.load(SAC_FILE, map_location=dev)
+        self.q1, self.q2, self.a = QNet().to(dev).eval(), QNet().to(dev).eval(), SACActor().to(dev).eval()
+        self.q1.load_state_dict(w["q1"]); self.q2.load_state_dict(w["q2"]); self.a.load_state_dict(w["actor"])
+        for net in (self.q1, self.q2, self.a):
+            for q in net.parameters():
+                q.requires_grad_(False)
+
+    def __call__(self, z, g):
+        import torch
+        d = self.a.mean(z, g); return torch.minimum(self.q1(z, g, d), self.q2(z, g, d))
+
+
+if os.environ.get("JF_VALUE", "sac") == "sac":     # the filter reads the SAC value (the fitted-iteration value stays as a comparison: JF_VALUE=fit)
+    _orig_init = FilterJF.__init__
+
+    def _sac_init(self, dev="cuda", gamma=None):
+        import torch
+        import uncertainty_monitor_dev as um
+        self.t, self.dev = torch, dev; self.mdl = world_model(); self.V = SACValue(dev)
+        self.snip = np.load(um.BENCH)["snippets"]; self.rng = np.random.default_rng(SEED)
+        cf = W.RES / "calib.json"; self.gamma = gamma if gamma is not None else (json.loads(cf.read_text())["gamma"] if cf.exists() else 0.5)
+    FilterJF.__init__ = _sac_init
+
+
 # closed loop through pnp_chunk.run / compare (set at import time so spawned workers use this filter)
 C1.episode, C1.Monitor = episode, Monitor
 
@@ -236,4 +417,4 @@ def gates():
 
 if __name__ == "__main__":
     a = sys.argv[2:]
-    {"value": value, "calib": calib, "gates": gates, "run": lambda: C1.run(a[0], int(a[1]), int(a[2]), int(a[3]) if len(a) > 3 else 6), "compare": lambda: C1.compare(*a)}[sys.argv[1]]()
+    {"value": value, "margin_sac": margin_sac, "sac": sac, "calib": calib, "gates": gates, "run": lambda: C1.run(a[0], int(a[1]), int(a[2]), int(a[3]) if len(a) > 3 else 6), "compare": lambda: C1.compare(*a)}[sys.argv[1]]()

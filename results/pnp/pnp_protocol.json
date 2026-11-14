@@ -3769,6 +3769,15 @@
   "control": "the same filter with a blind value (image features zeroed in V; margin and world model unchanged)",
   "readouts": "gate W; value by phase; within-lowering AUROC / Spearman of the check score vs the truth on gatev; edit gate per layout (driver's vs edited chunk, 16 copies); closed loop 300 episodes seeds 130000+ against the existing policy run (77 failures / 295 successes) and the 1 cm margin-only filter (73)",
   "kept running": "the 5 cm Warp labels (labels_vary_play_wide): the margin-only 5 cm arm was stopped as asked, the labels are needed for the 5 cm margin used here",
-  "code": "eval/pnp_jf.py, scripts/run_pnp_jf.sh; WM data under results/program_b/pnp_vary"
+  "code": "eval/pnp_jf.py, scripts/run_pnp_jf.sh; WM data under results/program_b/pnp_vary",
+  "amendment1_sac": {
+   "registered": "2026-11-14 00:17 EST",
+   "user": "2026-11-14: 'yes switch to SAC like jenga'",
+   "value": "Jenga's stage_sac recipe (eval/lsf.py) in the retrained world model's imagination with a CHUNK action: actor = 8 commands x xyz (24 numbers, each step <= 1 cm, the policy's own speed range; gripper held); margin l = the failure margin of the transition's own action (mode irr, no uncertainty term, as Jenga's lfc runs); 8 noisy executions per imagined step, keep the worst (lowest target value); twin critics, entropy, learned alpha (target entropy -24), gamma 0.85 -> 0.9999, episodes of 8 chunks, 60000 updates, lr 1e-4, tau 0.005, 4 updates per imagined step. V(z, g) = min of the critics at the actor's mean action.",
+   "failure margin for SAC": "m(z, g, chunk, shift) trained on the driver's chunk + 5 shifts (5 cm labels) + 3 RANDOM chunks per state (new Warp labels, --random-moves 3: 8 steps <= 1 cm per axis from the start target, gripper held, execution noise only) + hold; so the actor's proposals are inside the margin's training range",
+   "filter": "unchanged: every 0.4 s, remaining chunk imagined under 8 noisy executions, soft-min of V at the end >= (1 - gamma) V(now), else unbounded gradient edit of every remaining command's xyz through world model and critics, no fallback",
+   "control": "the same with the critics' and actor's image features zeroed (blind value), run after the main arm",
+   "comparison kept": "the fitted-iteration value is not run now (JF_VALUE=fit reproduces it)"
+  }
  }
 }
