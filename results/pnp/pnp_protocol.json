@@ -3479,5 +3479,20 @@
   },
   "verdict": "check 2 NOT met: within-lowering Spearman with the true failing share image 0.246 vs blind 0.167 (+0.08, needed +0.10); closed loop image 55 vs blind 57 failures (policy 70). Both are worse than the earlier filters trained on the 1 cm label (34-40).",
   "reading": "the taxonomy label is more selective (it flags 64% of fork and 42% of non-fork lowerings; the old label flagged over 80% of both), so the filter edits fewer lowerings. The earlier 34-40 came largely from shifting almost every lowering by a learned offset, which the blind control already showed."
+ },
+ "scene_variation": {
+  "registered": "2026-11-13 22:21 EST",
+  "user_ok": "2026-11-13: 'i agree with this go ahead and also record dashboard videos of this variety for each task'",
+  "why": "in the five fixed layouts the block-to-neighbour geometry is the same in every episode (one tuned clearance, neighbours +-2 mm): the true risk of a lowering is hardly a function of the visible scene (exact geometry predicts it at 0.21), a blind filter nearly matches the image filter, and camera view / PCA / coverage / label changes made no difference",
+  "change (PNP_VARY=1)": "every episode draws a gap for EACH neighbour independently, uniform 0-25 mm (was one tuned clearance per layout: 5 / 9 / 4 / 12 / 11 mm); everything else in the scene and the driver is unchanged; the driver is told the episode's gaps as part of the task (where the object goes relative to the neighbours)",
+  "held fixed": "the five layouts as families, the scripted driver with sloppy play placements, 1x noise, taxonomy v1 label on Warp (shift error model for now; the re-plan model is being validated separately), current camera view, PCA-8, one shift <= 1 cm, no fallback, no world model or value, 50 mm placement tolerance",
+  "data (go / no-go size first)": "play: 200 seeds x 5 layouts = 1000 episodes (seeds 110000+), every decision labelled (16 futures); gate: 40 seeds x 5 layouts (120000+) with the 32-copy fork truth; closed loop: 60 seeds x 5 layouts (130000+)",
+  "checks, fixed in advance": {
+   "0 the premise": "on the gate lowerings, exact block-to-neighbour geometry predicts the true failing share clearly better than before (Spearman >= 0.5; it was 0.21) and better than the blind inputs",
+   "1 label": "within lowering, Spearman of the label's unsafe share with the true failing share (reported; it was 0.38)",
+   "2 image vs blind": "within-lowering Spearman of the margin with the true failing share: image above blind by >= 0.10; closed loop: the image filter has fewer side-effect failures than the blind filter, and fewer than the policy",
+   "3 only if 2 holds": "scale the play data, 1500-episode registered test (policy / image / blind), then the camera-view comparison again"
+  },
+  "code": "eval/pnp_task.py (VARY, gaps, offsets), eval/pnp_vary.py, scripts/run_pnp_vary.sh; results in results/pnp/vary/"
  }
 }
