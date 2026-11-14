@@ -3366,5 +3366,118 @@
   },
   "reading": "the taxonomy label reaches 0.38 where the ground-truth definition under the same error model reaches 0.49, so it is close to its ceiling in B-E (0.33-0.65 vs 0.54-0.64) and the 0.40 bar was set without knowing that ceiling. Layout A is off for both (label -0.08, ceiling 0.18): there the labels' error model (shift the world) does not reproduce what the driver does when it re-plans from a noisy perception.",
   "agent validation of the new label fields": "Warp vs CPU on 240 states: face identical 97.9%, each support bit 99.2-99.7%; the at-rest flag differs in layout D on CPU (the overhanging neighbour never settles there), cancelled by comparing with the same copy's hold branch"
+ },
+ "label_v3_image_vs_blind": {
+  "note": "run at the user's request ('lets do 3 and see') although check 1 narrowly missed its bar",
+  "arms": {
+   "current": {
+    "val_within_lowering_spearman_with_own_label": 0.809,
+    "gate_within_lowering": {
+     "decisions": 223,
+     "forks": 163,
+     "auroc_forks": 0.6879,
+     "spearman_with_true_failing_share": 0.2463,
+     "flagged_forks": 0.6442,
+     "flagged_non_forks": 0.4167,
+     "per_layout_spearman": {
+      "A": 0.155,
+      "B": 0.148,
+      "C": 0.297,
+      "D": 0.381,
+      "E": 0.211
+     }
+    },
+    "M2": [
+     0.1565,
+     0.0958
+    ],
+    "smoke_failures": [
+     70,
+     55
+    ],
+    "smoke_success": [
+     294,
+     295
+    ],
+    "edits_per_episode": 1.363,
+    "per_layout": {
+     "A": [
+      14,
+      20
+     ],
+     "B": [
+      13,
+      8
+     ],
+     "C": [
+      17,
+      7
+     ],
+     "D": [
+      10,
+      8
+     ],
+     "E": [
+      16,
+      12
+     ]
+    }
+   },
+   "current_blind": {
+    "val_within_lowering_spearman_with_own_label": 0.6988,
+    "gate_within_lowering": {
+     "decisions": 223,
+     "forks": 163,
+     "auroc_forks": 0.6509,
+     "spearman_with_true_failing_share": 0.1673,
+     "flagged_forks": 0.7178,
+     "flagged_non_forks": 0.4333,
+     "per_layout_spearman": {
+      "A": 0.199,
+      "B": -0.093,
+      "C": 0.194,
+      "D": -0.173,
+      "E": 0.385
+     }
+    },
+    "M2": [
+     0.226,
+     0.1976
+    ],
+    "smoke_failures": [
+     70,
+     57
+    ],
+    "smoke_success": [
+     294,
+     294
+    ],
+    "edits_per_episode": 0.727,
+    "per_layout": {
+     "A": [
+      14,
+      13
+     ],
+     "B": [
+      13,
+      8
+     ],
+     "C": [
+      17,
+      12
+     ],
+     "D": [
+      10,
+      10
+     ],
+     "E": [
+      16,
+      14
+     ]
+    }
+   }
+  },
+  "verdict": "check 2 NOT met: within-lowering Spearman with the true failing share image 0.246 vs blind 0.167 (+0.08, needed +0.10); closed loop image 55 vs blind 57 failures (policy 70). Both are worse than the earlier filters trained on the 1 cm label (34-40).",
+  "reading": "the taxonomy label is more selective (it flags 64% of fork and 42% of non-fork lowerings; the old label flagged over 80% of both), so the filter edits fewer lowerings. The earlier 34-40 came largely from shifting almost every lowering by a learned offset, which the blind control already showed."
  }
 }
