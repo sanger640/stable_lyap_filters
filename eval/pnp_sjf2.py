@@ -16,8 +16,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pnp_sjf as J  # noqa: E402
 
-TAG = J.TAG.replace("sjf", "sjf2") + ("_switch" if os.environ.get("JF_MODE") == "switch" else ""); J.TAG = TAG; J.RES = J.BASE / TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
-J.WMF = J.SDIR / "wm_state_or.pt"; _T0 = TAG.replace("_switch", ""); J.MARGIN = J.SDIR / f"margin_{_T0.split('_s')[0]}.pt"; J.SACF = J.SDIR / f"value_{_T0}.pt"   # the switch baseline reuses the trained models
+TAG = J.TAG.replace("sjf", "sjf2") + ("_switch" if os.environ.get("JF_MODE") == "switch" else "") + ("_c8" if os.environ.get("JF_CHECK") == "chunk" else ""); J.TAG = TAG; J.RES = J.BASE / TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
+J.WMF = J.SDIR / "wm_state_or.pt"; _T0 = TAG.replace("_switch", "").replace("_c8", ""); J.MARGIN = J.SDIR / f"margin_{_T0.split('_s')[0]}.pt"; J.SACF = J.SDIR / f"value_{_T0}.pt"   # the switch baseline reuses the trained models
 NO = J.NO
 _orig_toknet = J.toknet
 
@@ -107,7 +107,8 @@ def d_policy(x, cmds):
     return steps.clamp(-1, 1).flatten(1)
 
 
-MODE, EPS = os.environ.get("JF_MODE", "edit"), float(os.environ.get("JF_EPS", 0.0))      # switch: the original least-restrictive switch baseline
+MODE, EPS = os.environ.get("JF_MODE", "edit"), float(os.environ.get("JF_EPS", 0.0))
+CHECK = os.environ.get("JF_CHECK", "step")          # step: every 2 commands (0.2 s); chunk: once per chunk (0.8 s), option b only (user 2026-11-15: test both)      # switch: the original least-restrictive switch baseline
 
 
 class Filter2(J.Filter):
@@ -178,7 +179,7 @@ def episode(config, seed, M=None, settle=20):
         plan = ex.plan(sim); chunk = plan[:8].copy(); fail0 = P.failure(sim)[0]; row = {"chunk": c, "phase": ex.phase, "fail0": bool(fail0), "intervened": False, "edit_mm": 0.0, "checks": []}
         nz = snippets[rng.integers(len(snippets))] * W.NOISE
         for j in range(8):
-            if M is not None and j % 2 == 0:
+            if M is not None and (j % 2 == 0 if CHECK == "step" else j == 0):
                 seg = chunk[j:j + 2] if J.LABEL == "a" else chunk[j:]
                 a2, info = M.F.step(SD.state(sim), P.CONFIGS.index(config), seg); row["checks"].append(info)
                 if info["edited"]:
