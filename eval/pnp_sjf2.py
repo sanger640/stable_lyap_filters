@@ -16,8 +16,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pnp_sjf as J  # noqa: E402
 
-TAG = J.TAG.replace("sjf", "sjf2"); J.TAG = TAG; J.RES = J.BASE / TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
-J.WMF = J.SDIR / "wm_state_or.pt"; J.MARGIN = J.SDIR / f"margin_{TAG}.pt"; J.SACF = J.SDIR / f"value_{TAG}.pt"
+TAG = J.TAG.replace("sjf", "sjf2") + ("_switch" if os.environ.get("JF_MODE") == "switch" else ""); J.TAG = TAG; J.RES = J.BASE / TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
+J.WMF = J.SDIR / "wm_state_or.pt"; _T0 = TAG.replace("_switch", ""); J.MARGIN = J.SDIR / f"margin_{_T0}.pt"; J.SACF = J.SDIR / f"value_{_T0}.pt"   # the switch baseline reuses the trained models
 NO = J.NO
 _orig_toknet = J.toknet
 
@@ -107,10 +107,32 @@ def d_policy(x, cmds):
     return steps.clamp(-1, 1).flatten(1)
 
 
+MODE, EPS = os.environ.get("JF_MODE", "edit"), float(os.environ.get("JF_EPS", 0.0))      # switch: the original least-restrictive switch baseline
+
+
 class Filter2(J.Filter):
-    """check = min over the 8 noisy perceived states of Q(s_i, d_policy) > (1 - gamma) V(s); edit through Q"""
+    """check = min over the 8 noisy perceived states of Q(s_i, d_policy) > (1 - gamma) V(s); edit through Q.
+    JF_MODE=switch (baseline, user 2026-11-14): no edit; if min over the 8 of Q(s_i, d_policy) <= JF_EPS (0 = the failure boundary),
+    the safety actor's move (its mean, from the real state) replaces the policy's commands"""
 
     def step(self, x, config, a):
+        if MODE == "switch":
+            return self.switch(x, config, a)
+        return self._edit(x, config, a)
+
+    def switch(self, x, config, a):
+        t = self.t; X = t.as_tensor(np.asarray(x, np.float32)[None], device=self.dev); cfg = t.full((J.NOISE_N,), int(config), device=self.dev)
+        A0 = t.as_tensor(np.asarray(a, np.float32), device=self.dev)
+        with t.no_grad():
+            xs = J.perceive(X.repeat(J.NOISE_N, 1), self.rng); q0 = float(self.V.q(xs, cfg, d_policy(xs, A0[None].expand(J.NOISE_N, -1, -1))).min())
+            vnow = float(self.V(X, cfg[:1]))
+            if q0 > EPS:
+                return a, {"vnow": round(vnow, 4), "thr": EPS, "v0": round(q0, 4), "edited": False, "edit_mm": 0.0}
+            d = t.tanh(self.V.a(X, cfg[:1])[1].chunk(2, 1)[0]); mv = J.move_from_d(X, d)[0].cpu().numpy()
+        out = mv[:len(a)].astype(np.float32); out[:, 3] = np.asarray(a)[:, 3] if J.LABEL == "b" else out[:, 3]
+        return out, {"vnow": round(vnow, 4), "thr": EPS, "v0": round(q0, 4), "edited": True, "switched": True, "edit_mm": round(float(np.linalg.norm(out[:, :3] - np.asarray(a)[:, :3], axis=1).max()) * 1000, 2)}
+
+    def _edit(self, x, config, a):
         t = self.t; X = t.as_tensor(np.asarray(x, np.float32)[None], device=self.dev); cfg = t.full((J.NOISE_N,), int(config), device=self.dev)
         with t.no_grad():
             vnow = float(self.V(X, cfg[:1])); xs = J.perceive(X.repeat(J.NOISE_N, 1), self.rng)
