@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pnp_sjf_cf as CF  # noqa: E402
 
 V2, J = CF.V2, CF.J; P = J.P
-SRC = J.BASE / "sjf2a" / "cf"; OUT = SRC / f"{V2.EDIT}_offline.json"
+SRC = J.BASE / "sjf2a" / "cf"; OUT = SRC / f"{V2.EDIT}{'_hardgap' if V2.MN_GAP == 'hard' else ''}_offline.json"
 
 
 def cf_job(args):
@@ -51,7 +51,7 @@ def main():
                 "minnorm_vs_policy_now_lower_raise": [int(sum(r["now_mn"] < r["now_orig"] for r in rs)), int(sum(r["now_mn"] > r["now_orig"] for r in rs))]}
     out = {"all": blk(rows), "by_episode": {k: blk([r for r in rows if r["episode"] == k]) for k in ("prevented", "caused", "both_fine", "both_fail")},
            "by_phase": {p: blk([r for r in rows if r["phase"] == p]) for p in P.PHASES if any(r["phase"] == p for r in rows)}, "wall_s": round(time.time() - t0)}
-    json.dump(rows, open(SRC / f"{V2.EDIT}_rows.json", "w")); json.dump(out, open(OUT, "w"), indent=1); print(json.dumps(out, indent=1))
+    json.dump(rows, open(SRC / f"{V2.EDIT}{'_hardgap' if V2.MN_GAP == 'hard' else ''}_rows.json", "w")); json.dump(out, open(OUT, "w"), indent=1); print(json.dumps(out, indent=1))
 
 
 if __name__ == "__main__":

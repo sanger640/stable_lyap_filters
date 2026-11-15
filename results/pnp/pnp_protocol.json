@@ -4364,7 +4364,13 @@
    "request": "user: try the minimum-size edit with a line search, offline",
    "edit": "as minnorm_edit, but each linearisation's step (bar - Q) g / |g|^2 is tried at 1, 1/2, ..., 1/32 and the first that raises the hard-min Q is taken; stop when none does; <= 5 linearisations; cap 0.17 m per command",
    "offline": "same 776 recorded edits and paired counterfactual copies as minnorm_edit; compare with policy, Adam 10 x 1 mm, minnorm",
-   "closed_loop_if_offline_ok": "only after reporting to the user"
+   "closed_loop_if_offline_ok": "only after reporting to the user",
+   "amendment_hard_gap": {
+    "date": "2026-11-15",
+    "why": "implementation error found by tracing iterations: the step used the soft-min gap (soft >= hard min by ~0.1), so steps stopped short and went backwards when the soft min passed but the hard min did not (111 edits found no improvement)",
+    "change": "step = (bar - hard-min Q) g / |g|^2 with g the soft-min gradient (JF_MN_GAP=hard); direction check beforehand: along the soft-min gradient the bar is passed at some distance in 63% of edits (8 mm: 55%)",
+    "test": "same offline test; closed loop only after reporting to the user"
+   }
   }
  }
 }
