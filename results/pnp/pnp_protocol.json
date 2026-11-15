@@ -4409,6 +4409,18 @@
    "sample": "10 recorded states: 40-155 ms per decision; the world model also clears some critic flags (Y(a_p) >= bar)",
    "offline": "776 recorded edit states, true risk from 16 paired copies (now / rest) vs Adam on the same critic (2.27 / 5.96) and the best so far (gamma99 Adam 2.14 / 5.84); rho confirmation share; time per decision",
    "closed_loop": "300 episodes only after reporting the offline result to the user"
+  },
+  "sim_critic": {
+   "registered": "2026-11-15",
+   "request": "user: train the critic in the real simulator, failure signal B (ground truth), build it",
+   "setup": "eval/warp_label/sac_sim.py in the mujoco_warp venv (torch 2.9.0+cu128 installed with PYTHONNOUSERSITE=1): SAC as option a (twin critics, entropy, learned alpha, 20k updates, 15-step rollouts, gamma 0.85 -> 0.99 within the run, no clip, actor range 2 cm); 52 rollouts per layout x 8 noisy copies in MuJoCo Warp; the copy with the lowest target-critic value continues and its full state is copied into all 8; l = -1 if in any copy a taxonomy event (topple not carried, fall, drop) holds against the rollout start, else +1; true states stored, networks see fresh perceived copies; starts = all 8468 recorded play decisions of the training episodes",
+   "checks_done": "obs of a loaded start = CPU pnp_sdata.state exactly; events agree 100% with neighbour tilt >= TOPPLE_DEG in A, B, D, E (C 84%: its events also count the held cylinder); copy leaves 0 spread; 1000-update smoke: events in 9% of steps",
+   "tests": [
+    "critic accuracy vs real outcomes on the 776 states (AUROC for risky >= 2/16, now and rest, all and within lowering) vs the world-model critics (now 0.80-0.83, lowering 0.74-0.80)",
+    "blind control: the same training with all object numbers zeroed; its accuracy on the same states",
+    "gates; offline edits (Adam, jump, line search; true risk, 16 paired copies) vs the best (2.14 / 5.84)",
+    "closed loop 300 episodes (CPU MuJoCo, seeds 130000+) for the 3 edits vs the policy (77) and 49"
+   ]
   }
  }
 }
