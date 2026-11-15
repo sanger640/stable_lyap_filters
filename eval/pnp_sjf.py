@@ -33,7 +33,8 @@ GAMMA_CBF, NOISE_N, SEED, VAL_FROM = float(os.environ.get("JF_GAMMA", 0.1)), 8, 
 HORIZON = int(os.environ.get("JF_HORIZON", 15 if LABEL == "a" else 4));   # imagined rollout length in actions (user 2026-11-15: a also with 30 = 6 s)
 UPDATES = int(os.environ.get("JF_UPDATES", 20000))
 SDIR = ROOT / "results/program_b/pnp_vary_state"; WMF = SDIR / "wm_state.pt"
-TAG = f"sjf{LABEL}" + (f"_s{round(MAX_STEP * 1000)}" if MAX_STEP != 0.01 else "") + (f"_h{HORIZON}" if "JF_HORIZON" in os.environ else ""); BASE = ROOT / "results/pnp/vary/state"; RES = BASE / TAG; RES.mkdir(parents=True, exist_ok=True)
+GAMMA_END = float(os.environ.get("JF_GAMMA_END", 0.9999))   # SAC discount anneal target; 0.9999 with the Jenga schedule reached only 0.88 in 20k updates; user 2026-11-15: 0.99 within the run
+TAG = f"sjf{LABEL}" + (f"_s{round(MAX_STEP * 1000)}" if MAX_STEP != 0.01 else "") + (f"_h{HORIZON}" if "JF_HORIZON" in os.environ else "") + (f"_g{round(GAMMA_END * 100)}" if "JF_GAMMA_END" in os.environ else ""); BASE = ROOT / "results/pnp/vary/state"; RES = BASE / TAG; RES.mkdir(parents=True, exist_ok=True)
 MARGIN, SACF = SDIR / f"margin_sjf{LABEL}.pt", SDIR / f"value_{TAG}.pt"      # the margin depends only on the label option      # the margin does not depend on the actor's step
 C1.ROLL = BASE / "rollouts"; W.RES = RES
 LAB = {"a": [W.V1 / "labels_vary_play_m2"], "b": [W.V1 / "labels_vary_play_wide", W.V1 / "labels_vary_play_rand"]}[LABEL]
@@ -277,7 +278,8 @@ def sac():
                 buf["x"][k], buf["x2"][k], buf["c"][k], buf["d"][k], buf["l"][k] = x, x2, c, d, l; buf["done"][k] = t == HORIZON - 1
                 ptr = (ptr + envs) % cap; n = min(n + envs, cap); x = x2
             for _ in range(4):
-                gam = 0.9999 - (0.9999 - 0.85) * 0.95 ** (upd // 4000); alpha = float(log_alpha.exp())
+                gam = (0.9999 - (0.9999 - 0.85) * 0.95 ** (upd // 4000)) if "JF_GAMMA_END" not in os.environ else GAMMA_END - (GAMMA_END - 0.85) * 0.5 ** (upd // 2000)   # new: 0.85 -> 0.92 (2k) -> 0.97 (6k) -> 0.989 (14k) -> 0.99
+                alpha = float(log_alpha.exp())
                 j = torch.as_tensor(rng.integers(0, n, batch), device=dev); xb, x2b, cb, db, lb, dn = (buf[q][j] for q in ("x", "x2", "c", "d", "l", "done"))
                 with torch.no_grad():
                     d2, lp2 = a_sample(x2b, cb); vn = torch.minimum(Q(q1t, x2b, cb, d2), Q(q2t, x2b, cb, d2)) - alpha * lp2

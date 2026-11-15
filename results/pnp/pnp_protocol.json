@@ -4371,6 +4371,17 @@
     "change": "step = (bar - hard-min Q) g / |g|^2 with g the soft-min gradient (JF_MN_GAP=hard); direction check beforehand: along the soft-min gradient the bar is passed at some distance in 63% of edits (8 mm: 55%)",
     "test": "same offline test; closed loop only after reporting to the user"
    }
+  },
+  "gamma99": {
+   "registered": "2026-11-15",
+   "request": "user: SAC discount annealed to 0.99 within the run; test on the best filter (option a, Adam 10 x 1 mm) and on the min-norm line-search edit (hard gap); then decide on edit-in-the-loop",
+   "why": "the Jenga schedule 0.9999 - 0.1499 * 0.95^(upd // 4000) reached only 0.88 in 20k updates (look-ahead ~8 steps = 1.7 s of the 15-step, 3 s rollouts)",
+   "change": "gamma = 0.99 - 0.14 * 0.5^(upd // 2000): 0.92 at 2k, 0.97 at 6k, 0.989 at 14k; everything else as option a (world model, margin, SAC settings, 15-step rollouts, check gamma_cbf 0.1)",
+   "tests": [
+    "gates (within-lowering AUROC, flag rates by phase) vs the old critic",
+    "offline on the 776 recorded edit states: Adam 10 x 1 mm and min-norm line search, true risk from 16 paired copies (now / rest) vs the old critic's edits",
+    "closed loop 300 episodes (seeds 130000+) for both edits vs the policy and vs option a (77 -> 53)"
+   ]
   }
  }
 }
