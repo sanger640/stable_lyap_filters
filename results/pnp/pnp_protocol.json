@@ -4393,6 +4393,13 @@
    "smoke": "2000 updates: 64% of adversarial states edited, mean 2.3 mm",
    "edits_tested": "Adam 10 x 1 mm; minimum-size jump (hard-min gap, JF_EDIT=minnorm JF_MN_GAP=hard); line search (JF_EDIT=minnorm_ls JF_MN_GAP=hard)",
    "tests": "gates; offline on the 776 recorded edit states (true risk, 16 paired copies, now / rest) for all 3 edits x 2 critics; closed loop 300 episodes (seeds 130000+) for all 3 x 2 vs the policy, vs 49 (gamma99 Adam) and 53"
+  },
+  "adversarial_own_edit": {
+   "registered": "2026-11-15",
+   "request": "user: edit-in-the-loop with the jump and the line search themselves in training (not Adam)",
+   "setup": "as adversarial_noclip, but the edit run inside training is the minimum-size jump (critic 1) or the line search (critic 2), hard-min gap, batched as pnp_sjf2.Filter2._minnorm; a_p unchanged (actor + 1 mm-1 cm noise)",
+   "smoke": "line search in training, 2000 updates: 64% of adversarial states edited, mean 4.4 mm (Adam in training: 0.9 mm)",
+   "tests": "gates; offline 776 states with the critic's own edit (true risk, 16 paired copies); closed loop 300 episodes with its own edit vs the policy, vs 49 (gamma99 Adam) and vs the same edit on the control critic (jump 71, line search 59)"
   }
  }
 }

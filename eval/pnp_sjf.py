@@ -36,7 +36,8 @@ SDIR = ROOT / "results/program_b/pnp_vary_state"; WMF = SDIR / "wm_state.pt"
 GAMMA_END = float(os.environ.get("JF_GAMMA_END", 0.9999))   # SAC discount anneal target; 0.9999 with the Jenga schedule reached only 0.88 in 20k updates; user 2026-11-15: 0.99 within the run
 CLIP = "JF_NOCLIP" not in os.environ                 # JF_NOCLIP (user 2026-11-15, "remove MAX_STEP"): the critic sees the policy's / edited steps unclipped; MAX_STEP is then only the actor's range
 ADV, ADV_N, ADV_FROM = "JF_ADV" in os.environ, 64, int(os.environ.get("JF_ADV_FROM", 4000))   # edit-in-the-loop (user 2026-11-15): from update 4000, 64 of the 256 states per imagined step get a policy-like move + the deployed edit as extra critic rows
-TAG = f"sjf{LABEL}" + (f"_s{round(MAX_STEP * 1000)}" if MAX_STEP != 0.01 else "") + (f"_h{HORIZON}" if "JF_HORIZON" in os.environ else "") + (f"_g{round(GAMMA_END * 100)}" if "JF_GAMMA_END" in os.environ else "") + ("_nc" if not CLIP else "") + ("_adv" if ADV else ""); BASE = ROOT / "results/pnp/vary/state"; RES = BASE / TAG; RES.mkdir(parents=True, exist_ok=True)
+ADV_EDIT = os.environ.get("JF_ADV_EDIT", "adam")     # the edit run inside training: adam | minnorm (jump) | minnorm_ls (line search); jump / line search use the hard-min gap (user 2026-11-15)
+TAG = f"sjf{LABEL}" + (f"_s{round(MAX_STEP * 1000)}" if MAX_STEP != 0.01 else "") + (f"_h{HORIZON}" if "JF_HORIZON" in os.environ else "") + (f"_g{round(GAMMA_END * 100)}" if "JF_GAMMA_END" in os.environ else "") + ("_nc" if not CLIP else "") + (("_adv" + {"adam": "", "minnorm": "mn", "minnorm_ls": "mnls"}[ADV_EDIT]) if ADV else ""); BASE = ROOT / "results/pnp/vary/state"; RES = BASE / TAG; RES.mkdir(parents=True, exist_ok=True)
 MARGIN, SACF = SDIR / f"margin_sjf{LABEL}.pt", SDIR / f"value_{TAG}.pt"      # the margin depends only on the label option      # the margin does not depend on the actor's step
 C1.ROLL = BASE / "rollouts"; W.RES = RES
 LAB = {"a": [W.V1 / "labels_vary_play_m2"], "b": [W.V1 / "labels_vary_play_wide", W.V1 / "labels_vary_play_rand"]}[LABEL]
@@ -292,6 +293,30 @@ def sac():
             dd = dd.clamp(-1, 1) if CLIP else dd
             q = torch.minimum(Q(q1, xs, cc_, dd), Q(q2, xs, cc_, dd)).view(NOISE_N, k_)
             return q.min(0).values, -0.05 * (torch.logsumexp(-q / 0.05, 0) - np.log(NOISE_N))
+        if ADV_EDIT != "adam":                       # pnp_sjf2.Filter2._minnorm, batched: d += (bar - hard Q) g / |g|^2 (g of the soft min), cap 0.17 m per command,
+            REACH = 0.17                            # minnorm_ls: halve (<= 5 times) until the hard min improves, stop when none does; first passing iterate else best
+            xv = torch.zeros_like(c0)
+            with torch.no_grad():
+                h0, _ = qq(xv)
+            best_v, best_x, live = h0.clone(), torch.zeros_like(c0), h0 <= bar; cur = h0.clone()
+            for _ in range(5):
+                if not bool(live.any()):
+                    break
+                x_ = xv.clone().requires_grad_(True); _, soft = qq(x_); g_, = torch.autograd.grad(soft.sum(), x_)
+                with torch.no_grad():
+                    gn = (g_ ** 2).sum((1, 2)).clamp_min(1e-12); step = ((bar + 1e-3 - cur) / gn)[:, None, None] * g_
+                    capf = lambda v: v * torch.clamp(0.17 / v.norm(dim=2, keepdim=True).clamp_min(1e-12), max=1.0)
+                    acc = torch.zeros_like(live); new_x = xv.clone(); new_v = cur.clone()
+                    for h in range(6 if ADV_EDIT == "minnorm_ls" else 1):
+                        cand = capf(xv + step * 0.5 ** h); hv, _ = qq(cand)
+                        ok = live & ~acc & ((hv > cur) if ADV_EDIT == "minnorm_ls" else torch.ones_like(live))
+                        new_x[ok] = cand[ok]; new_v[ok] = hv[ok]; acc |= ok
+                    if ADV_EDIT == "minnorm_ls":
+                        live = live & acc
+                    xv = torch.where(live[:, None, None], new_x, xv); cur = torch.where(live, new_v, cur)
+                    imp = live & (cur > best_v); best_v = torch.where(imp, cur, best_v); best_x[imp] = xv[imp]; live = live & ~(cur > bar)
+            with torch.no_grad():
+                return (torch.diff(torch.cat([hand[:, None], c0 + best_x], 1), dim=1) / MAX_STEP).flatten(1)
         xv = torch.zeros_like(c0, requires_grad=True); opt = torch.optim.Adam([xv], lr=1e-3)
         with torch.no_grad():
             h0, _ = qq(xv)
