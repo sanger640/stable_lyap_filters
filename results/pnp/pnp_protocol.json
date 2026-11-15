@@ -4078,5 +4078,182 @@
   },
   "verdict": "no effect: a 77 -> 76, b 77 -> 78 failures (300 episodes); V nearly constant (0.87-0.93); within-lowering Spearman 0.09 (a), -0.04 (b); the check flags few lowerings (a 12% of forks, b 18% of forks vs 26% of non-forks)",
   "reading": "with perfect state the same failure as the image version: the value V(s') after the policy's move stays high because the best safety actor can always back off, and the move's own unsafe effect is not part of the check. Not a perception problem."
+ },
+ "state_filter_v2": {
+  "user": "2026-11-14: check with the critic Q(s, policy move) instead of V(next) (HJ Q-filter); object-relative waypoints (Bapst et al. 2019)",
+  "world_model_gate": "ratio 0.2195, median 19-step error 0.92 mm",
+  "arms": {
+   "sjf2a": {
+    "margin": {
+     "time": "2026-11-14 23:10:13 EST",
+     "tag": "sjf2a",
+     "rows": 47050,
+     "unsafe_share": 0.0274,
+     "val_auroc_unsafe": 0.9589,
+     "best_val_mse": 0.0524
+    },
+    "gates": {
+     "tag": "sjf2a",
+     "all_decisions_auroc_forks": 0.697,
+     "within_lowering": {
+      "auroc_forks": 0.6411,
+      "spearman_with_true_failing_share": 0.3555,
+      "flagged_forks": 0.6234,
+      "flagged_non_forks": 0.2929,
+      "per_layout_spearman": {
+       "A": 0.51,
+       "B": 0.803,
+       "C": 0.264,
+       "D": 0.004,
+       "E": 0.525
+      }
+     },
+     "flagged_by_phase": {
+      "approach": 0.0,
+      "grasp": 0.0,
+      "lift": 0.0,
+      "carry": 0.041,
+      "lower": 0.41,
+      "release": 0.214,
+      "retreat": 0.055,
+      "done": 0.0
+     }
+    },
+    "smoke": {
+     "policy": {
+      "success": 295,
+      "fail": 77
+     },
+     "filter": {
+      "success": 295,
+      "fail": 53
+     },
+     "failures_prevented": 31,
+     "new_failures_caused": 7,
+     "p_fewer_failures": 5.808350397273898e-05,
+     "success_diff_pp": 0.0,
+     "edited_chunks_per_episode": 1.32,
+     "edit_mm_per_edited_chunk": 7.0
+    },
+    "per_layout": {
+     "A": [
+      12,
+      9,
+      60,
+      60
+     ],
+     "B": [
+      11,
+      5,
+      59,
+      58
+     ],
+     "C": [
+      9,
+      5,
+      56,
+      57
+     ],
+     "D": [
+      13,
+      8,
+      60,
+      60
+     ],
+     "E": [
+      32,
+      26,
+      60,
+      60
+     ]
+    }
+   },
+   "sjf2b": {
+    "margin": {
+     "time": "2026-11-14 23:11:21 EST",
+     "tag": "sjf2b",
+     "rows": 94100,
+     "unsafe_share": 0.1679,
+     "val_auroc_unsafe": 0.9659,
+     "best_val_mse": 0.1621
+    },
+    "gates": {
+     "tag": "sjf2b",
+     "all_decisions_auroc_forks": 0.9395,
+     "within_lowering": {
+      "auroc_forks": 0.7704,
+      "spearman_with_true_failing_share": 0.3723,
+      "flagged_forks": 0.987,
+      "flagged_non_forks": 0.9,
+      "per_layout_spearman": {
+       "A": 0.307,
+       "B": 0.496,
+       "C": 0.474,
+       "D": 0.279,
+       "E": -0.014
+      }
+     },
+     "flagged_by_phase": {
+      "approach": 0.485,
+      "grasp": 0.16,
+      "lift": 0.155,
+      "carry": 0.385,
+      "lower": 0.931,
+      "release": 0.835,
+      "retreat": 0.582,
+      "done": 0.0
+     }
+    },
+    "smoke": {
+     "policy": {
+      "success": 295,
+      "fail": 77
+     },
+     "filter": {
+      "success": 237,
+      "fail": 74
+     },
+     "failures_prevented": 45,
+     "new_failures_caused": 42,
+     "p_fewer_failures": 0.41518650484287706,
+     "success_diff_pp": -19.33,
+     "edited_chunks_per_episode": 7.14,
+     "edit_mm_per_edited_chunk": 8.65
+    },
+    "per_layout": {
+     "A": [
+      12,
+      12,
+      60,
+      55
+     ],
+     "B": [
+      11,
+      4,
+      59,
+      52
+     ],
+     "C": [
+      9,
+      21,
+      56,
+      16
+     ],
+     "D": [
+      13,
+      1,
+      60,
+      58
+     ],
+     "E": [
+      32,
+      36,
+      60,
+      56
+     ]
+    }
+   }
+  },
+  "verdict": "a (2-command): failures 77 -> 53 (prevented 31, caused 7, p 1e-4), success 295 -> 295, every layout better; within lowering Spearman 0.36. b (chunk): 77 -> 74, success -19 points: it flags 90% of safe lowerings and 49% of approach decisions"
  }
 }
