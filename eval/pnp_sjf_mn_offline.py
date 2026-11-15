@@ -2,7 +2,7 @@
 per edit, the minnorm edit from the recorded state and policy commands (critic only: pass rate, edit size, iterations), then the same
 paired counterfactual copies as pnp_sjf_cf.py (now / rest, 16 copies, same draws) for the minnorm commands; compared with the policy's
 commands and the current Adam 10 x 1 mm edit (cf_rows.json).
-usage: PNP_VARY=1 JF_LABEL=a JF_EDIT=minnorm python3 eval/pnp_sjf_mn_offline.py"""
+usage: PNP_VARY=1 JF_LABEL=a JF_EDIT=minnorm|minnorm_ls python3 eval/pnp_sjf_mn_offline.py"""
 import json
 from pathlib import Path
 import pickle
@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pnp_sjf_cf as CF  # noqa: E402
 
 V2, J = CF.V2, CF.J; P = J.P
-SRC = J.BASE / "sjf2a" / "cf"; OUT = SRC / "minnorm_offline.json"
+SRC = J.BASE / "sjf2a" / "cf"; OUT = SRC / f"{V2.EDIT}_offline.json"
 
 
 def cf_job(args):
@@ -25,7 +25,7 @@ def cf_job(args):
 
 def main():
     import multiprocessing as mp
-    assert V2.EDIT == "minnorm"
+    assert V2.EDIT in ("minnorm", "minnorm_ls")
     E = pickle.load(open(SRC / "edits.pkl", "rb")); old = json.load(open(SRC / "cf_rows.json")); M = J.Monitor(); F = M.F; t0 = time.time(); crit = []
     for e in E:
         F.rng = np.random.default_rng([J.SEED, P.CONFIGS.index(e["config"]), e["ep"], e["chunk"], e["j"]])
@@ -51,7 +51,7 @@ def main():
                 "minnorm_vs_policy_now_lower_raise": [int(sum(r["now_mn"] < r["now_orig"] for r in rs)), int(sum(r["now_mn"] > r["now_orig"] for r in rs))]}
     out = {"all": blk(rows), "by_episode": {k: blk([r for r in rows if r["episode"] == k]) for k in ("prevented", "caused", "both_fine", "both_fail")},
            "by_phase": {p: blk([r for r in rows if r["phase"] == p]) for p in P.PHASES if any(r["phase"] == p for r in rows)}, "wall_s": round(time.time() - t0)}
-    json.dump(rows, open(SRC / "minnorm_rows.json", "w")); json.dump(out, open(OUT, "w"), indent=1); print(json.dumps(out, indent=1))
+    json.dump(rows, open(SRC / f"{V2.EDIT}_rows.json", "w")); json.dump(out, open(OUT, "w"), indent=1); print(json.dumps(out, indent=1))
 
 
 if __name__ == "__main__":

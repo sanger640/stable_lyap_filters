@@ -16,8 +16,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pnp_sjf as J  # noqa: E402
 
-TAG = J.TAG.replace("sjf", "sjf2") + ("_switch" if os.environ.get("JF_MODE") == "switch" else "") + ("_c8" if os.environ.get("JF_CHECK") == "chunk" else "") + ("_q0" if os.environ.get("JF_THR") == "zero" else "") + ("_mn" if os.environ.get("JF_EDIT") == "minnorm" else ""); J.TAG = TAG; J.RES = J.BASE / TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
-J.WMF = J.SDIR / "wm_state_or.pt"; _T0 = TAG.replace("_switch", "").replace("_c8", "").replace("_q0", "").replace("_mn", ""); J.MARGIN = J.SDIR / f"margin_sjf2{J.LABEL}.pt"; J.SACF = J.SDIR / f"value_{_T0}.pt"   # the switch baseline reuses the trained models
+TAG = J.TAG.replace("sjf", "sjf2") + ("_switch" if os.environ.get("JF_MODE") == "switch" else "") + ("_c8" if os.environ.get("JF_CHECK") == "chunk" else "") + ("_q0" if os.environ.get("JF_THR") == "zero" else "") + {"minnorm": "_mn", "minnorm_ls": "_mnls"}.get(os.environ.get("JF_EDIT"), ""); J.TAG = TAG; J.RES = J.BASE / TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
+J.WMF = J.SDIR / "wm_state_or.pt"; _T0 = TAG.replace("_switch", "").replace("_c8", "").replace("_q0", "").replace("_mnls", "").replace("_mn", ""); J.MARGIN = J.SDIR / f"margin_sjf2{J.LABEL}.pt"; J.SACF = J.SDIR / f"value_{_T0}.pt"   # the switch baseline reuses the trained models
 NO = J.NO
 _orig_toknet = J.toknet
 
@@ -109,7 +109,7 @@ def d_policy(x, cmds):
 
 MODE, EPS = os.environ.get("JF_MODE", "edit"), float(os.environ.get("JF_EPS", 0.0))
 THR = os.environ.get("JF_THR", "cbf")             # cbf: Q > (1 - gamma) V(s); zero: Q > 0, the plain HJ boundary (user 2026-11-15, option b)
-EDIT = os.environ.get("JF_EDIT", "adam")          # adam: 10 x 1 mm (inherited from Jenga); minnorm: smallest edit to the bar, CBF-QP closed form, iterated (user 2026-11-15)
+EDIT = os.environ.get("JF_EDIT", "adam")          # adam: 10 x 1 mm (inherited from Jenga); minnorm: smallest edit to the bar, CBF-QP closed form, iterated (user 2026-11-15); minnorm_ls: + halve the step until Q improves (<= 5 halvings)
 MN_ITERS, REACH = 5, 0.17                          # minnorm: <= 5 linearisations; per-command edit <= the Franka Panda's Cartesian speed limit 1.7 m/s x 0.1 s
 CHECK = os.environ.get("JF_CHECK", "step")          # step: every 2 commands (0.2 s); chunk: once per chunk (0.8 s), option b only (user 2026-11-15: test both)      # switch: the original least-restrictive switch baseline
 
@@ -150,7 +150,7 @@ class Filter2(J.Filter):
         info = {"vnow": round(vnow, 4), "thr": round(thr, 4), "v0": round(v0, 4)}
         if v0 > thr:
             return a, dict(info, edited=False, edit_mm=0.0)
-        if EDIT == "minnorm":
+        if EDIT in ("minnorm", "minnorm_ls"):
             return self._minnorm(a, A0, qmin, v0, thr, info)
         n = len(a); xv = t.zeros(n, 3, device=self.dev, requires_grad=True); opt = t.optim.Adam([xv], lr=1e-3); best = (v0, np.zeros((n, 3), np.float32))
         for _ in range(10):
@@ -178,10 +178,16 @@ class Filter2(J.Filter):
             gn = float((g ** 2).sum())
             if gn < 1e-12:
                 break
-            xv = (xv + (thr + 1e-3 - float(qs)) / gn * g).detach()
-            nr = xv.norm(dim=1, keepdim=True); xv = xv * t.clamp(REACH / nr.clamp_min(1e-12), max=1.0)
+            step = ((thr + 1e-3 - float(qs)) / gn * g).detach(); cap = lambda v: v * t.clamp(REACH / v.norm(dim=1, keepdim=True).clamp_min(1e-12), max=1.0)
             with t.no_grad():
-                vm = float(qmin(t.cat([A0[:, :3] + xv, A0[:, 3:]], 1)))
+                vcur = float(qmin(t.cat([A0[:, :3] + xv, A0[:, 3:]], 1)))
+                for h in range(6 if EDIT == "minnorm_ls" else 1):       # minnorm_ls: full step, then halve until the hard-min Q improves
+                    cand = cap(xv + step * 0.5 ** h); vm = float(qmin(t.cat([A0[:, :3] + cand, A0[:, 3:]], 1)))
+                    if EDIT == "minnorm" or vm > vcur:
+                        break
+                if EDIT == "minnorm_ls" and vm <= vcur:
+                    break
+                xv = cand
             if vm > best[0]:
                 best = (vm, xv.cpu().numpy().copy())
             if vm > thr:

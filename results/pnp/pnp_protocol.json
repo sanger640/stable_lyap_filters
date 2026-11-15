@@ -4358,6 +4358,13 @@
    "edit": "d = smallest change of the 2 commands' xyz with Q(s, a + d) >= (1 - gamma) V(s): linearise the soft-min Q (over the 8 noisy states) at the current d, d += (bar - Q) g / |g|^2, <= 5 iterations, first passing (hard min) else best; per-command change capped at 0.17 m (Franka Panda Cartesian limit 1.7 m/s x 0.1 s); everything else as option a",
    "offline": "the 776 recorded edits: pass rate, edit size, iterations; paired counterfactual copies (now / rest, 16, same draws) vs the policy's commands and the Adam edit",
    "closed_loop_if_offline_ok": "300 episodes seeds 130000+ vs the policy (only after reporting the offline test to the user)"
+  },
+  "minnorm_ls_edit": {
+   "registered": "2026-11-15",
+   "request": "user: try the minimum-size edit with a line search, offline",
+   "edit": "as minnorm_edit, but each linearisation's step (bar - Q) g / |g|^2 is tried at 1, 1/2, ..., 1/32 and the first that raises the hard-min Q is taken; stop when none does; <= 5 linearisations; cap 0.17 m per command",
+   "offline": "same 776 recorded edits and paired counterfactual copies as minnorm_edit; compare with policy, Adam 10 x 1 mm, minnorm",
+   "closed_loop_if_offline_ok": "only after reporting to the user"
   }
  }
 }
