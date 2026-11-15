@@ -4290,6 +4290,52 @@
     }
    },
    "reading": "a: 77 -> 54 failures, success 295 -> 291 (edit version 53 / 295). b: 77 -> 13 failures but success 295 -> 128 (the actor takes over 8.5 chunks per episode: it stops the task)"
+  },
+  "b_step15_per_chunk": {
+   "user": "2026-11-15: actor step 1.5 cm (covers the driver's 1.2 cm), check once per chunk",
+   "gates": {
+    "tag": "sjf2b_s15_c8",
+    "all_decisions_auroc_forks": 0.9639,
+    "within_lowering": {
+     "auroc_forks": 0.8039,
+     "spearman_with_true_failing_share": 0.3849,
+     "flagged_forks": 1.0,
+     "flagged_non_forks": 0.9714,
+     "per_layout_spearman": {
+      "A": 0.399,
+      "B": 0.638,
+      "C": 0.461,
+      "D": 0.285,
+      "E": 0.145
+     }
+    },
+    "flagged_by_phase": {
+     "approach": 0.403,
+     "grasp": 0.18,
+     "lift": 0.13,
+     "carry": 0.471,
+     "lower": 0.982,
+     "release": 0.786,
+     "retreat": 0.473,
+     "done": 0.0
+    }
+   },
+   "smoke": {
+    "policy": {
+     "success": 295,
+     "fail": 77
+    },
+    "filter": {
+     "success": 265,
+     "fail": 91
+    },
+    "failures_prevented": 32,
+    "new_failures_caused": 46,
+    "p_fewer_failures": 0.9556087873889599,
+    "success_diff_pp": -10.0,
+    "edited_chunks_per_episode": 4.913
+   },
+   "verdict": "worse than the policy: 77 -> 91 failures, success 295 -> 265; still flags 97% of non-fork lowerings and 40% of approach decisions: the chunk critic is broadly pessimistic, not only clipped"
   }
  }
 }
