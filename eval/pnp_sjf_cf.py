@@ -150,7 +150,7 @@ def dirs():
         d = (e["new"][:, :3] - e["orig"][:, :3]).mean(0)
         so = np.linalg.norm(np.diff(np.vstack([hand, e["orig"][:, :3]]), axis=0), axis=1).sum(); sn = np.linalg.norm(np.diff(np.vstack([hand, e["new"][:, :3]]), axis=0), axis=1).sum()
         rows.append({"config": e["config"], "phase": e["phase"], "away_mm": 1000 * float(d @ away), "up_mm": 1000 * float(d @ up), "along_mm": 1000 * abs(float(d @ along)),
-                     "path_orig_mm": 1000 * so, "path_new_mm": 1000 * sn, "nb_dist_mm": 1000 * dist})
+                     "path_orig_mm": 1000 * float(so), "path_new_mm": 1000 * float(sn), "nb_dist_mm": 1000 * dist})
     def blk(rs):
         if not rs:
             return None
@@ -168,9 +168,9 @@ def dirs():
            "by_layout": {c: blk([r for r in rows if r["config"] == c]) for c in P.CONFIGS}}
     if cfr:
         for r, c in zip(rows, cfr):
-            r["helps"] = c["rest_new"] < c["rest_orig"]
+            r["helps"] = bool(c["rest_new"] < c["rest_orig"])
         out["edits_that_lower_rest_risk"] = blk([r for r in rows if r["helps"]]); out["other_edits"] = blk([r for r in rows if not r["helps"]])
-    json.dump(rows, open(OUT / "dir_rows.json", "w")); json.dump(out, open(OUT / "dir_summary.json", "w"), indent=1); print(json.dumps(out, indent=1))
+    json.dump(rows, open(OUT / "dir_rows.json", "w"), default=float); json.dump(out, open(OUT / "dir_summary.json", "w"), indent=1); print(json.dumps(out, indent=1))
 
 
 if __name__ == "__main__":
