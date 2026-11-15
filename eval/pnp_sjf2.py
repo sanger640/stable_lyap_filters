@@ -16,8 +16,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pnp_sjf as J  # noqa: E402
 
-TAG = J.TAG.replace("sjf", "sjf2") + ("_switch" if os.environ.get("JF_MODE") == "switch" else "") + ("_c8" if os.environ.get("JF_CHECK") == "chunk" else "") + ("_q0" if os.environ.get("JF_THR") == "zero" else "") + {"minnorm": "_mn", "minnorm_ls": "_mnls"}.get(os.environ.get("JF_EDIT"), "") + ("h" if os.environ.get("JF_MN_GAP") == "hard" else ""); J.TAG = TAG; J.RES = J.BASE / TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
-J.WMF = J.SDIR / "wm_state_or.pt"; _T0 = TAG.replace("_switch", "").replace("_c8", "").replace("_q0", "").replace("_mnlsh", "").replace("_mnh", "").replace("_mnls", "").replace("_mn", ""); J.MARGIN = J.SDIR / f"margin_sjf2{J.LABEL}.pt"; J.SACF = J.SDIR / f"value_{_T0}.pt"   # the switch baseline reuses the trained models
+TAG = J.TAG.replace("sjf", "sjf2") + ("_switch" if os.environ.get("JF_MODE") == "switch" else "") + ("_c8" if os.environ.get("JF_CHECK") == "chunk" else "") + ("_q0" if os.environ.get("JF_THR") == "zero" else "") + {"minnorm": "_mn", "minnorm_ls": "_mnls"}.get(os.environ.get("JF_EDIT"), "") + ("h" if os.environ.get("JF_MN_GAP") == "hard" else "") + ("_tr" if os.environ.get("JF_EDIT") == "tr" else ""); J.TAG = TAG; J.RES = J.BASE / TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
+J.WMF = J.SDIR / "wm_state_or.pt"; _T0 = TAG.replace("_switch", "").replace("_c8", "").replace("_q0", "").replace("_mnlsh", "").replace("_mnh", "").replace("_mnls", "").replace("_mn", "").replace("_tr", ""); J.MARGIN = J.SDIR / f"margin_sjf2{J.LABEL}.pt"; J.SACF = J.SDIR / f"value_{_T0}.pt"   # the switch baseline reuses the trained models
 NO = J.NO
 _orig_toknet = J.toknet
 
@@ -110,6 +110,7 @@ def d_policy(x, cmds):
 MODE, EPS = os.environ.get("JF_MODE", "edit"), float(os.environ.get("JF_EPS", 0.0))
 THR = os.environ.get("JF_THR", "cbf")             # cbf: Q > (1 - gamma) V(s); zero: Q > 0, the plain HJ boundary (user 2026-11-15, option b)
 EDIT = os.environ.get("JF_EDIT", "adam")          # adam: 10 x 1 mm (inherited from Jenga); minnorm: smallest edit to the bar, CBF-QP closed form, iterated (user 2026-11-15); minnorm_ls: + halve the step until Q improves (<= 5 halvings)
+TR_D0, TR_ITERS = 0.0085, 5                        # tr (user 2026-11-15, option B): start radius = median moving per-command step in the play data (8.5 mm); <= 5 iterations
 MN_GAP = os.environ.get("JF_MN_GAP", "soft")   # soft: as registered first; hard: amendment (gap of the hard min)
 MN_ITERS, REACH = 5, 0.17                          # minnorm: <= 5 linearisations; per-command edit <= the Franka Panda's Cartesian speed limit 1.7 m/s x 0.1 s
 CHECK = os.environ.get("JF_CHECK", "step")          # step: every 2 commands (0.2 s); chunk: once per chunk (0.8 s), option b only (user 2026-11-15: test both)      # switch: the original least-restrictive switch baseline
@@ -153,6 +154,8 @@ class Filter2(J.Filter):
             return a, dict(info, edited=False, edit_mm=0.0)
         if EDIT in ("minnorm", "minnorm_ls"):
             return self._minnorm(a, A0, qmin, v0, thr, info)
+        if EDIT == "tr":
+            return self._tr(a, A0, qmin, v0, thr, info, xs, cfg)
         n = len(a); xv = t.zeros(n, 3, device=self.dev, requires_grad=True); opt = t.optim.Adam([xv], lr=1e-3); best = (v0, np.zeros((n, 3), np.float32))
         for _ in range(10):
             Ax = t.cat([A0[:, :3] + xv, A0[:, 3:]], 1)
@@ -201,6 +204,55 @@ class Filter2(J.Filter):
             return a, dict(info, edited=False, edit_mm=0.0, iters=it + 1)
         out = np.asarray(a, np.float32).copy(); out[:, :3] += best[1]
         return out, dict(info, edited=True, v1=round(best[0], 4), passed=bool(best[0] > thr), iters=it + 1, edit_mm=round(float(np.linalg.norm(best[1], axis=1).max()) * 1000, 2))
+
+
+    def _tr(self, a, A0, qmin, v0, thr, info, xs, cfg):
+        """trust-region edit checked by the world model (user 2026-11-15, option B):
+        Y(a) = min_i [(1 - g_d) l(s_i, a) + g_d min(l(s_i, a), V(f(s_i, a - e_i)))]  (the critic's own target, one simulated step, 8 noisy copies)
+        step: d = (bar - Q_min(a)) g / |g|^2 (g = grad of the soft-min Q), cut to radius D per command; rho = (Y(a') - Y(a)) / (Q_min(a') - Q_min(a));
+        accept if rho > 0; D x2 if rho > 0.75, /4 if rho < 0.25; stop when Y(a) >= bar; else best Y if it beats the policy's; no fallback"""
+        import time
+        t = self.t; t0 = time.time(); gd = J.GAMMA_END
+        if not hasattr(self, "M"):
+            self.M = J.load_margin(self.dev)
+        i_ = t.as_tensor(self.rng.integers(len(self.snip), size=J.NOISE_N), device=self.dev); r_ = t.as_tensor(self.rng.integers(0, self.snip.shape[1] - 1, size=J.NOISE_N), device=self.dev)
+        off = t.stack([self.snip[i_, r_], self.snip[i_, r_ + 1]], 1); z3 = t.zeros(J.NOISE_N, 3, device=self.dev)
+
+        def Y(Ax):
+            with t.no_grad():
+                cm = Ax[None].repeat(J.NOISE_N, 1, 1); ex = cm.clone(); ex[..., :3] = ex[..., :3] - off
+                x2 = self.m.step(xs, cfg, ex); l = self.M(xs, cfg, cm, z3); v2 = self.V(x2, cfg)
+                return float(((1 - gd) * l + gd * t.minimum(l, v2)).min())
+        cmdA = lambda xv: t.cat([A0[:, :3] + xv, A0[:, 3:]], 1)
+        xv = t.zeros(len(a), 3, device=self.dev); q_a = v0; y_p = Y(A0); y_a = y_p; D = TR_D0; best = (y_p, xv.clone()); rhos = []; it = 0; done = y_a >= thr
+        for it in range(TR_ITERS):
+            if done:
+                break
+            x_ = xv.clone().requires_grad_(True); g, = t.autograd.grad(qmin(cmdA(x_), soft=True), x_); gn = float((g ** 2).sum())
+            if gn < 1e-12:
+                break
+            dl = (thr + 1e-3 - q_a) / gn * g; dl = dl * min(1.0, D / float(dl.norm(dim=1).max().clamp_min(1e-12)))
+            xn = xv + dl
+            with t.no_grad():
+                q_n = float(qmin(cmdA(xn)))
+            y_n = Y(cmdA(xn)); pred = q_n - q_a; rho = (y_n - y_a) / pred if pred > 0 else -1.0; rhos.append(round(rho, 3))
+            if rho > 0:
+                xv, q_a, y_a = xn, q_n, y_n
+                if y_a > best[0]:
+                    best = (y_a, xv.clone())
+            D = D * 2 if rho > 0.75 else D / 4 if rho < 0.25 else D
+            done = y_a >= thr
+        ms = round(1000 * (time.time() - t0), 1); extra = {"iters": it + 1, "rhos": rhos, "y_policy": round(y_p, 4), "ms": ms}
+        if done:
+            out_x = xv
+        elif best[0] > y_p:
+            out_x = best[1]
+        else:
+            return a, dict(info, edited=False, edit_mm=0.0, passed=False, **extra)
+        out = np.asarray(a, np.float32).copy(); out[:, :3] += out_x.cpu().numpy()
+        with t.no_grad():
+            v1 = float(qmin(cmdA(out_x)))
+        return out, dict(info, edited=bool(float(out_x.abs().max()) > 0), v1=round(v1, 4), y1=round(max(y_a, best[0]) if not done else y_a, 4), passed=bool(done), edit_mm=round(float(np.linalg.norm(out_x.cpu().numpy(), axis=1).max()) * 1000, 2), **extra)
 
 
 J.Filter = Filter2

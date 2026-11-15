@@ -4400,6 +4400,15 @@
    "setup": "as adversarial_noclip, but the edit run inside training is the minimum-size jump (critic 1) or the line search (critic 2), hard-min gap, batched as pnp_sjf2.Filter2._minnorm; a_p unchanged (actor + 1 mm-1 cm noise)",
    "smoke": "line search in training, 2000 updates: 64% of adversarial states edited, mean 4.4 mm (Adam in training: 0.9 mm)",
    "tests": "gates; offline 776 states with the critic's own edit (true risk, 16 paired copies); closed loop 300 episodes with its own edit vs the policy, vs 49 (gamma99 Adam) and vs the same edit on the control critic (jump 71, line search 59)"
+  },
+  "trust_region_wm": {
+   "registered": "2026-11-15",
+   "request": "user: option B, trust-region edit checked by the world model; build and test offline first",
+   "critic": "no-clip control critic (sjf2a_s20_g99_nc: gamma 0.99, actor range 2 cm, no adversarial rows)",
+   "algorithm": "check min_i Q(s_i, a_p) >= 0.9 V(s) as before; else <= 5 iterations: g = grad of soft-min Q, d = (bar - Qmin) g / |g|^2 cut to radius D per command (D0 = 8.5 mm, median moving per-command step in the play data); Y(a) = min over 8 copies of (1 - 0.99) l + 0.99 min(l, V(f(s_i, a - e_i))) (world model, margin network, critic V at the simulated next state); rho = (Y(a') - Y(a)) / (Qmin(a') - Qmin(a)); accept if rho > 0; D x2 if rho > 0.75, /4 if rho < 0.25 (textbook defaults); stop when Y >= bar; else best Y if it beats the policy's; no fallback",
+   "sample": "10 recorded states: 40-155 ms per decision; the world model also clears some critic flags (Y(a_p) >= bar)",
+   "offline": "776 recorded edit states, true risk from 16 paired copies (now / rest) vs Adam on the same critic (2.27 / 5.96) and the best so far (gamma99 Adam 2.14 / 5.84); rho confirmation share; time per decision",
+   "closed_loop": "300 episodes only after reporting the offline result to the user"
   }
  }
 }
