@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pnp_sjf as J  # noqa: E402
 
 TAG = J.TAG.replace("sjf", "sjf2") + ("_switch" if os.environ.get("JF_MODE") == "switch" else ""); J.TAG = TAG; J.RES = J.BASE / TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
-J.WMF = J.SDIR / "wm_state_or.pt"; _T0 = TAG.replace("_switch", ""); J.MARGIN = J.SDIR / f"margin_{_T0}.pt"; J.SACF = J.SDIR / f"value_{_T0}.pt"   # the switch baseline reuses the trained models
+J.WMF = J.SDIR / "wm_state_or.pt"; _T0 = TAG.replace("_switch", ""); J.MARGIN = J.SDIR / f"margin_{_T0.split('_s')[0]}.pt"; J.SACF = J.SDIR / f"value_{_T0}.pt"   # the switch baseline reuses the trained models
 NO = J.NO
 _orig_toknet = J.toknet
 

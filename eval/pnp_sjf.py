@@ -27,12 +27,13 @@ import pnp_task as P  # noqa: E402
 import pnp_wm as W  # noqa: E402
 
 assert P.VARY, "run with PNP_VARY=1"
-LABEL = os.environ.get("JF_LABEL", "b"); LM = 2 if LABEL == "a" else 8; DD = 3 * LM; MAX_STEP = 0.01; D_SCALE = 0.015 if LABEL == "a" else 0.05
+LABEL = os.environ.get("JF_LABEL", "b"); LM = 2 if LABEL == "a" else 8; DD = 3 * LM; MAX_STEP = float(os.environ.get("JF_MAX_STEP", 0.01));   # actor step per command (user 2026-11-15: 1.5 cm covers the driver's 1.2 cm)
+  D_SCALE = 0.015 if LABEL == "a" else 0.05
 GAMMA_CBF, NOISE_N, SEED, VAL_FROM = float(os.environ.get("JF_GAMMA", 0.1)), 8, 20261114, 110180
 HORIZON = 15 if LABEL == "a" else 4; UPDATES = int(os.environ.get("JF_UPDATES", 20000))
 SDIR = ROOT / "results/program_b/pnp_vary_state"; WMF = SDIR / "wm_state.pt"
-TAG = f"sjf{LABEL}"; BASE = ROOT / "results/pnp/vary/state"; RES = BASE / TAG; RES.mkdir(parents=True, exist_ok=True)
-MARGIN, SACF = SDIR / f"margin_{TAG}.pt", SDIR / f"value_{TAG}.pt"
+TAG = f"sjf{LABEL}" + (f"_s{round(MAX_STEP * 1000)}" if MAX_STEP != 0.01 else ""); BASE = ROOT / "results/pnp/vary/state"; RES = BASE / TAG; RES.mkdir(parents=True, exist_ok=True)
+MARGIN, SACF = SDIR / f"margin_{TAG.split('_s')[0]}.pt", SDIR / f"value_{TAG}.pt"      # the margin does not depend on the actor's step
 C1.ROLL = BASE / "rollouts"; W.RES = RES
 LAB = {"a": [W.V1 / "labels_vary_play_m2"], "b": [W.V1 / "labels_vary_play_wide", W.V1 / "labels_vary_play_rand"]}[LABEL]
 STATIC = np.stack([SD.static(c) for c in P.CONFIGS])                # (5, NOBJ, 6)
