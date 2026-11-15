@@ -4382,6 +4382,17 @@
     "offline on the 776 recorded edit states: Adam 10 x 1 mm and min-norm line search, true risk from 16 paired copies (now / rest) vs the old critic's edits",
     "closed loop 300 episodes (seeds 130000+) for both edits vs the policy and vs option a (77 -> 53)"
    ]
+  },
+  "adversarial_noclip": {
+   "registered": "2026-11-15",
+   "request": "user: edit-in-the-loop critic training; remove MAX_STEP; test the gradient (Adam) edit, the minimum-size jump and the line search on it",
+   "base": "option a, gamma annealed to 0.99 (gamma99), 20k SAC updates, same world model / margin / 15-step rollouts / check gamma_cbf 0.1",
+   "max_step": "critic input unclipped (JF_NOCLIP); actor range = largest per-axis per-command move in the play data, 1.9 cm -> 2 cm (JF_MAX_STEP=0.02); was 1 cm with clip",
+   "adversarial": "from update 4000, at every imagined step 64 of the 256 states: a_p = actor action + Gaussian noise (scale log-uniform 1 mm - 1 cm per command); a_e = the deployed Adam edit (10 x 1 mm, min over 8 perceived states, bar 0.9 V(s), online critic); both added as one-step critic rows (same 8 noisy executions + worst by target critic, margin network); rollouts continue with the actor",
+   "control_arm": "same without the adversarial rows (separates the no-clip/range change from edit-in-the-loop)",
+   "smoke": "2000 updates: 64% of adversarial states edited, mean 2.3 mm",
+   "edits_tested": "Adam 10 x 1 mm; minimum-size jump (hard-min gap, JF_EDIT=minnorm JF_MN_GAP=hard); line search (JF_EDIT=minnorm_ls JF_MN_GAP=hard)",
+   "tests": "gates; offline on the 776 recorded edit states (true risk, 16 paired copies, now / rest) for all 3 edits x 2 critics; closed loop 300 episodes (seeds 130000+) for all 3 x 2 vs the policy, vs 49 (gamma99 Adam) and 53"
   }
  }
 }

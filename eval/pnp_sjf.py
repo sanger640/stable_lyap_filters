@@ -34,7 +34,9 @@ HORIZON = int(os.environ.get("JF_HORIZON", 15 if LABEL == "a" else 4));   # imag
 UPDATES = int(os.environ.get("JF_UPDATES", 20000))
 SDIR = ROOT / "results/program_b/pnp_vary_state"; WMF = SDIR / "wm_state.pt"
 GAMMA_END = float(os.environ.get("JF_GAMMA_END", 0.9999))   # SAC discount anneal target; 0.9999 with the Jenga schedule reached only 0.88 in 20k updates; user 2026-11-15: 0.99 within the run
-TAG = f"sjf{LABEL}" + (f"_s{round(MAX_STEP * 1000)}" if MAX_STEP != 0.01 else "") + (f"_h{HORIZON}" if "JF_HORIZON" in os.environ else "") + (f"_g{round(GAMMA_END * 100)}" if "JF_GAMMA_END" in os.environ else ""); BASE = ROOT / "results/pnp/vary/state"; RES = BASE / TAG; RES.mkdir(parents=True, exist_ok=True)
+CLIP = "JF_NOCLIP" not in os.environ                 # JF_NOCLIP (user 2026-11-15, "remove MAX_STEP"): the critic sees the policy's / edited steps unclipped; MAX_STEP is then only the actor's range
+ADV, ADV_N, ADV_FROM = "JF_ADV" in os.environ, 64, int(os.environ.get("JF_ADV_FROM", 4000))   # edit-in-the-loop (user 2026-11-15): from update 4000, 64 of the 256 states per imagined step get a policy-like move + the deployed edit as extra critic rows
+TAG = f"sjf{LABEL}" + (f"_s{round(MAX_STEP * 1000)}" if MAX_STEP != 0.01 else "") + (f"_h{HORIZON}" if "JF_HORIZON" in os.environ else "") + (f"_g{round(GAMMA_END * 100)}" if "JF_GAMMA_END" in os.environ else "") + ("_nc" if not CLIP else "") + ("_adv" if ADV else ""); BASE = ROOT / "results/pnp/vary/state"; RES = BASE / TAG; RES.mkdir(parents=True, exist_ok=True)
 MARGIN, SACF = SDIR / f"margin_sjf{LABEL}.pt", SDIR / f"value_{TAG}.pt"      # the margin depends only on the label option      # the margin does not depend on the actor's step
 C1.ROLL = BASE / "rollouts"; W.RES = RES
 LAB = {"a": [W.V1 / "labels_vary_play_m2"], "b": [W.V1 / "labels_vary_play_wide", W.V1 / "labels_vary_play_rand"]}[LABEL]
@@ -263,7 +265,46 @@ def sac():
     snip = torch.as_tensor(np.stack([la.noise_for(np.load(um.BENCH)["snippets"], j)[:LM] for j in range(64)]) * W.NOISE, dtype=torch.float32, device=dev)
     cap, envs, batch = 400_000, 256, 512; buf = {k: torch.zeros(cap, 56, device=dev) for k in ("x", "x2")}
     buf.update(c=torch.zeros(cap, dtype=torch.long, device=dev), d=torch.zeros(cap, DD, device=dev), l=torch.zeros(cap, device=dev), done=torch.zeros(cap, dtype=torch.bool, device=dev))
-    n, ptr, upd, log = 0, 0, 0, []; zero3 = torch.zeros(envs, 3, device=dev); t0 = time.time()
+    n, ptr, upd, log = 0, 0, 0, []; zero3 = torch.zeros(envs, 3, device=dev); t0 = time.time(); adv_st = []
+
+    def add_rows(xr, cr, dr, last):
+        """one-step branch rows for actions dr at states xr (same 8 noisy executions + worst by the target critic as the actor's rows)"""
+        nonlocal ptr, n
+        k_ = len(xr); mv = move_from_d(xr, dr); l_ = M(xr, cr, mv, zero3[:k_])
+        nz_ = snip[torch.as_tensor(rng.integers(64, size=(NOISE_N, k_)), device=dev)]; ex_ = mv[None].repeat(NOISE_N, 1, 1, 1).clone(); ex_[..., :3] = ex_[..., :3] - nz_
+        xx_ = m.roll(xr.repeat(NOISE_N, 1), cr.repeat(NOISE_N), ex_.flatten(0, 1)); cc_ = cr.repeat(NOISE_N); da_ = torch.tanh(a_dist(xx_, cc_)[0])
+        vv_ = torch.minimum(Q(q1t, xx_, cc_, da_), Q(q2t, xx_, cc_, da_)).view(NOISE_N, k_); x2_ = xx_.view(NOISE_N, k_, 56)[vv_.argmin(0), torch.arange(k_, device=dev)]
+        kk = torch.arange(ptr, ptr + k_, device=dev) % cap
+        buf["x"][kk], buf["x2"][kk], buf["c"][kk], buf["d"][kk], buf["l"][kk] = xr, x2_, cr, dr, l_; buf["done"][kk] = last
+        ptr = (ptr + k_) % cap; n = min(n + k_, cap)
+
+    def adv_edit(xa, ca, ap):
+        """the deployed filter's edit (pnp_sjf2.Filter2._edit, batched): check min over 8 perceived states of min(Q1, Q2)(s_i, a) > (1 - gamma_cbf) V(s);
+        else Adam lr 1 mm x 10 on the soft-min, first passing iterate else best, unchanged if nothing improves; with the current (online) critic"""
+        k_ = len(xa); hand = xa[:, NO * 13:NO * 13 + 3]
+        with torch.no_grad():
+            xs = perceive(xa.repeat(NOISE_N, 1), rng); cc_ = ca.repeat(NOISE_N); da_ = torch.tanh(a_dist(xa, ca)[0])
+            bar = (1 - GAMMA_CBF) * torch.minimum(Q(q1, xa, ca, da_), Q(q2, xa, ca, da_)); c0 = move_from_d(xa, ap)[..., :3]
+        hs = xs[:, NO * 13:NO * 13 + 3]
+
+        def qq(xv):
+            cm = (c0 + xv).repeat(NOISE_N, 1, 1); dd = (torch.diff(torch.cat([hs[:, None], cm], 1), dim=1) / MAX_STEP).flatten(1)
+            dd = dd.clamp(-1, 1) if CLIP else dd
+            q = torch.minimum(Q(q1, xs, cc_, dd), Q(q2, xs, cc_, dd)).view(NOISE_N, k_)
+            return q.min(0).values, -0.05 * (torch.logsumexp(-q / 0.05, 0) - np.log(NOISE_N))
+        xv = torch.zeros_like(c0, requires_grad=True); opt = torch.optim.Adam([xv], lr=1e-3)
+        with torch.no_grad():
+            h0, _ = qq(xv)
+        best_v, best_x, live = h0.clone(), torch.zeros_like(c0), h0 <= bar
+        for _ in range(10):
+            hard, soft = qq(xv)
+            with torch.no_grad():
+                imp = live & (hard > best_v); best_v = torch.where(imp, hard, best_v); best_x[imp] = xv.detach()[imp]; live = live & ~(hard > bar)
+            if not bool(live.any()):
+                break
+            g_, = torch.autograd.grad(-(soft * live).sum(), xv); xv.grad = g_; opt.step()
+        with torch.no_grad():
+            return (torch.diff(torch.cat([hand[:, None], c0 + best_x], 1), dim=1) / MAX_STEP).flatten(1)
     while upd < UPDATES:
         i = torch.as_tensor(rng.integers(len(tr), size=envs), device=dev); c = RC[i]
         with torch.no_grad():
@@ -276,7 +317,14 @@ def sac():
                 vv = torch.minimum(Q(q1t, xx, cc, da), Q(q2t, xx, cc, da)).view(NOISE_N, envs); x2 = xx.view(NOISE_N, envs, 56)[vv.argmin(0), torch.arange(envs, device=dev)]
                 k = torch.arange(ptr, ptr + envs, device=dev) % cap
                 buf["x"][k], buf["x2"][k], buf["c"][k], buf["d"][k], buf["l"][k] = x, x2, c, d, l; buf["done"][k] = t == HORIZON - 1
-                ptr = (ptr + envs) % cap; n = min(n + envs, cap); x = x2
+                ptr = (ptr + envs) % cap; n = min(n + envs, cap); x0 = x; x = x2
+            if ADV and upd >= ADV_FROM:
+                sel = torch.as_tensor(rng.choice(envs, ADV_N, replace=False), device=dev); xa, ca = x0[sel], c[sel]
+                sc = torch.as_tensor(np.exp(rng.uniform(np.log(1e-3), np.log(1e-2), ADV_N)) / MAX_STEP, dtype=torch.float32, device=dev)   # 1 mm .. 1 cm per command
+                ap = (d[sel] + torch.randn_like(d[sel]) * sc[:, None]).detach(); ae = adv_edit(xa, ca, ap)
+                adv_st.append((float((ae - ap).abs().amax(1).gt(1e-6).float().mean()), float(((ae - ap).view(-1, LM, 3).norm(dim=2).amax(1) * MAX_STEP * 1000).mean())))
+                with torch.no_grad():
+                    add_rows(xa, ca, ap, t == HORIZON - 1); add_rows(xa, ca, ae, t == HORIZON - 1)
             for _ in range(4):
                 gam = (0.9999 - (0.9999 - 0.85) * 0.95 ** (upd // 4000)) if "JF_GAMMA_END" not in os.environ else GAMMA_END - (GAMMA_END - 0.85) * 0.5 ** (upd // 2000)   # new: 0.85 -> 0.92 (2k) -> 0.97 (6k) -> 0.989 (14k) -> 0.99
                 alpha = float(log_alpha.exp())
@@ -293,7 +341,8 @@ def sac():
                             pt.mul_(0.995).add_(0.005 * p_)
                 upd += 1
                 if upd % 2000 == 0:
-                    log.append({"update": upd, "gamma": round(gam, 4), "alpha": round(alpha, 4), "critic_loss": round(float(lq), 4), "l_mean": round(float(lb.mean()), 4), "l_fail_share": round(float((lb < 0).float().mean()), 4), "wall_s": round(time.time() - t0)})
+                    log.append({"update": upd, "gamma": round(gam, 4), "alpha": round(alpha, 4), "critic_loss": round(float(lq), 4), "l_mean": round(float(lb.mean()), 4), "l_fail_share": round(float((lb < 0).float().mean()), 4), "wall_s": round(time.time() - t0),
+                                "adv_edited_share": round(float(np.mean([a for a, _ in adv_st])), 3) if adv_st else None, "adv_edit_mm_mean": round(float(np.mean([b for _, b in adv_st])), 2) if adv_st else None}); adv_st.clear()
                     print(log[-1], flush=True)
     torch.save({"q1": q1.state_dict(), "q2": q2.state_dict(), "actor": A.state_dict()}, SACF); (RES / "sac_log.json").write_text(json.dumps(log, indent=1))
 

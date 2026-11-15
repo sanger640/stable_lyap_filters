@@ -15,7 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pnp_sjf_cf as CF  # noqa: E402
 
 V2, J = CF.V2, CF.J; P = J.P
-SRC = J.BASE / "sjf2a" / "cf"; PRE = "g99_" if "_g99" in V2.TAG else ""; OUT = SRC / f"{PRE}{V2.EDIT}{'_hardgap' if V2.MN_GAP == 'hard' else ''}_offline.json"
+SRC = J.BASE / "sjf2a" / "cf"; import re  # noqa: E402
+_BASE = re.sub(r"_(mnlsh|mnls|mnh|mn)$", "", V2.TAG); PRE = {"sjf2a": "", "sjf2a_g99": "g99_"}.get(_BASE, _BASE + "_"); OUT = SRC / f"{PRE}{V2.EDIT}{'_hardgap' if V2.MN_GAP == 'hard' else ''}_offline.json"
 
 
 def cf_job(args):

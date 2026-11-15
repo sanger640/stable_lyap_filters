@@ -104,7 +104,7 @@ def d_policy(x, cmds):
     if xyz.shape[1] < J.LM:
         xyz = torch.cat([xyz, xyz[:, -1:].expand(-1, J.LM - xyz.shape[1], 3)], 1)
     steps = torch.diff(torch.cat([hand[:, None], xyz[:, :J.LM]], 1), dim=1) / J.MAX_STEP
-    return steps.clamp(-1, 1).flatten(1)
+    return (steps.clamp(-1, 1) if J.CLIP else steps).flatten(1)      # JF_NOCLIP: unclipped (user 2026-11-15)
 
 
 MODE, EPS = os.environ.get("JF_MODE", "edit"), float(os.environ.get("JF_EPS", 0.0))
