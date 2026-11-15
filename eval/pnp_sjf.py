@@ -69,7 +69,7 @@ def toknet(act_dim, out_obj=0, out_robot=0, d=128, layers=4):
         def __init__(self):
             super().__init__()
             self.st = torch.nn.Parameter(torch.as_tensor(STATIC), requires_grad=False)
-            self.eo = nn.Sequential(nn.Linear(28, d), nn.ReLU(), nn.Linear(d, d)); self.er = nn.Sequential(nn.Linear(4 + act_dim, d), nn.ReLU(), nn.Linear(d, d))
+            self.eo = nn.Sequential(nn.Linear(26, d), nn.ReLU(), nn.Linear(d, d)); self.er = nn.Sequential(nn.Linear(4 + act_dim, d), nn.ReLU(), nn.Linear(d, d))
             self.tr = nn.TransformerEncoder(nn.TransformerEncoderLayer(d, 4, 2 * d, 0.0, batch_first=True, norm_first=True), layers)
             self.ho = nn.Sequential(nn.Linear(d, d), nn.ReLU(), nn.Linear(d, out_obj)) if out_obj else None
             self.hr = nn.Sequential(nn.Linear(d, d), nn.ReLU(), nn.Linear(d, out_robot)) if out_robot else None
