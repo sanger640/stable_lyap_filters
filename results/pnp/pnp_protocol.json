@@ -4343,6 +4343,14 @@
    "setup": "option b, 1.5 cm step, checked once per chunk, same trained world model / margin / SAC critic (value_sjf2b_s15.pt); only change: edit when min over 8 noisy states of Q(s_i, policy chunk) <= 0 instead of <= 0.9 V(s); gradient edit as before, unbounded",
    "test": "300 episodes, seeds 130000+, vs the same policy runs; report failures, prevented / caused, success, within-lowering flag rates on safe and fork lowerings",
    "success": "fewer failures than the policy (p < 0.05) with success not lower by more than 2 pp; compared with option a (77 -> 53)"
+  },
+  "edit_analysis": {
+   "registered": "2026-11-15",
+   "request": "user: items 1 and 3, why do the filter's edits help (option a, 300 episodes, seeds 130000+)",
+   "counterfactual": "per edit (skipped if a side-effect failure already happened), 16 paired noisy copies of the policy's 2 commands vs the filter's 2 commands; copy draws = fresh execution-noise snippet + fresh expert perception draw; now = 2 commands + 30-command hold -> pnp_task.failure; rest = 2 commands + rest of the policy's chunk + policy alone to the end + 20-command settle -> episode failure",
+   "directions": "edit (mean over the 2 targets) in a frame fixed to the nearest neighbour of the held object: away (horizontal, neighbour -> object), up, along; path length change; per phase, layout, and helping vs other edits",
+   "check": "re-run outcomes must equal the logged closed-loop run",
+   "report": "mean failing copies policy vs filter, edits that lower / raise risk, by episode type (prevented / caused / both fine / both fail), phase, layout; direction quartiles and main-direction shares"
   }
  }
 }
