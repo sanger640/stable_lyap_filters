@@ -3953,5 +3953,130 @@
   "data": "varied play data (playv, 1000 episodes), one world model per view trained from scratch on 5000 + 300 states x 8 futures (rendering split from fp16 encoding; training with the futures on the GPU); SAC 20000 updates (go / no-go)",
   "readouts": "label check within lowering (gatev); within-lowering AUROC / Spearman of the check score vs the truth; flagged share by phase; closed loop 300 episodes seeds 130000+ against the policy (77 / 295 on these seeds) and the 1 cm margin-only filter (73)",
   "7.4% rule": "NOT used. Origin, for the record: ACAL1 (2026-11-02) at the user's request to normalise values so gamma means the same for every value: each value got the gamma at which its check fails on the same share of the policy's own moves as ours90 at gamma 0.1 (7.4% on Jenga). Carrying that share into pick-and-place as THE rule was my choice, never approved."
+ },
+ "state_first_jenga_filter": {
+  "user": "2026-11-14: remove perception, get the algorithm working on state first; object-centric transformer world model (approved), try a and b",
+  "world_model_gate": {
+   "time": "2026-11-14 21:53:07 EST",
+   "val_futures": 2400,
+   "end_pos_err_mm_model": 5.28,
+   "end_pos_err_mm_copy": 22.08,
+   "ratio": 0.2392,
+   "one_step_pos_err_mm": 0.546,
+   "end_err_q50_q90_mm": [
+    0.91,
+    3.87
+   ]
+  },
+  "arms": {
+   "sjfa": {
+    "margin": {
+     "time": "2026-11-14 21:54:32 EST",
+     "tag": "sjfa",
+     "rows": 47050,
+     "unsafe_share": 0.0274,
+     "val_auroc_unsafe": 0.9611,
+     "best_val_mse": 0.0566
+    },
+    "gates": {
+     "tag": "sjfa",
+     "gamma": 0.1,
+     "all_decisions_auroc_forks": 0.7967,
+     "within_lowering": {
+      "auroc_forks": 0.5349,
+      "spearman_with_true_failing_share": 0.0937,
+      "flagged_forks": 0.1169,
+      "flagged_non_forks": 0.0643,
+      "per_layout_spearman": {
+       "A": 0.132,
+       "B": 0.454,
+       "C": 0.196,
+       "D": 0.242,
+       "E": 0.16
+      }
+     },
+     "flagged_by_phase": {
+      "approach": 0.003,
+      "grasp": 0.0,
+      "lift": 0.0,
+      "carry": 0.033,
+      "lower": 0.083,
+      "release": 0.0,
+      "retreat": 0.0,
+      "done": 0.0
+     }
+    },
+    "smoke": {
+     "policy": {
+      "success": 295,
+      "fail": 77
+     },
+     "filter": {
+      "success": 299,
+      "fail": 76
+     },
+     "failures_prevented": 7,
+     "new_failures_caused": 6,
+     "success_diff_pp": 1.33,
+     "edited_chunks_per_episode": 0.673,
+     "edit_mm_per_edited_chunk": 5.8
+    }
+   },
+   "sjfb": {
+    "margin": {
+     "time": "2026-11-14 21:55:40 EST",
+     "tag": "sjfb",
+     "rows": 94100,
+     "unsafe_share": 0.1679,
+     "val_auroc_unsafe": 0.9704,
+     "best_val_mse": 0.1564
+    },
+    "gates": {
+     "tag": "sjfb",
+     "gamma": 0.1,
+     "all_decisions_auroc_forks": 0.8326,
+     "within_lowering": {
+      "auroc_forks": 0.4699,
+      "spearman_with_true_failing_share": -0.0357,
+      "flagged_forks": 0.1818,
+      "flagged_non_forks": 0.2643,
+      "per_layout_spearman": {
+       "A": -0.24,
+       "B": 0.15,
+       "C": -0.007,
+       "D": 0.203,
+       "E": 0.269
+      }
+     },
+     "flagged_by_phase": {
+      "approach": 0.003,
+      "grasp": 0.0,
+      "lift": 0.0,
+      "carry": 0.041,
+      "lower": 0.235,
+      "release": 0.0,
+      "retreat": 0.0,
+      "done": 0.0
+     }
+    },
+    "smoke": {
+     "policy": {
+      "success": 295,
+      "fail": 77
+     },
+     "filter": {
+      "success": 294,
+      "fail": 78
+     },
+     "failures_prevented": 6,
+     "new_failures_caused": 7,
+     "success_diff_pp": -0.33,
+     "edited_chunks_per_episode": 0.873,
+     "edit_mm_per_edited_chunk": 5.37
+    }
+   }
+  },
+  "verdict": "no effect: a 77 -> 76, b 77 -> 78 failures (300 episodes); V nearly constant (0.87-0.93); within-lowering Spearman 0.09 (a), -0.04 (b); the check flags few lowerings (a 12% of forks, b 18% of forks vs 26% of non-forks)",
+  "reading": "with perfect state the same failure as the image version: the value V(s') after the policy's move stays high because the best safety actor can always back off, and the move's own unsafe effect is not part of the check. Not a perception problem."
  }
 }
