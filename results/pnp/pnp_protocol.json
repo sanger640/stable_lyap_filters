@@ -4336,6 +4336,13 @@
     "edited_chunks_per_episode": 4.913
    },
    "verdict": "worse than the policy: 77 -> 91 failures, success 295 -> 265; still flags 97% of non-fork lowerings and 40% of approach decisions: the chunk critic is broadly pessimistic, not only clipped"
+  },
+  "b_q0": {
+   "registered": "2026-11-15",
+   "request": "user: try threshold Q >= 0 for option b (b over-flags 97% of safe lowerings under 0.9 V(s))",
+   "setup": "option b, 1.5 cm step, checked once per chunk, same trained world model / margin / SAC critic (value_sjf2b_s15.pt); only change: edit when min over 8 noisy states of Q(s_i, policy chunk) <= 0 instead of <= 0.9 V(s); gradient edit as before, unbounded",
+   "test": "300 episodes, seeds 130000+, vs the same policy runs; report failures, prevented / caused, success, within-lowering flag rates on safe and fork lowerings",
+   "success": "fewer failures than the policy (p < 0.05) with success not lower by more than 2 pp; compared with option a (77 -> 53)"
   }
  }
 }

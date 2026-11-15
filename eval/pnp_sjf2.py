@@ -16,8 +16,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pnp_sjf as J  # noqa: E402
 
-TAG = J.TAG.replace("sjf", "sjf2") + ("_switch" if os.environ.get("JF_MODE") == "switch" else "") + ("_c8" if os.environ.get("JF_CHECK") == "chunk" else ""); J.TAG = TAG; J.RES = J.BASE / TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
-J.WMF = J.SDIR / "wm_state_or.pt"; _T0 = TAG.replace("_switch", "").replace("_c8", ""); J.MARGIN = J.SDIR / f"margin_sjf2{J.LABEL}.pt"; J.SACF = J.SDIR / f"value_{_T0}.pt"   # the switch baseline reuses the trained models
+TAG = J.TAG.replace("sjf", "sjf2") + ("_switch" if os.environ.get("JF_MODE") == "switch" else "") + ("_c8" if os.environ.get("JF_CHECK") == "chunk" else "") + ("_q0" if os.environ.get("JF_THR") == "zero" else ""); J.TAG = TAG; J.RES = J.BASE / TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
+J.WMF = J.SDIR / "wm_state_or.pt"; _T0 = TAG.replace("_switch", "").replace("_c8", "").replace("_q0", ""); J.MARGIN = J.SDIR / f"margin_sjf2{J.LABEL}.pt"; J.SACF = J.SDIR / f"value_{_T0}.pt"   # the switch baseline reuses the trained models
 NO = J.NO
 _orig_toknet = J.toknet
 
@@ -108,6 +108,7 @@ def d_policy(x, cmds):
 
 
 MODE, EPS = os.environ.get("JF_MODE", "edit"), float(os.environ.get("JF_EPS", 0.0))
+THR = os.environ.get("JF_THR", "cbf")             # cbf: Q > (1 - gamma) V(s); zero: Q > 0, the plain HJ boundary (user 2026-11-15, option b)
 CHECK = os.environ.get("JF_CHECK", "step")          # step: every 2 commands (0.2 s); chunk: once per chunk (0.8 s), option b only (user 2026-11-15: test both)      # switch: the original least-restrictive switch baseline
 
 
@@ -137,7 +138,7 @@ class Filter2(J.Filter):
         t = self.t; X = t.as_tensor(np.asarray(x, np.float32)[None], device=self.dev); cfg = t.full((J.NOISE_N,), int(config), device=self.dev)
         with t.no_grad():
             vnow = float(self.V(X, cfg[:1])); xs = J.perceive(X.repeat(J.NOISE_N, 1), self.rng)
-        thr = (1 - J.GAMMA_CBF) * vnow; A0 = t.as_tensor(np.asarray(a, np.float32), device=self.dev)
+        thr = 0.0 if THR == "zero" else (1 - J.GAMMA_CBF) * vnow; A0 = t.as_tensor(np.asarray(a, np.float32), device=self.dev)
 
         def qmin(Ax, soft=False):
             q = self.V.q(xs, cfg, d_policy(xs, Ax[None].expand(J.NOISE_N, -1, -1)))
