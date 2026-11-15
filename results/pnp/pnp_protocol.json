@@ -4254,6 +4254,42 @@
     }
    }
   },
-  "verdict": "a (2-command): failures 77 -> 53 (prevented 31, caused 7, p 1e-4), success 295 -> 295, every layout better; within lowering Spearman 0.36. b (chunk): 77 -> 74, success -19 points: it flags 90% of safe lowerings and 49% of approach decisions"
+  "verdict": "a (2-command): failures 77 -> 53 (prevented 31, caused 7, p 1e-4), success 295 -> 295, every layout better; within lowering Spearman 0.36. b (chunk): 77 -> 74, success -19 points: it flags 90% of safe lowerings and 49% of approach decisions",
+  "switch_baseline": {
+   "user": "2026-11-14: baseline with no gradient edit; the safety actor takes over when Q(s, policy move) <= eps (0)",
+   "arms": {
+    "sjf2a_switch": {
+     "policy": {
+      "success": 295,
+      "fail": 77
+     },
+     "filter": {
+      "success": 291,
+      "fail": 54
+     },
+     "failures_prevented": 26,
+     "new_failures_caused": 3,
+     "p_fewer_failures": 7.618218660354614e-06,
+     "success_diff_pp": -1.33,
+     "edited_chunks_per_episode": 0.387
+    },
+    "sjf2b_switch": {
+     "policy": {
+      "success": 295,
+      "fail": 77
+     },
+     "filter": {
+      "success": 128,
+      "fail": 13
+     },
+     "failures_prevented": 73,
+     "new_failures_caused": 9,
+     "p_fewer_failures": 6.883685451107969e-14,
+     "success_diff_pp": -55.67,
+     "edited_chunks_per_episode": 8.5
+    }
+   },
+   "reading": "a: 77 -> 54 failures, success 295 -> 291 (edit version 53 / 295). b: 77 -> 13 failures but success 295 -> 128 (the actor takes over 8.5 chunks per episode: it stops the task)"
+  }
  }
 }
