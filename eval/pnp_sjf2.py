@@ -16,8 +16,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pnp_sjf as J  # noqa: E402
 
-TAG = J.TAG.replace("sjf", "sjf2") + ("_switch" if os.environ.get("JF_MODE") == "switch" else "") + ("_c8" if os.environ.get("JF_CHECK") == "chunk" else "") + ("_q0" if os.environ.get("JF_THR") == "zero" else ""); J.TAG = TAG; J.RES = J.BASE / TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
-J.WMF = J.SDIR / "wm_state_or.pt"; _T0 = TAG.replace("_switch", "").replace("_c8", "").replace("_q0", ""); J.MARGIN = J.SDIR / f"margin_sjf2{J.LABEL}.pt"; J.SACF = J.SDIR / f"value_{_T0}.pt"   # the switch baseline reuses the trained models
+TAG = J.TAG.replace("sjf", "sjf2") + ("_switch" if os.environ.get("JF_MODE") == "switch" else "") + ("_c8" if os.environ.get("JF_CHECK") == "chunk" else "") + ("_q0" if os.environ.get("JF_THR") == "zero" else "") + ("_mn" if os.environ.get("JF_EDIT") == "minnorm" else ""); J.TAG = TAG; J.RES = J.BASE / TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
+J.WMF = J.SDIR / "wm_state_or.pt"; _T0 = TAG.replace("_switch", "").replace("_c8", "").replace("_q0", "").replace("_mn", ""); J.MARGIN = J.SDIR / f"margin_sjf2{J.LABEL}.pt"; J.SACF = J.SDIR / f"value_{_T0}.pt"   # the switch baseline reuses the trained models
 NO = J.NO
 _orig_toknet = J.toknet
 
@@ -109,6 +109,8 @@ def d_policy(x, cmds):
 
 MODE, EPS = os.environ.get("JF_MODE", "edit"), float(os.environ.get("JF_EPS", 0.0))
 THR = os.environ.get("JF_THR", "cbf")             # cbf: Q > (1 - gamma) V(s); zero: Q > 0, the plain HJ boundary (user 2026-11-15, option b)
+EDIT = os.environ.get("JF_EDIT", "adam")          # adam: 10 x 1 mm (inherited from Jenga); minnorm: smallest edit to the bar, CBF-QP closed form, iterated (user 2026-11-15)
+MN_ITERS, REACH = 5, 0.17                          # minnorm: <= 5 linearisations; per-command edit <= the Franka Panda's Cartesian speed limit 1.7 m/s x 0.1 s
 CHECK = os.environ.get("JF_CHECK", "step")          # step: every 2 commands (0.2 s); chunk: once per chunk (0.8 s), option b only (user 2026-11-15: test both)      # switch: the original least-restrictive switch baseline
 
 
@@ -148,6 +150,8 @@ class Filter2(J.Filter):
         info = {"vnow": round(vnow, 4), "thr": round(thr, 4), "v0": round(v0, 4)}
         if v0 > thr:
             return a, dict(info, edited=False, edit_mm=0.0)
+        if EDIT == "minnorm":
+            return self._minnorm(a, A0, qmin, v0, thr, info)
         n = len(a); xv = t.zeros(n, 3, device=self.dev, requires_grad=True); opt = t.optim.Adam([xv], lr=1e-3); best = (v0, np.zeros((n, 3), np.float32))
         for _ in range(10):
             Ax = t.cat([A0[:, :3] + xv, A0[:, 3:]], 1)
@@ -162,6 +166,30 @@ class Filter2(J.Filter):
             return a, dict(info, edited=False, edit_mm=0.0)
         out = np.asarray(a, np.float32).copy(); out[:, :3] += best[1]
         return out, dict(info, edited=True, v1=round(best[0], 4), passed=bool(best[0] > thr), edit_mm=round(float(np.linalg.norm(best[1], axis=1).max()) * 1000, 2))
+
+
+    def _minnorm(self, a, A0, qmin, v0, thr, info):
+        """smallest change d of the commands' xyz with Q(s, a + d) >= bar: linearise the soft-min Q at the current d, jump to the bar along
+        its gradient (d += (bar - Q) g / |g|^2, the CBF-QP closed form), repeat <= MN_ITERS times; each command's change capped at REACH;
+        first iterate whose hard min passes, else the best"""
+        t = self.t; n = len(a); xv = t.zeros(n, 3, device=self.dev); best = (v0, np.zeros((n, 3), np.float32)); it = 0
+        for it in range(MN_ITERS):
+            x = xv.clone().requires_grad_(True); Ax = t.cat([A0[:, :3] + x, A0[:, 3:]], 1); qs = qmin(Ax, soft=True); g, = t.autograd.grad(qs, x)
+            gn = float((g ** 2).sum())
+            if gn < 1e-12:
+                break
+            xv = (xv + (thr + 1e-3 - float(qs)) / gn * g).detach()
+            nr = xv.norm(dim=1, keepdim=True); xv = xv * t.clamp(REACH / nr.clamp_min(1e-12), max=1.0)
+            with t.no_grad():
+                vm = float(qmin(t.cat([A0[:, :3] + xv, A0[:, 3:]], 1)))
+            if vm > best[0]:
+                best = (vm, xv.cpu().numpy().copy())
+            if vm > thr:
+                break
+        if best[0] <= v0:
+            return a, dict(info, edited=False, edit_mm=0.0, iters=it + 1)
+        out = np.asarray(a, np.float32).copy(); out[:, :3] += best[1]
+        return out, dict(info, edited=True, v1=round(best[0], 4), passed=bool(best[0] > thr), iters=it + 1, edit_mm=round(float(np.linalg.norm(best[1], axis=1).max()) * 1000, 2))
 
 
 J.Filter = Filter2
