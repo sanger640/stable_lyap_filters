@@ -35,7 +35,7 @@ def main():
     out = {"tag": V2.TAG, "value_file": J.SACF.name, "all": blk(np.ones(len(q), bool)), "lowering": blk(low)}
     ps = J.BASE / "policy_states"
     if (ps / "rows.json").exists():                # (user 2026-11-16) every phase: decisions of the policy alone with their real outcome
-        E2 = pickle.load(open(ps / "states.pkl", "rb")); R2 = json.load(open(ps / "rows.json")); q2 = []
+        E2 = pickle.load(open(ps / "states.pkl", "rb")); R2 = json.load(open(ps / "rows.json")); q2 = []; fl = []
         for e in E2:
             X = t.as_tensor(np.asarray(e["x"], np.float32)[None], device="cuda"); cfg = t.full((8,), J.P.CONFIGS.index(e["config"]), device="cuda")
             with t.no_grad():
@@ -43,10 +43,12 @@ def main():
                 if "JF_BLIND" in os.environ:
                     xs[:, :J.NO * 13] = 0.0
                 A = t.as_tensor(np.asarray(e["orig"], np.float32), device="cuda")[None].expand(8, -1, -1); q2.append(float(V.q(xs, cfg, V2.d_policy(xs, A)).min()))
-        q2 = np.array(q2); n2 = np.array([r["now_orig"] for r in R2]); ph = np.array([r["phase"] for r in R2])
+                fl.append(q2[-1] <= (1 - J.GAMMA_CBF) * float(V(X, cfg[:1])))     # the filter's check would flag the policy's move
+        q2 = np.array(q2); fl = np.array(fl); n2 = np.array([r["now_orig"] for r in R2]); ph = np.array([r["phase"] for r in R2])
         def b2(m):
             y = n2[m] >= 2
-            return {"n": int(m.sum()), "risky": int(y.sum()), "auroc_now": round(roc_auc_score(y, -q2[m]), 3) if 0 < y.sum() < m.sum() else None}
+            return {"n": int(m.sum()), "risky": int(y.sum()), "auroc_now": round(roc_auc_score(y, -q2[m]), 3) if 0 < y.sum() < m.sum() else None,
+                    "flags_on_safe": round(float(fl[m][~y].mean()), 3) if (~y).any() else None, "flags_on_risky": round(float(fl[m][y].mean()), 3) if y.any() else None}
         out["policy_states"] = {"all": b2(np.ones(len(q2), bool)), **{p: b2(ph == p) for p in J.P.PHASES if (ph == p).any()}}
     f = J.BASE / "critic_acc.json"; d = json.loads(f.read_text()) if f.exists() else {}; d[V2.TAG] = out; f.write_text(json.dumps(d, indent=1)); print(json.dumps(out), flush=True)
 
