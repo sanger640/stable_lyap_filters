@@ -4432,6 +4432,19 @@
     "closed loop 300 episodes, simulator critic + Adam + fix A (vs 31 failures / 282 successes)",
     "simulator critic retrained with fix B: accuracy vs real outcomes, gates, offline Adam, closed loop with A+B and with B only"
    ]
+  },
+  "failure_definition_v2": {
+   "registered": "2026-11-15",
+   "request": "user: the picked object toppling also counts as a failure",
+   "rule": "fail = previous fail (neighbour toppled / neighbour off the table / object off the table) OR the picked object ends tipped over (final tilt >= TOPPLE_DEG = 45 deg, the same bar as for neighbours); re-scored from the logged obj_tilt for every run; pnp_task.failure gets the same rule once the running chain has finished",
+   "rescored": {
+    "policy": 79,
+    "option a world-model critic": 55,
+    "gamma99 Adam": 51,
+    "trust region": 58,
+    "sim critic Adam": 41,
+    "sim critic Adam + fix A": 41
+   }
   }
  }
 }
