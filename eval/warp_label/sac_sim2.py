@@ -1,0 +1,245 @@
+"""sac_sim.py with the two approved speedups (user 2026-11-16) and, behind JF_FRAG, the fragility failure signal (user 2026-11-16):
+  speedup 1  unsafe events computed on the GPU (contact list -> support bits, quaternion -> face, in torch) instead of copying the contact
+             list to the CPU every step; commands written straight into the simulator's GPU arrays (no numpy round trip)
+  speedup 2  the 5 layouts run on their own CUDA streams, all launched before one synchronisation (they overlap on the GPU)
+  JF_FRAG    per step: the 8 noisy copies run the move, then hold still for SETTLE commands (1 s); per object, the taxonomy events against
+             the state before the move are counted over the copies: 1..7 of 8 -> fragile (unsafe, l = -1); 8 of 8 -> the move's intended
+             effect (not unsafe); 0 -> safe. The rollout then continues from the chosen copy's state BEFORE the settle (the settle only labels)
+Everything else exactly as sac_sim.train. `check` compares this environment with sac_sim.Env on the same starts and commands (states and
+events must be identical) and times both.
+usage: as sac_sim.py, with  check | train"""
+import json
+import os
+from pathlib import Path
+import sys
+import time
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE)]
+import sac_sim as S0  # noqa: E402
+
+J, P, W, WS, SF = S0.J, S0.P, S0.W, S0.WS, S0.SF
+COPIES, ENVS = S0.COPIES, S0.ENVS
+FRAG, SETTLE = "JF_FRAG" in os.environ, int(os.environ.get("SIM_SETTLE", 10))
+
+
+class Env2(S0.Env):
+    def __init__(self, config, xml, n, S):
+        import torch
+        import warp as wp
+        self.ts = torch.cuda.Stream(); self.ws = wp.stream_from_torch(self.ts)
+        with wp.ScopedStream(self.ws):
+            super().__init__(config, xml, n, S)                 # WarpPnp.warm() captures the command graph on this layout's stream
+        geom_role, dof = self.roles; self.geom_role = torch.as_tensor(geom_role, device="cuda")
+        d = self.sim.d; tt = wp.to_torch
+        self.c_world, self.c_geom, self.c_dist, self.nacon = tt(d.contact.worldid), tt(d.contact.geom), tt(d.contact.dist), tt(d.nacon)
+
+    # ---- fields on the GPU (state_fields.face / support, bit-identical rules)
+    def fields_gpu(self):
+        t = self.t; q = self.xquat[:, self.bodies].double(); q = q / q.norm(dim=-1, keepdim=True); w, x, y, z = q.unbind(-1)
+        up = t.stack([2 * (x * z - w * y), 2 * (y * z + w * x), w * w - x * x - y * y + z * z], -1); j = up.abs().argmax(-1)
+        face = 2 * j + (t.gather(up, -1, j[..., None])[..., 0] < 0).long()
+        N = self.c_world.shape[0]; valid = t.arange(N, device="cuda") < self.nacon[0]
+        r = self.geom_role[self.c_geom.long()]; act = valid & (self.c_dist < 0); wid = self.c_world.long()
+        cnt = t.zeros(self.nw, self.nb, 3, device="cuda")
+        for a, b in ((0, 1), (1, 0)):
+            m = act & (r[:, a] >= 0)
+            kind = t.where(r[m, b] == -2, 0, t.where(r[m, b] == -3, 1, t.where(r[m, b] >= 0, 2, -1)))
+            k = kind >= 0
+            cnt.index_put_((wid[m][k], r[m, a][k], kind[k]), t.ones(int(k.sum()), device="cuda"), accumulate=True)
+        sup = (cnt[..., 0] > 0).long() * 1 + (cnt[..., 1] > 0).long() * 2 + (cnt[..., 2] > 0).long() * 4
+        sup = sup | ((self.xpos[:, self.bodies, 2] < P.TABLE_Z - 0.02).long() * 8)
+        return face, sup
+
+    def load(self, idx):
+        rep = lambda a: np.repeat(np.asarray(a)[idx], COPIES, axis=0)
+        with self.wp.ScopedStream(self.ws):
+            self.sim.load(*(rep(self.S[k]) for k in KEYS))
+        self.wp.synchronize(); self.ref = self.fields_gpu(); self.phase = self.S["phase"][idx]
+
+    def launch(self, cmds):
+        """cmds (nw, L, 4) torch cuda: launch the commands on this layout's stream, no synchronisation"""
+        t = self.t
+        with t.cuda.stream(self.ts):
+            for j in range(cmds.shape[1]):
+                a = cmds[:, j]; g = self.T["grip"]
+                g.copy_(t.where(a[:, 3] > 0.9, t.zeros_like(g), t.where(a[:, 3] < -0.9, t.full_like(g, 110.0), g)))
+                self.T["target"].copy_(a[:, :3].to(self.T["target"].dtype))
+                self.wp.capture_launch(self.sim.graph, stream=self.ws)
+
+    @staticmethod
+    def events(f, s, f0, s0):
+        carried = lambda x: ((x & 2) > 0) & ((x & 1) == 0)
+        on_obj_only = ((s0 & 4) > 0) & ((s0 & 1) == 0) & ((s0 & 2) == 0)
+        topple = (f != f0) & ~carried(s); fall = (((s & 8) > 0) & ((s0 & 8) == 0)) | (on_obj_only & ((s & 4) == 0) & ((s & 2) == 0))
+        drop = carried(s0) & ((s & 2) == 0)
+        return topple | fall | drop                         # (nw, nb) bool
+
+    def snapshot_T(self):
+        return {k: v.clone() for k, v in self.T.items()}
+
+    def restore_T(self, snap):
+        with self.t.cuda.stream(self.ts):
+            for k, v in self.T.items():
+                v.copy_(snap[k])
+        self.ts.synchronize(); self.sim.mjw.forward(self.sim.m, self.sim.d); self.wp.synchronize()
+
+    def copy_from(self, w):
+        t = self.t; src = (t.arange(self.n, device="cuda") * COPIES + t.as_tensor(w, device="cuda")).repeat_interleave(COPIES)
+        self.wp.synchronize()
+        for v in self.T.values():
+            v.copy_(v[src])
+        t.cuda.synchronize(); self.sim.mjw.forward(self.sim.m, self.sim.d); self.wp.synchronize()
+
+
+KEYS = S0.KEYS
+
+
+def make_envs2(n=ENVS):
+    S = dict(np.load(S0.CACHE)); xmls = WS.scene_xmls()
+    return [Env2(c, xmls[c], n, S) for c in P.CONFIGS]
+
+
+def step_all(envs, cm):
+    """cm (E, COPIES, L, 4) torch: launch every layout, one sync; -> next obs (E, COPIES, 56), events vs the rollout start (E, COPIES, nb_max)"""
+    import torch
+    n = envs[0].n
+    for k, e in enumerate(envs):
+        e.launch(cm[k * n:(k + 1) * n].reshape(-1, cm.shape[2], 4))
+    torch.cuda.synchronize()
+    X2, EV = [], []
+    for e in envs:
+        f, s = e.fields_gpu(); ev = Env2.events(f, s, *e.ref); X2.append(e.obs().view(n, COPIES, 56))
+        pad = torch.zeros(e.nw, 4 - e.nb, dtype=torch.bool, device="cuda"); EV.append(torch.cat([ev, pad], 1).view(n, COPIES, 4))
+    return torch.cat(X2), torch.cat(EV)
+
+
+def frag_label(envs, cm_move):
+    """JF_FRAG: (call right after step_all) snapshot, hold still SETTLE commands, events against the pre-move state, restore -> l (E,)"""
+    import torch
+    n = envs[0].n; snaps = [e.snapshot_T() for e in envs]; L = []
+    for e in envs:
+        hold = torch.cat([e.T["target"].float(), torch.where(e.T["grip"] > 1.0, -1.0, 1.0)[:, None]], 1)[:, None].expand(-1, SETTLE, 4).contiguous()
+        e.launch(hold)
+    torch.cuda.synchronize()
+    for e, sn in zip(envs, snaps):
+        f, s = e.fields_gpu(); ev = Env2.events(f, s, *e.pre)        # against the state before this step's move
+        cnt = ev.view(n, COPIES, e.nb).sum(1); fragile = ((cnt > 0) & (cnt < COPIES)).any(1)
+        L.append(torch.where(fragile, -1.0, 1.0)); e.restore_T(sn)
+    return torch.cat(L)
+
+
+def check():
+    """same starts, same commands: sac_sim.Env vs Env2 (states and events identical), then the time per step of each"""
+    import torch
+    S = dict(np.load(S0.CACHE)); xmls = WS.scene_xmls(); rng = np.random.default_rng(1); out = {}
+    old = [S0.Env(c, xmls[c], ENVS, S) for c in P.CONFIGS]; new = make_envs2()
+    idx = [rng.integers(e.N, size=ENVS) for e in old]
+    for e, i in zip(old, idx):
+        e.load(i)
+    for e, i in zip(new, idx):
+        e.load(i)
+    worst = {"obs": 0.0, "events_differ": 0}; t_old = t_new = 0.0
+    for step in range(6):
+        cm = []
+        for e in old:
+            x = e.obs(); c = np.repeat(x[:, -4:].cpu().numpy()[:, None], 2, 1).copy(); c[:, :, :3] += rng.uniform(-0.02, 0.02, (e.nw, 1, 3)); cm.append(c)
+        ts = time.time(); ev_old = []
+        for e, c in zip(old, cm):
+            ev, _ = e.step(c); ev_old.append(ev)
+        torch.cuda.synchronize(); t_old += time.time() - ts
+        ts = time.time(); X2, EV = step_all(new, torch.as_tensor(np.concatenate(cm), device="cuda").view(-1, COPIES, 2, 4)); torch.cuda.synchronize(); t_new += time.time() - ts
+        xo = torch.cat([e.obs() for e in old]).view(-1, COPIES, 56)
+        worst["obs"] = max(worst["obs"], float((xo - X2).abs().max())); worst["events_differ"] += int((torch.as_tensor(np.concatenate(ev_old), device="cuda") != EV.any(2).flatten()).sum())
+        w = rng.integers(COPIES, size=ENVS)
+        for e in old:
+            e.copy_from(w)
+        for e in new:
+            e.copy_from(w)
+    out = {"max_abs_state_difference": worst["obs"], "event_flags_differing": worst["events_differ"], "seconds_per_step_old": round(t_old / 6, 3), "seconds_per_step_new": round(t_new / 6, 3)}
+    print(json.dumps(out), flush=True); (J.BASE / "sim_check2.json").write_text(json.dumps(out, indent=1))
+
+
+def train():
+    import copy
+    import lookahead_check as la
+    import torch
+    import uncertainty_monitor_dev as um
+    dev = "cuda"; torch.manual_seed(J.SEED); rng = np.random.default_rng(J.SEED); envs = make_envs2(); E = ENVS * len(envs)
+    DD, LM, H = J.DD, J.LM, J.HORIZON
+    q1, q2 = J.toknet(DD, out_robot=1).to(dev), J.toknet(DD, out_robot=1).to(dev); A = J.toknet(0, out_robot=2 * DD).to(dev); q1t, q2t = copy.deepcopy(q1), copy.deepcopy(q2)
+    Q = lambda net, x, cfg, d: net(x, cfg, d)[1][:, 0]
+
+    def a_dist(x, cfg):
+        mu, ls = A(x, cfg)[1].chunk(2, 1); return mu, ls.clamp(-5, 2)
+
+    def a_sample(x, cfg):
+        mu, ls = a_dist(x, cfg); u = mu + ls.exp() * torch.randn_like(mu); d = torch.tanh(u)
+        return d, (-0.5 * ((u - mu) / ls.exp()) ** 2 - ls - 0.9189385).sum(1) - torch.log(1 - d.pow(2) + 1e-6).sum(1)
+    nobj = J.NO * 13
+
+    def perc(x):
+        x = J.perceive(x, rng)
+        if "JF_BLIND" in os.environ:
+            x = x.clone(); x[:, :nobj] = 0.0
+        return x
+    oq = torch.optim.Adam(list(q1.parameters()) + list(q2.parameters()), lr=1e-4); oa = torch.optim.Adam(A.parameters(), lr=1e-4)
+    log_alpha = torch.zeros(1, device=dev, requires_grad=True); oal = torch.optim.Adam([log_alpha], lr=1e-4)
+    snip = torch.as_tensor(np.stack([la.noise_for(np.load(um.BENCH)["snippets"], j)[:LM] for j in range(64)]) * W.NOISE, dtype=torch.float32, device=dev)
+    cap, batch = 400_000, 512; buf = {k: torch.zeros(cap, 56, device=dev) for k in ("x", "x2")}
+    buf.update(c=torch.zeros(cap, dtype=torch.long, device=dev), d=torch.zeros(cap, DD, device=dev), l=torch.zeros(cap, device=dev), done=torch.zeros(cap, dtype=torch.bool, device=dev))
+    cvec = torch.as_tensor(np.repeat([e.ci for e in envs], ENVS), device=dev); n, ptr, upd, log = 0, 0, 0, []; t0 = time.time(); sim_s = 0.0; ev_hist = []
+    while upd < J.UPDATES:
+        for e in envs:
+            e.load(rng.integers(e.N, size=ENVS))
+        x = torch.cat([e.obs().view(ENVS, COPIES, 56)[:, 0] for e in envs])
+        for t in range(H):
+            with torch.no_grad():
+                d, _ = a_sample(perc(x), cvec); mv = J.move_from_d(x, d)
+                cm = mv[:, None].repeat(1, COPIES, 1, 1); cm[..., :3] = cm[..., :3] - snip[torch.as_tensor(rng.integers(64, size=(E, COPIES)), device=dev)]
+                ts = time.time()
+                if FRAG:
+                    for e in envs:
+                        e.pre = e.fields_gpu()
+                X2, EV = step_all(envs, cm)
+                l = frag_label(envs, cm) if FRAG else torch.where(EV.any(2).any(1), -1.0, 1.0)
+                sim_s += time.time() - ts; ev_hist.append(float((l < 0).float().mean()))
+                xx = perc(X2.flatten(0, 1)); cc = cvec.repeat_interleave(COPIES); da = torch.tanh(a_dist(xx, cc)[0])
+                w = torch.minimum(Q(q1t, xx, cc, da), Q(q2t, xx, cc, da)).view(E, COPIES).argmin(1); x2 = X2[torch.arange(E, device=dev), w]
+                kk = torch.arange(ptr, ptr + E, device=dev) % cap
+                buf["x"][kk], buf["x2"][kk], buf["c"][kk], buf["d"][kk], buf["l"][kk] = x, x2, cvec, d, l; buf["done"][kk] = t == H - 1
+                ptr = (ptr + E) % cap; n = min(n + E, cap)
+                ts = time.time()
+                for k, e in enumerate(envs):
+                    e.copy_from(w[k * ENVS:(k + 1) * ENVS])
+                sim_s += time.time() - ts; x = x2
+            for _ in range(4):
+                gam = J.GAMMA_END - (J.GAMMA_END - 0.85) * 0.5 ** (upd // 2000); alpha = float(log_alpha.exp())
+                j = torch.as_tensor(rng.integers(0, n, batch), device=dev); cb, db, lb, dn = (buf[q][j] for q in ("c", "d", "l", "done"))
+                with torch.no_grad():
+                    xb, x2b = perc(buf["x"][j]), perc(buf["x2"][j])
+                    if J.DET_TARGET:
+                        d2 = torch.tanh(a_dist(x2b, cb)[0]); vn = torch.minimum(Q(q1t, x2b, cb, d2), Q(q2t, x2b, cb, d2))
+                    else:
+                        d2, lp2 = a_sample(x2b, cb); vn = torch.minimum(Q(q1t, x2b, cb, d2), Q(q2t, x2b, cb, d2)) - alpha * lp2
+                    y = torch.where(dn, lb, gam * torch.minimum(lb, vn) + (1 - gam) * lb)
+                lq = ((Q(q1, xb, cb, db) - y) ** 2).mean() + ((Q(q2, xb, cb, db) - y) ** 2).mean(); oq.zero_grad(); lq.backward(); oq.step()
+                dn_, lp = a_sample(xb, cb); la_ = (alpha * lp - torch.minimum(Q(q1, xb, cb, dn_), Q(q2, xb, cb, dn_))).mean(); oa.zero_grad(); la_.backward(); oa.step()
+                lal = -(log_alpha * (lp.detach() - DD).mean()); oal.zero_grad(); lal.backward(); oal.step()
+                with torch.no_grad():
+                    for net, tgt in ((q1, q1t), (q2, q2t)):
+                        for p_, pt in zip(net.parameters(), tgt.parameters()):
+                            pt.mul_(0.995).add_(0.005 * p_)
+                upd += 1
+                if upd % 1000 == 0:
+                    log.append({"update": upd, "gamma": round(gam, 4), "alpha": round(alpha, 4), "critic_loss": round(float(lq), 4), "l_fail_share_batch": round(float((lb < 0).float().mean()), 4),
+                                "unsafe_share_recent_steps": round(float(np.mean(ev_hist[-200:])), 4), "wall_s": round(time.time() - t0), "sim_s": round(sim_s)})
+                    print(log[-1], flush=True)
+    J.RES.mkdir(parents=True, exist_ok=True)
+    torch.save({"q1": q1.state_dict(), "q2": q2.state_dict(), "actor": A.state_dict()}, J.SACF); (J.RES / "sac_log.json").write_text(json.dumps(log, indent=1)); print("saved", J.SACF, flush=True)
+
+
+if __name__ == "__main__":
+    {"check": check, "train": train}[sys.argv[1]]()

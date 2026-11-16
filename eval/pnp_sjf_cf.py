@@ -173,5 +173,53 @@ def dirs():
     json.dump(rows, open(OUT / "dir_rows.json", "w"), default=float); json.dump(out, open(OUT / "dir_summary.json", "w"), indent=1); print(json.dumps(out, indent=1))
 
 
+def pol_episode(args):
+    """policy alone (seeds as the closed-loop test): every 0.2 s decision as a record shaped like an edit record (orig = new = the policy's 2 commands)"""
+    import uncertainty_monitor_dev as um
+    config, seed = args; sim = W.cpu_sim(config); sim.reset(seed); ex = P.Expert(sim, seed); snippets = np.load(um.BENCH)["snippets"]
+    rng = np.random.default_rng([20261111, 17, P.CONFIGS.index(config), int(seed)]); out = []
+    for c in range(P.MAX_CHUNKS):
+        chunk = ex.plan(sim)[:8].copy(); nz = snippets[rng.integers(len(snippets))] * W.NOISE
+        for j in range(8):
+            if j % 2 == 0 and not P.failure(sim)[0]:
+                out.append({"config": config, "ep": int(seed), "chunk": c, "j": j, "phase": ex.phase, "snap": P.snapshot(sim), "ex": pickle.dumps(ex), "sent": chunk.copy(),
+                            "orig": chunk[j:j + 2].copy(), "new": chunk[j:j + 2].copy(), "policy_chunk": chunk.copy(), "x": SD.state(sim), "q_orig": 0.0, "q_new": 0.0, "thr": 0.0, "edit_mm": 0.0})
+            a = chunk[j].copy(); a[:3] -= nz[j]; sim.execute(a)
+        if ex.phase == "done":
+            break
+    return out
+
+
+def pol_cf_job(args):
+    i, e = args
+    return i, {m: [CF_branch(e, e["orig"], k, m) for k in range(COPIES)] for m in ("now", "rest")}
+
+
+CF_branch = branch
+
+
+def states(per_phase=120):
+    """(user 2026-11-16) an offline set covering EVERY phase: decisions of the policy alone, stratified by phase (<= per_phase each, fixed seed),
+    each with the real outcome of the policy's own move (16 paired copies, now / rest as cf)"""
+    import multiprocessing as mp
+    jobs = [(c, s) for s in range(SEED0, SEED0 + N) for c in P.CONFIGS]; allr = []
+    with mp.get_context("spawn").Pool(30) as pool:
+        for r in pool.imap_unordered(pol_episode, jobs, chunksize=2):
+            allr += r
+    rng = np.random.default_rng(20261116); pick = []
+    for ph in P.PHASES:
+        idx = [i for i, r in enumerate(allr) if r["phase"] == ph]
+        pick += list(rng.choice(idx, min(per_phase, len(idx)), replace=False)) if idx else []
+    E = [allr[i] for i in sorted(pick)]; res = [None] * len(E)
+    with mp.get_context("spawn").Pool(30) as pool:
+        for i, r in pool.imap_unordered(pol_cf_job, list(enumerate(E)), chunksize=4):
+            res[i] = r
+    rows = [{"config": e["config"], "ep": e["ep"], "chunk": e["chunk"], "j": e["j"], "phase": e["phase"], "now_orig": int(np.sum(r["now"])), "rest_orig": int(np.sum(r["rest"]))} for e, r in zip(E, res)]
+    J.BASE.joinpath("policy_states").mkdir(exist_ok=True); pickle.dump(E, open(J.BASE / "policy_states" / "states.pkl", "wb")); json.dump(rows, open(J.BASE / "policy_states" / "rows.json", "w"))
+    import collections
+    print("states", len(E), "of", len(allr), dict(collections.Counter(r["phase"] for r in rows)),
+          {ph: round(float(np.mean([r["now_orig"] >= 2 for r in rows if r["phase"] == ph])), 3) for ph in P.PHASES if any(r["phase"] == ph for r in rows)}, flush=True)
+
+
 if __name__ == "__main__":
-    {"record": record, "cf": cf, "dirs": dirs}[sys.argv[1]]()
+    {"record": record, "cf": cf, "dirs": dirs, "states": states}[sys.argv[1]]()
