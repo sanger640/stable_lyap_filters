@@ -4506,6 +4506,14 @@
    "why": "diagnosis: in tight spaces (approach in B / C, lowering and release in E) the check flags necessary moves because the bar 0.9 V(s) compares with the safety actor backing off; the gradient edit then pushes the hand into another object",
    "change": "frozen best (simulator critic + Adam + skip-when-lost), only the bar: edit when min over the 8 perceived states of Q(s_i, policy move) <= 0 instead of <= 0.9 V(s) (JF_THR=zero)",
    "test": "end-to-end trial (5 episodes) first; then closed loop 300 episodes, failure definition v2, vs 41 / 282; diagnosis of any new failures by layout and phase before the next change"
+  },
+  "imagine_before_editing": {
+   "registered": "2026-11-16",
+   "request": "user: build imagine-before-editing first (order: this, then speedups + fragility retrain, then the gripper)",
+   "design": "frozen best unchanged (simulator critic, flag Q <= 0.9 V(s), Adam edit, skip-when-lost); when flagged: 8 copies in the real simulator from the exact current state: the flagged move (policy's next 2 commands), then the actual task policy for 10 commands (rest of its chunk, then its own re-plans; fresh execution noise and a fresh perception draw for the policy per copy), then 10 commands holding still; a copy goes wrong if a scored failure (definition v2) is present at the end and not at the start; 0 of 8 -> pass unedited, >= 1 -> Adam edit",
+   "code": "eval/pnp_ibe.py (new file; pnp_sjf2.py untouched)",
+   "trial": "5 episodes: runs; 0.5-1 s per flagged decision; cleared flags A 5/10, B 7/8, C 10/10, D 5/6, E 3/9",
+   "test": "closed loop 300 episodes (seeds 130000+), failure definition v2, vs frozen best 41 / 282; report cleared flags, edits by phase, time; diagnosis + videos of every run that changed"
   }
  }
 }
