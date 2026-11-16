@@ -4499,6 +4499,13 @@
     "never edit files that running jobs import"
    ],
    "next": "diagnose gripper option A + Adam (90 failures, layout E 58) vs the frozen best (E 20)"
+  },
+  "bar_q0_simcritic": {
+   "registered": "2026-11-16",
+   "request": "user: try the simple Q < 0 bar first",
+   "why": "diagnosis: in tight spaces (approach in B / C, lowering and release in E) the check flags necessary moves because the bar 0.9 V(s) compares with the safety actor backing off; the gradient edit then pushes the hand into another object",
+   "change": "frozen best (simulator critic + Adam + skip-when-lost), only the bar: edit when min over the 8 perceived states of Q(s_i, policy move) <= 0 instead of <= 0.9 V(s) (JF_THR=zero)",
+   "test": "end-to-end trial (5 episodes) first; then closed loop 300 episodes, failure definition v2, vs 41 / 282; diagnosis of any new failures by layout and phase before the next change"
   }
  }
 }
