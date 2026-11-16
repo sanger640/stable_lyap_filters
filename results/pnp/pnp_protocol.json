@@ -4471,6 +4471,13 @@
    },
    "base": "simulator critic, world positions kept, gamma 0.99, no clip; deployed with Adam + skip-when-lost (old fix A)",
    "tests": "accuracy on the 776 edit states and on a new policy-state set covering every phase (stratified from policy-only runs, real 16-copy outcomes); gates; closed loop 300 episodes, failure definition v2, vs 41 failures / 282 successes"
+  },
+  "trust_region_default": {
+   "registered": "2026-11-16",
+   "request": "user: replace the Adam 10 x 1 mm edit with the trust region (mm-agnostic)",
+   "edit": "trust_region_wm as registered; start radius now computed from the play data at load (median moving per-command step, 8.49 mm); no other change. Check Y still uses the learned world model + margin network + the deployed critic's V",
+   "first_test": "simulator critic (41 version, skip-when-lost): offline on the 776 states, closed loop 300 episodes, failure definition v2, vs Adam on the same critic (41 / 282)",
+   "then": "trust-region closed loops for the gripper options A / C / A+C after their Adam runs"
   }
  }
 }

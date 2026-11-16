@@ -116,7 +116,14 @@ def d_policy(x, cmds):
 MODE, EPS = os.environ.get("JF_MODE", "edit"), float(os.environ.get("JF_EPS", 0.0))
 THR = os.environ.get("JF_THR", "cbf")             # cbf: Q > (1 - gamma) V(s); zero: Q > 0, the plain HJ boundary (user 2026-11-15, option b)
 EDIT = os.environ.get("JF_EDIT", "adam")          # adam: 10 x 1 mm (inherited from Jenga); minnorm: smallest edit to the bar, CBF-QP closed form, iterated (user 2026-11-15); minnorm_ls: + halve the step until Q improves (<= 5 halvings)
-TR_D0, TR_ITERS = 0.0085, 5                        # tr (user 2026-11-15, option B): start radius = median moving per-command step in the play data (8.5 mm); <= 5 iterations
+def _play_step_median():
+    """the trust region's start radius, from the data (no hand-set mm): median per-command step of the moving commands in the play data"""
+    f = np.load(J.SDIR / "train.npz"); a = f["actions"][..., :3]; h = f["s0k"][:, :, J.NO * 13:J.NO * 13 + 3]
+    st = np.linalg.norm(np.diff(np.concatenate([h[:, :, None], a], 2), axis=2), axis=-1)
+    return float(np.median(st[st > 5e-4]))
+
+
+TR_D0, TR_ITERS = (_play_step_median() if EDIT == "tr" else 0.0085), 5   # tr: start radius from the play data (8.5 mm on this data); <= 5 iterations
 MN_GAP = os.environ.get("JF_MN_GAP", "soft")   # soft: as registered first; hard: amendment (gap of the hard min)
 MN_ITERS, REACH = 5, 0.17                          # minnorm: <= 5 linearisations; per-command edit <= the Franka Panda's Cartesian speed limit 1.7 m/s x 0.1 s
 SKIP_LOST = "JF_SKIP_LOST" in os.environ
