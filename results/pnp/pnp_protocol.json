@@ -4514,6 +4514,14 @@
    "code": "eval/pnp_ibe.py (new file; pnp_sjf2.py untouched)",
    "trial": "5 episodes: runs; 0.5-1 s per flagged decision; cleared flags A 5/10, B 7/8, C 10/10, D 5/6, E 3/9",
    "test": "closed loop 300 episodes (seeds 130000+), failure definition v2, vs frozen best 41 / 282; report cleared flags, edits by phase, time; diagnosis + videos of every run that changed"
+  },
+  "critic_scoring_signal": {
+   "registered": "2026-11-16",
+   "request": "user: option A, train the critic on the scoring definition (fragility dropped from critic training: with the safety actor's own moves, 'all 8 copies = intended' would label certain damage safe; trial: 10.1% of steps all-8 vs 3.7% fragile)",
+   "change": "simulator critic as the 41 version, only the failure signal: l = -1 if in any of the 8 copies a scored failure (definition v2: neighbour toppled or off the table, picked object off the table or tipped >= 45 deg) is present after the step and was not at the rollout start; no drop rule. Faster trainer (sac_sim2.py, 1.3x, matches the old trainer within GPU run-to-run noise)",
+   "sanity": "scripted placements counted unsafe 0-31% (was 100% with the drop rule; the rest are real tips / knocks from releasing high); 6 cm sideways sweeps counted where they hit something",
+   "test": "closed loop 300 episodes with imagine-before-editing (the current best pipeline) vs the same with the old critic (25 / 293); diagnosis + videos of changed runs",
+   "trial": "400-update training + 5-episode closed loop: path runs"
   }
  }
 }

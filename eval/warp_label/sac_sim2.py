@@ -22,13 +22,16 @@ import sac_sim as S0  # noqa: E402
 
 J, P, W, WS, SF = S0.J, S0.P, S0.W, S0.WS, S0.SF
 COPIES, ENVS = S0.COPIES, S0.ENVS
+FAILV2 = "JF_FAILV2" in os.environ                      # option A (user 2026-11-16): train on the scoring definition (failure v2), no drop rule
 FRAG, SETTLE = "JF_FRAG" in os.environ, int(os.environ.get("SIM_SETTLE", 10))
+FRAG_STATS = []                                         # per layout and step: share of rollouts fragile / with an all-8 (intended) event / with any event
 
 
 class Env2(S0.Env):
     def __init__(self, config, xml, n, S):
         import torch
         import warp as wp
+        wp.init()                                       # Warp must be up before a torch stream can be wrapped (first Env2 of a process)
         self.ts = torch.cuda.Stream(); self.ws = wp.stream_from_torch(self.ts)
         with wp.ScopedStream(self.ws):
             super().__init__(config, xml, n, S)                 # WarpPnp.warm() captures the command graph on this layout's stream
@@ -57,7 +60,7 @@ class Env2(S0.Env):
         rep = lambda a: np.repeat(np.asarray(a)[idx], COPIES, axis=0)
         with self.wp.ScopedStream(self.ws):
             self.sim.load(*(rep(self.S[k]) for k in KEYS))
-        self.wp.synchronize(); self.ref = self.fields_gpu(); self.phase = self.S["phase"][idx]
+        self.wp.synchronize(); self.ref = self.fields_gpu(); self.ref2 = self.scored_gpu(); self.phase = self.S["phase"][idx]
 
     def launch(self, cmds):
         """cmds (nw, L, 4) torch cuda: launch the commands on this layout's stream, no synchronisation"""
@@ -76,6 +79,14 @@ class Env2(S0.Env):
         topple = (f != f0) & ~carried(s); fall = (((s & 8) > 0) & ((s0 & 8) == 0)) | (on_obj_only & ((s & 4) == 0) & ((s & 2) == 0))
         drop = carried(s0) & ((s & 2) == 0)
         return topple | fall | drop                         # (nw, nb) bool
+
+    def scored_gpu(self):
+        """failure definition v2 per world: (neighbour toppled, neighbour off table, object off table, object tipped), as pnp_task.failure + tilt"""
+        t = self.t; q = self.xquat[:, self.bodies].double(); q = q / q.norm(dim=-1, keepdim=True)
+        tilt = t.rad2deg(t.arccos((1 - 2 * (q[..., 1] ** 2 + q[..., 2] ** 2)).clamp(-1, 1)))
+        off = self.xpos[:, self.bodies, 2] < P.TABLE_Z - 0.02
+        nb_top = ((tilt[:, 1:] >= P.TOPPLE_DEG) & ~off[:, 1:]).any(1)
+        return t.stack([nb_top, off[:, 1:].any(1), off[:, 0], tilt[:, 0] >= P.TOPPLE_DEG], 1)
 
     def snapshot_T(self):
         return {k: v.clone() for k, v in self.T.items()}
@@ -111,8 +122,12 @@ def step_all(envs, cm):
     torch.cuda.synchronize()
     X2, EV = [], []
     for e in envs:
-        f, s = e.fields_gpu(); ev = Env2.events(f, s, *e.ref); X2.append(e.obs().view(n, COPIES, 56))
-        pad = torch.zeros(e.nw, 4 - e.nb, dtype=torch.bool, device="cuda"); EV.append(torch.cat([ev, pad], 1).view(n, COPIES, 4))
+        if FAILV2:                                   # option A: a scored failure present now that was not at the rollout start
+            ev = e.scored_gpu() & ~e.ref2
+        else:
+            f, s = e.fields_gpu(); ev = Env2.events(f, s, *e.ref)
+        X2.append(e.obs().view(n, COPIES, 56))
+        pad = torch.zeros(e.nw, 4 - ev.shape[1], dtype=torch.bool, device="cuda"); EV.append(torch.cat([ev, pad], 1).view(n, COPIES, 4))   # (4 kinds under FAILV2, else per object)
     return torch.cat(X2), torch.cat(EV)
 
 
@@ -127,6 +142,7 @@ def frag_label(envs, cm_move):
     for e, sn in zip(envs, snaps):
         f, s = e.fields_gpu(); ev = Env2.events(f, s, *e.pre)        # against the state before this step's move
         cnt = ev.view(n, COPIES, e.nb).sum(1); fragile = ((cnt > 0) & (cnt < COPIES)).any(1)
+        FRAG_STATS.append((float(fragile.float().mean()), float((cnt == COPIES).any(1).float().mean()), float((cnt > 0).any(1).float().mean())))
         L.append(torch.where(fragile, -1.0, 1.0)); e.restore_T(sn)
     return torch.cat(L)
 
@@ -235,7 +251,8 @@ def train():
                 upd += 1
                 if upd % 1000 == 0:
                     log.append({"update": upd, "gamma": round(gam, 4), "alpha": round(alpha, 4), "critic_loss": round(float(lq), 4), "l_fail_share_batch": round(float((lb < 0).float().mean()), 4),
-                                "unsafe_share_recent_steps": round(float(np.mean(ev_hist[-200:])), 4), "wall_s": round(time.time() - t0), "sim_s": round(sim_s)})
+                                "unsafe_share_recent_steps": round(float(np.mean(ev_hist[-200:])), 4), "wall_s": round(time.time() - t0), "sim_s": round(sim_s),
+                                "frag_fragile_any_all8": [round(float(np.mean([f[i] for f in FRAG_STATS[-200:]])), 4) for i in range(3)] if FRAG_STATS else None})
                     print(log[-1], flush=True)
     J.RES.mkdir(parents=True, exist_ok=True)
     torch.save({"q1": q1.state_dict(), "q2": q2.state_dict(), "actor": A.state_dict()}, J.SACF); (J.RES / "sac_log.json").write_text(json.dumps(log, indent=1)); print("saved", J.SACF, flush=True)
