@@ -4487,6 +4487,18 @@
    "world_model": "no longer loaded by the filter unless JF_USE_WM=1; nothing in training, check, edit or tests uses it",
    "cost": "1.4-4 s per flagged decision on one CPU core (vs 86 ms with the world model): not real time; a state-first test",
    "tests": "closed loop 300 episodes on the simulator critic (41 version, skip-when-lost), 16 workers, vs Adam (41 / 282) and the world-model check (73 / 252); then the gripper options with the same edit"
+  },
+  "process_2026-11-16": {
+   "user": "slow down; explain every result before the next change; offline tests removed (they are useless)",
+   "frozen_best": "simulator critic + Adam + skip-when-lost: 41 failures / 282 successes (failure definition v2)",
+   "retired": "offline filter tests (critic accuracy on policy moves; recorded-edit counterfactuals): mispredicted the closed loop for the simulator critic, relative inputs and gripper option A",
+   "rules": [
+    "explain each closed-loop result (mechanism by layout and phase, videos) before the next run",
+    "one change per run",
+    "end-to-end trial of the whole path before any long chain",
+    "never edit files that running jobs import"
+   ],
+   "next": "diagnose gripper option A + Adam (90 failures, layout E 58) vs the frozen best (E 20)"
   }
  }
 }
