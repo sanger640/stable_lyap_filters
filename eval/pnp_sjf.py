@@ -38,7 +38,7 @@ GAMMA_END = float(os.environ.get("JF_GAMMA_END", 0.9999))   # SAC discount annea
 CLIP = "JF_NOCLIP" not in os.environ                 # JF_NOCLIP (user 2026-11-15, "remove MAX_STEP"): the critic sees the policy's / edited steps unclipped; MAX_STEP is then only the actor's range
 ADV, ADV_N, ADV_FROM = "JF_ADV" in os.environ, 64, int(os.environ.get("JF_ADV_FROM", 4000))   # edit-in-the-loop (user 2026-11-15): from update 4000, 64 of the 256 states per imagined step get a policy-like move + the deployed edit as extra critic rows
 ADV_EDIT = os.environ.get("JF_ADV_EDIT", "adam")     # the edit run inside training: adam | minnorm (jump) | minnorm_ls (line search); jump / line search use the hard-min gap (user 2026-11-15)
-TAG = f"sjf{LABEL}" + (f"_s{round(MAX_STEP * 1000)}" if MAX_STEP != 0.01 else "") + (f"_h{HORIZON}" if "JF_HORIZON" in os.environ else "") + (f"_g{round(GAMMA_END * 100)}" if "JF_GAMMA_END" in os.environ else "") + ("_nc" if not CLIP else "") + (("_adv" + {"adam": "", "minnorm": "mn", "minnorm_ls": "mnls"}[ADV_EDIT]) if ADV else "") + ("_grip" if GRIP else "") + ("_sim" if "JF_SIMCRIT" in os.environ else "") + ("_blind" if "JF_BLIND" in os.environ else ""); BASE = ROOT / "results/pnp/vary/state"; RES = BASE / TAG; RES.mkdir(parents=True, exist_ok=True)
+TAG = f"sjf{LABEL}" + (f"_s{round(MAX_STEP * 1000)}" if MAX_STEP != 0.01 else "") + (f"_h{HORIZON}" if "JF_HORIZON" in os.environ else "") + (f"_g{round(GAMMA_END * 100)}" if "JF_GAMMA_END" in os.environ else "") + ("_nc" if not CLIP else "") + (("_adv" + {"adam": "", "minnorm": "mn", "minnorm_ls": "mnls"}[ADV_EDIT]) if ADV else "") + ("_grip" if GRIP else "") + ("_rel" if "JF_REL" in os.environ else "") + ("_sim" if "JF_SIMCRIT" in os.environ else "") + ("_blind" if "JF_BLIND" in os.environ else ""); BASE = ROOT / "results/pnp/vary/state"; RES = BASE / TAG; RES.mkdir(parents=True, exist_ok=True)
 MARGIN, SACF = SDIR / f"margin_sjf{LABEL}.pt", SDIR / f"value_{TAG}.pt"      # the margin depends only on the label option      # the margin does not depend on the actor's step
 C1.ROLL = BASE / "rollouts"; W.RES = RES
 LAB = {"a": [W.V1 / "labels_vary_play_m2"], "b": [W.V1 / "labels_vary_play_wide", W.V1 / "labels_vary_play_rand"]}[LABEL]
@@ -68,6 +68,10 @@ def rot6(q):
 
 
 # ------------------------------------------------------------------------------------------------ token transformer
+REL = "JF_REL" in os.environ
+TABLE_C, TABLE_HALF, TABLE_TOP = (0.5, 0.0), (0.2, 0.4), 0.425      # the scene's table box (centre x y, half extents x y, top z), the same in all layouts
+
+
 def toknet(act_dim, out_obj=0, out_robot=0, d=128, layers=4):
     import torch
     from torch import nn
@@ -85,9 +89,17 @@ def toknet(act_dim, out_obj=0, out_robot=0, d=128, layers=4):
             """x (B, 56) state, cfg (B,) layout index, act (B, act_dim) -> (per-object out (B, NO, out_obj), robot out (B, out_robot))"""
             B = len(x); o = x[:, :NO * 13].view(B, NO, 13); hand = x[:, NO * 13:NO * 13 + 3]; grip = x[:, -1:]; st = self.st[cfg]
             role = torch.zeros(B, NO, 2, device=x.device); role[:, 0, 0] = 1; role[:, 1:, 1] = 1
-            tok = torch.cat([(o[..., :3] - hand[:, None]) / 0.05, (o[..., :3] - torch.tensor([0.56, 0.0, 0.4], device=x.device)) / 0.2, rot6(o[..., 3:7]),
-                             o[..., 7:10] / 0.1, o[..., 10:13] / 2.0, st[..., :3] / 0.02, st[..., 3:5], role, st[..., 5:6]], -1)
-            r = torch.cat([(hand - torch.tensor([0.56, 0.0, 0.4], device=x.device)) / 0.2, grip] + ([act] if act is not None else []), -1)
+            if REL and not out_obj:                      # JF_REL (user 2026-11-15): strictly relative critic / actor inputs, no world positions:
+                tab = lambda p: torch.stack([(p[..., 2] - TABLE_TOP) / 0.05,                         # height above the tabletop
+                                             (TABLE_HALF[0] - (p[..., 0] - TABLE_C[0]).abs()) / 0.1,   # signed distance to the nearest table edge in x
+                                             (TABLE_HALF[1] - (p[..., 1] - TABLE_C[1]).abs()) / 0.1], -1)   # ... and in y (inside > 0)
+                tok = torch.cat([(o[..., :3] - hand[:, None]) / 0.05, tab(o[..., :3]), rot6(o[..., 3:7]),
+                                 o[..., 7:10] / 0.1, o[..., 10:13] / 2.0, st[..., :3] / 0.02, st[..., 3:5], role, st[..., 5:6]], -1)
+                r = torch.cat([tab(hand), grip] + ([act] if act is not None else []), -1)
+            else:
+                tok = torch.cat([(o[..., :3] - hand[:, None]) / 0.05, (o[..., :3] - torch.tensor([0.56, 0.0, 0.4], device=x.device)) / 0.2, rot6(o[..., 3:7]),
+                                 o[..., 7:10] / 0.1, o[..., 10:13] / 2.0, st[..., :3] / 0.02, st[..., 3:5], role, st[..., 5:6]], -1)
+                r = torch.cat([(hand - torch.tensor([0.56, 0.0, 0.4], device=x.device)) / 0.2, grip] + ([act] if act is not None else []), -1)
             h = torch.cat([self.er(r)[:, None], self.eo(tok)], 1); pad = torch.cat([torch.zeros(B, 1, dtype=torch.bool, device=x.device), st[..., 5] < 0.5], 1)
             h = self.tr(h, src_key_padding_mask=pad)
             return (self.ho(h[:, 1:]) if self.ho is not None else None), (self.hr(h[:, 0]) if self.hr is not None else None)
