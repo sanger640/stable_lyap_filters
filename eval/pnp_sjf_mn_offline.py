@@ -16,7 +16,7 @@ import pnp_sjf_cf as CF  # noqa: E402
 
 V2, J = CF.V2, CF.J; P = J.P
 SRC = J.BASE / "sjf2a" / "cf"; import re  # noqa: E402
-_BASE = re.sub(r"_(mnlsh|mnls|mnh|mn|tr)$", "", V2.TAG); PRE = {"sjf2a": "", "sjf2a_g99": "g99_"}.get(_BASE, _BASE + "_"); OUT = SRC / f"{PRE}{V2.EDIT}{'_hardgap' if V2.MN_GAP == 'hard' else ''}_offline.json"
+_BASE = re.sub(r"_(mnlsh|mnls|mnh|mn|trs|tr)$", "", V2.TAG); PRE = {"sjf2a": "", "sjf2a_g99": "g99_"}.get(_BASE, _BASE + "_"); OUT = SRC / f"{PRE}{V2.EDIT}{'_hardgap' if V2.MN_GAP == 'hard' else ''}_offline.json"
 
 
 def cf_job(args):
@@ -30,6 +30,7 @@ def main():
     E = pickle.load(open(SRC / "edits.pkl", "rb")); old = json.load(open(SRC / "cf_rows.json")); M = J.Monitor(); F = M.F; t0 = time.time(); crit = []
     for e in E:
         F.rng = np.random.default_rng([J.SEED, P.CONFIGS.index(e["config"]), e["ep"], e["chunk"], e["j"]])
+        F.cur_snap = e["snap"]                         # the trust region's simulator check starts from the recorded exact state
         a2, info = F.step(e["x"], P.CONFIGS.index(e["config"]), e["orig"]); crit.append((a2.astype(np.float32), info))
     jobs = [(i, e, a2) for i, (e, (a2, _)) in enumerate(zip(E, crit))]; res = [None] * len(E)
     with mp.get_context("spawn").Pool(30) as pool:

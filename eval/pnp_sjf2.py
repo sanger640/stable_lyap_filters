@@ -16,8 +16,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pnp_sjf as J  # noqa: E402
 
-TAG = J.TAG.replace("sjf", "sjf2") + ("_switch" if os.environ.get("JF_MODE") == "switch" else "") + ("_c8" if os.environ.get("JF_CHECK") == "chunk" else "") + ("_q0" if os.environ.get("JF_THR") == "zero" else "") + {"minnorm": "_mn", "minnorm_ls": "_mnls"}.get(os.environ.get("JF_EDIT"), "") + ("h" if os.environ.get("JF_MN_GAP") == "hard" else "") + ("_tr" if os.environ.get("JF_EDIT") == "tr" else "") + ("_sl" if "JF_SKIP_LOST" in os.environ else ""); J.TAG = TAG; J.RES = J.BASE / TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
-J.WMF = J.SDIR / "wm_state_or.pt"; _T0 = TAG.replace("_switch", "").replace("_c8", "").replace("_q0", "").replace("_mnlsh", "").replace("_mnh", "").replace("_mnls", "").replace("_mn", "").replace("_tr", "").replace("_sl", ""); J.MARGIN = J.SDIR / f"margin_sjf2{J.LABEL}.pt"; J.SACF = J.SDIR / f"value_{_T0}.pt"   # the switch baseline reuses the trained models
+TAG = J.TAG.replace("sjf", "sjf2") + ("_switch" if os.environ.get("JF_MODE") == "switch" else "") + ("_c8" if os.environ.get("JF_CHECK") == "chunk" else "") + ("_q0" if os.environ.get("JF_THR") == "zero" else "") + {"minnorm": "_mn", "minnorm_ls": "_mnls"}.get(os.environ.get("JF_EDIT"), "") + ("h" if os.environ.get("JF_MN_GAP") == "hard" else "") + (("_tr" + ("s" if os.environ.get("JF_TR_CHECK", "sim") == "sim" else "")) if os.environ.get("JF_EDIT") == "tr" else "") + ("_sl" if "JF_SKIP_LOST" in os.environ else ""); J.TAG = TAG; J.RES = J.BASE / TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
+J.WMF = J.SDIR / "wm_state_or.pt"; _T0 = TAG.replace("_switch", "").replace("_c8", "").replace("_q0", "").replace("_mnlsh", "").replace("_mnh", "").replace("_mnls", "").replace("_mn", "").replace("_trs", "").replace("_tr", "").replace("_sl", ""); J.MARGIN = J.SDIR / f"margin_sjf2{J.LABEL}.pt"; J.SACF = J.SDIR / f"value_{_T0}.pt"   # the switch baseline reuses the trained models
 NO = J.NO
 _orig_toknet = J.toknet
 
@@ -124,6 +124,8 @@ def _play_step_median():
 
 
 TR_D0, TR_ITERS = (_play_step_median() if EDIT == "tr" else 0.0085), 5   # tr: start radius from the play data (8.5 mm on this data); <= 5 iterations
+TR_CHECK = os.environ.get("JF_TR_CHECK", "sim")     # tr check: sim = the real simulator (user 2026-11-16, default); wm = learned world model + margin network (needs JF_USE_WM=1)
+TR_SETTLE = 10                                      # sim check: hold still 1 s after the move before reading the unsafe events (as simulator training)
 MN_GAP = os.environ.get("JF_MN_GAP", "soft")   # soft: as registered first; hard: amendment (gap of the hard min)
 MN_ITERS, REACH = 5, 0.17                          # minnorm: <= 5 linearisations; per-command edit <= the Franka Panda's Cartesian speed limit 1.7 m/s x 0.1 s
 SKIP_LOST = "JF_SKIP_LOST" in os.environ
@@ -229,12 +231,15 @@ class Filter2(J.Filter):
         accept if rho > 0; D x2 if rho > 0.75, /4 if rho < 0.25; stop when Y(a) >= bar; else best Y if it beats the policy's; no fallback"""
         import time
         t = self.t; t0 = time.time(); gd = J.GAMMA_END
-        if not hasattr(self, "M"):
+        if TR_CHECK == "wm" and not hasattr(self, "M"):
+            assert self.m is not None, "the world-model check needs JF_USE_WM=1"
             self.M = J.load_margin(self.dev)
         i_ = t.as_tensor(self.rng.integers(len(self.snip), size=J.NOISE_N), device=self.dev); r_ = t.as_tensor(self.rng.integers(0, self.snip.shape[1] - 1, size=J.NOISE_N), device=self.dev)
         off = t.stack([self.snip[i_, r_], self.snip[i_, r_ + 1]], 1); z3 = t.zeros(J.NOISE_N, 3, device=self.dev)
 
         def Y(Ax):
+            if TR_CHECK == "sim":
+                return self._y_sim(Ax.detach().cpu().numpy(), off.cpu().numpy(), int(cfg[0]), gd)
             with t.no_grad():
                 cm = Ax[None].repeat(J.NOISE_N, 1, 1); ex = cm.clone(); ex[..., :3] = ex[..., :3] - off
                 x2 = self.m.step(xs, cfg, ex); l = self.M(xs, cfg, cm, z3); v2 = self.V(x2, cfg)
@@ -271,6 +276,42 @@ class Filter2(J.Filter):
         return out, dict(info, edited=bool(float(out_x.abs().max()) > 0), v1=round(v1, 4), y1=round(max(y_a, best[0]) if not done else y_a, 4), passed=bool(done), edit_mm=round(float(np.linalg.norm(out_x.cpu().numpy(), axis=1).max()) * 1000, 2), **extra)
 
 
+    def _y_sim(self, A, off, ci, gd):
+        """the trust region's check in the REAL simulator (user 2026-11-16): from the exact current state, 8 copies run the 2 commands with their
+        execution noise, then hold still TR_SETTLE commands; l_i = -1 if a taxonomy event (topple not carried / fall / drop, against the state before
+        the move; any object) happened in copy i, else +1; V_i = the critic's V at copy i's state right after the move (perceived);
+        Y = min_i [(1 - g_d) l_i + g_d min(l_i, V_i)]  (the simulator critic's own training target)"""
+        sys.path.insert(0, str(Path(__file__).resolve().parent / "warp_label"))
+        import state_fields as SF
+        import torch as t
+        P, SD = J.P, J.SD
+        config = P.CONFIGS[ci]; snap = self.cur_snap if getattr(self, "cur_snap", None) is not None else P.snapshot(self.cur_sim)
+        sims = self.__dict__.setdefault("_scratch", {})
+        if config not in sims:
+            sim = P.PnpSim(config); sim.renderer.close(); sim.segment_renderer.close(); sims[config] = (sim, SF.roles(sim.model, sim.bodies))
+        sim, (geom_role, _) = sims[config]
+
+        def fields():
+            d = sim.data; n = d.ncon; p = P.poses(sim)
+            sup = SF.support(geom_role, 1, len(sim.bodies), np.zeros(n, int), d.contact.geom[:n], d.contact.dist[:n], p[None, :, 2], P.TABLE_Z)[0].astype(int)
+            return SF.face(p[:, 3:]), sup
+        P.restore(sim, snap); f0, s0 = fields(); X2, L = [], []
+        for i in range(len(off)):
+            P.restore(sim, snap)
+            for j in range(len(A)):
+                c = A[j].copy(); c[:3] -= off[i, j]; sim.execute(c)
+            X2.append(SD.state(sim))
+            for _ in range(TR_SETTLE):
+                sim.execute(P.hold_action(sim))
+            f, s_ = fields(); carried = lambda x: ((x & 2) > 0) & ((x & 1) == 0)
+            on_obj_only = ((s0 & 4) > 0) & ((s0 & 1) == 0) & ((s0 & 2) == 0)
+            ev = ((f != f0) & ~carried(s_)) | (((s_ & 8) > 0) & ((s0 & 8) == 0)) | (on_obj_only & ((s_ & 4) == 0) & ((s_ & 2) == 0)) | (carried(s0) & ((s_ & 2) == 0))
+            L.append(-1.0 if ev.any() else 1.0)
+        with t.no_grad():
+            X = t.as_tensor(np.stack(X2), dtype=t.float32, device=self.dev); v = self.V(J.perceive(X, self.rng), t.full((len(X),), ci, device=self.dev)).cpu().numpy()
+        l = np.array(L); return float(((1 - gd) * l + gd * np.minimum(l, v)).min())
+
+
 J.Filter = Filter2
 
 
@@ -282,7 +323,7 @@ def episode(config, seed, M=None, settle=20):
     sim = W.cpu_sim(config); sim.reset(seed); ex = P.Expert(sim, seed); snippets = np.load(um.BENCH)["snippets"]
     rng = np.random.default_rng([20261111, 17, P.CONFIGS.index(config), int(seed)]); log, t0 = [], time.time()
     if M is not None:
-        M.F.rng = np.random.default_rng([J.SEED, P.CONFIGS.index(config), int(seed)])
+        M.F.rng = np.random.default_rng([J.SEED, P.CONFIGS.index(config), int(seed)]); M.F.cur_sim = sim; M.F.cur_snap = None
     for c in range(P.MAX_CHUNKS):
         plan = ex.plan(sim); chunk = plan[:8].copy(); fail0 = P.failure(sim)[0]; row = {"chunk": c, "phase": ex.phase, "fail0": bool(fail0), "intervened": False, "edit_mm": 0.0, "checks": []}
         nz = snippets[rng.integers(len(snippets))] * W.NOISE

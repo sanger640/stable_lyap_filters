@@ -4478,6 +4478,15 @@
    "edit": "trust_region_wm as registered; start radius now computed from the play data at load (median moving per-command step, 8.49 mm); no other change. Check Y still uses the learned world model + margin network + the deployed critic's V",
    "first_test": "simulator critic (41 version, skip-when-lost): offline on the 776 states, closed loop 300 episodes, failure definition v2, vs Adam on the same critic (41 / 282)",
    "then": "trust-region closed loops for the gripper options A / C / A+C after their Adam runs"
+  },
+  "trust_region_sim_check": {
+   "registered": "2026-11-16",
+   "request": "user: build the simulator check and remove the world model (back later)",
+   "why": "the trust region's check still used the learned world model + margin network; with it, approach edits of 16-43 mm were confirmed and knocked the block over (73 failures)",
+   "check": "Y(a) = min over 8 copies of (1 - 0.99) l_i + 0.99 min(l_i, V_i): from the exact current state (privileged, CPU MuJoCo), each copy runs the 2 commands with its execution noise, then holds still 10 commands (1 s); l_i = -1 if a taxonomy event (any object, against the state before the move) else +1; V_i = the deployed critic's V at copy i's state right after the move (perceived). Same algorithm otherwise (radius from the play data, ratio test, <= 5 iterations)",
+   "world_model": "no longer loaded by the filter unless JF_USE_WM=1; nothing in training, check, edit or tests uses it",
+   "cost": "1.4-4 s per flagged decision on one CPU core (vs 86 ms with the world model): not real time; a state-first test",
+   "tests": "closed loop 300 episodes on the simulator critic (41 version, skip-when-lost), 16 workers, vs Adam (41 / 282) and the world-model check (73 / 252); then the gripper options with the same edit"
   }
  }
 }
