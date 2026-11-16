@@ -4457,6 +4457,20 @@
     "change": "relative retrain WITHOUT the gripper, on the 41-failure version (simulator critic + Adam + fix A); compare with that version",
     "user": "we still need to come back to the gripper; it cannot be left out of the filter"
    }
+  },
+  "gripper_options": {
+   "registered": "2026-11-16",
+   "request": "user: try only A, only C and A+C on the 41 version",
+   "why": "fix B's actor flips the gripper on 46-57% of commands in approach / grasp / release / retreat (max-entropy SAC keeps it random where it seems harmless; event share still falling at 20k: 0.33 -> 0.23 over the last 4k)",
+   "A": "JF_GRIP_KEEP: the gripper number changes the gripper only beyond +-0.9 (the simulator's own rule), else keeps the current state",
+   "C": "JF_DET_TARGET: Bellman target uses the actor's mean action and no entropy term (value of the best action; exploration in rollouts unchanged)",
+   "arms": {
+    "A": "gripk",
+    "C": "grip_det",
+    "A+C": "gripk_det"
+   },
+   "base": "simulator critic, world positions kept, gamma 0.99, no clip; deployed with Adam + skip-when-lost (old fix A)",
+   "tests": "accuracy on the 776 edit states and on a new policy-state set covering every phase (stratified from policy-only runs, real 16-copy outcomes); gates; closed loop 300 episodes, failure definition v2, vs 41 failures / 282 successes"
   }
  }
 }

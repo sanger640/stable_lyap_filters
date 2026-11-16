@@ -187,7 +187,10 @@ def train():
                 j = torch.as_tensor(rng.integers(0, n, batch), device=dev); cb, db, lb, dn = (buf[q][j] for q in ("c", "d", "l", "done"))
                 with torch.no_grad():
                     xb, x2b = perc(buf["x"][j]), perc(buf["x2"][j])
-                    d2, lp2 = a_sample(x2b, cb); vn = torch.minimum(Q(q1t, x2b, cb, d2), Q(q2t, x2b, cb, d2)) - alpha * lp2
+                    if J.DET_TARGET:                       # option C (user 2026-11-16): the value of the actor's best (mean) action, no entropy term
+                        d2 = torch.tanh(a_dist(x2b, cb)[0]); vn = torch.minimum(Q(q1t, x2b, cb, d2), Q(q2t, x2b, cb, d2))
+                    else:
+                        d2, lp2 = a_sample(x2b, cb); vn = torch.minimum(Q(q1t, x2b, cb, d2), Q(q2t, x2b, cb, d2)) - alpha * lp2
                     y = torch.where(dn, lb, gam * torch.minimum(lb, vn) + (1 - gam) * lb)
                 lq = ((Q(q1, xb, cb, db) - y) ** 2).mean() + ((Q(q2, xb, cb, db) - y) ** 2).mean(); oq.zero_grad(); lq.backward(); oq.step()
                 dn_, lp = a_sample(xb, cb); la_ = (alpha * lp - torch.minimum(Q(q1, xb, cb, dn_), Q(q2, xb, cb, dn_))).mean(); oa.zero_grad(); la_.backward(); oa.step()
