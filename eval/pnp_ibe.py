@@ -18,6 +18,7 @@ import pnp_sjf2 as V2  # noqa: E402
 
 J = V2.J; P, W, SD = J.P, J.W, J.SD
 COPIES, POLICY_CMDS, HOLD_CMDS = 8, 10, 10
+EARLY_STOP = "JF_IBE_EARLY" in os.environ              # off by default: then identical to the registered run
 V2.TAG = V2.TAG + "_ibe"; J.TAG = V2.TAG; J.RES = J.BASE / V2.TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
 
 
@@ -56,6 +57,8 @@ class FilterIBE(V2.Filter2):
             for _ in range(HOLD_CMDS):
                 sim.execute(P.hold_action(sim))
             end = scored_failure(sim); wrong += int(any(end[q] and not start[q] for q in end))
+            if EARLY_STOP and wrong:                     # JF_IBE_EARLY (user 2026-11-16): the decision only needs 0 vs >= 1 wrong; each copy has its own seed, so decisions are unchanged
+                break
         return wrong
 
     def _edit(self, x, config, a):
