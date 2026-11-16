@@ -411,7 +411,7 @@ class Filter:
     def __init__(self, dev="cuda"):
         import torch
         import uncertainty_monitor_dev as um
-        self.t, self.dev = torch, dev; self.m = wm_load(dev) if "JF_USE_WM" in os.environ else None; self.V = Value(dev)   # world model off unless asked (user 2026-11-16); self.rng = np.random.default_rng(SEED)
+        self.t, self.dev = torch, dev; self.m = wm_load(dev) if "JF_USE_WM" in os.environ else None; self.V = Value(dev); self.rng = np.random.default_rng(SEED)   # world model off unless asked (user 2026-11-16)
         self.snip = torch.as_tensor(np.load(um.BENCH)["snippets"], dtype=torch.float32, device=dev) * W.NOISE
 
     def vmin(self, xs, cfg, off, a, soft=False):
