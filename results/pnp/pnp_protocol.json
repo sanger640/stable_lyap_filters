@@ -4451,7 +4451,12 @@
    "request": "user: strictly relative critic inputs, after fix B",
    "change": "JF_REL, critic and actor only (not the world model): object tokens drop the world position and get the object's relation to the table instead (height above the tabletop, signed distance to the nearest table edge in x and y; table box centre (0.5, 0), half (0.2, 0.4), top 0.425); the robot token's world hand position is replaced by the same three table features; hand-relative object positions, orientation (gravity), velocities, size, shape, role unchanged; actions unchanged (already relative); token sizes unchanged",
    "setup": "simulator critic as fix B (gripper in the action), retrained from scratch; deployed with fix A and the Adam edit",
-   "tests": "accuracy vs real outcomes on the 776 states, gates, offline Adam, closed loop 300 episodes, all scored with failure definition v2 (picked object toppling counts), vs fix B (same critic with world positions)"
+   "tests": "accuracy vs real outcomes on the 776 states, gates, offline Adam, closed loop 300 episodes, all scored with failure definition v2 (picked object toppling counts), vs fix B (same critic with world positions)",
+   "amendment_2026-11-16": {
+    "why": "fix B (gripper) made safety worse (67 failures vs 41)",
+    "change": "relative retrain WITHOUT the gripper, on the 41-failure version (simulator critic + Adam + fix A); compare with that version",
+    "user": "we still need to come back to the gripper; it cannot be left out of the filter"
+   }
   }
  }
 }
