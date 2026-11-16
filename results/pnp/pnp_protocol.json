@@ -4421,6 +4421,17 @@
     "gates; offline edits (Adam, jump, line search; true risk, 16 paired copies) vs the best (2.14 / 5.84)",
     "closed loop 300 episodes (CPU MuJoCo, seeds 130000+) for the 3 edits vs the policy (77) and 49"
    ]
+  },
+  "fixes_lost_and_grip": {
+   "registered": "2026-11-15",
+   "request": "user: do both fixes A and B after the diagnosis",
+   "fix_A": "JF_SKIP_LOST: no edit when the critic's V(s) < 0 (state already lost, nothing to protect); deploy-time only",
+   "fix_B": "JF_GRIP: the critic's action gets a gripper number per command (> 0 close, else open; 8 numbers for 2 commands); the safety actor in simulator training can grasp and release; the critic reads the policy's own +-1 gripper commands; the filter still edits only xyz; failure signal unchanged (taxonomy: release while resting on the table is safe, release in the air is a drop)",
+   "smoke": "300 updates with the gripper: runs",
+   "tests": [
+    "closed loop 300 episodes, simulator critic + Adam + fix A (vs 31 failures / 282 successes)",
+    "simulator critic retrained with fix B: accuracy vs real outcomes, gates, offline Adam, closed loop with A+B and with B only"
+   ]
   }
  }
 }

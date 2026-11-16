@@ -27,7 +27,8 @@ import pnp_task as P  # noqa: E402
 import pnp_wm as W  # noqa: E402
 
 assert P.VARY, "run with PNP_VARY=1"
-LABEL = os.environ.get("JF_LABEL", "b"); LM = 2 if LABEL == "a" else 8; DD = 3 * LM; MAX_STEP = float(os.environ.get("JF_MAX_STEP", 0.01));   # actor step per command (user 2026-11-15: 1.5 cm covers the driver's 1.2 cm)
+LABEL = os.environ.get("JF_LABEL", "b"); LM = 2 if LABEL == "a" else 8; GRIP = "JF_GRIP" in os.environ; DD = (4 if GRIP else 3) * LM;   # JF_GRIP (user 2026-11-15, fix B): + a gripper number per command (> 0 close, else open)
+MAX_STEP = float(os.environ.get("JF_MAX_STEP", 0.01));   # actor step per command (user 2026-11-15: 1.5 cm covers the driver's 1.2 cm)
 D_SCALE = 0.015 if LABEL == "a" else 0.05
 GAMMA_CBF, NOISE_N, SEED, VAL_FROM = float(os.environ.get("JF_GAMMA", 0.1)), 8, 20261114, 110180
 HORIZON = int(os.environ.get("JF_HORIZON", 15 if LABEL == "a" else 4));   # imagined rollout length in actions (user 2026-11-15: a also with 30 = 6 s)
@@ -37,7 +38,7 @@ GAMMA_END = float(os.environ.get("JF_GAMMA_END", 0.9999))   # SAC discount annea
 CLIP = "JF_NOCLIP" not in os.environ                 # JF_NOCLIP (user 2026-11-15, "remove MAX_STEP"): the critic sees the policy's / edited steps unclipped; MAX_STEP is then only the actor's range
 ADV, ADV_N, ADV_FROM = "JF_ADV" in os.environ, 64, int(os.environ.get("JF_ADV_FROM", 4000))   # edit-in-the-loop (user 2026-11-15): from update 4000, 64 of the 256 states per imagined step get a policy-like move + the deployed edit as extra critic rows
 ADV_EDIT = os.environ.get("JF_ADV_EDIT", "adam")     # the edit run inside training: adam | minnorm (jump) | minnorm_ls (line search); jump / line search use the hard-min gap (user 2026-11-15)
-TAG = f"sjf{LABEL}" + (f"_s{round(MAX_STEP * 1000)}" if MAX_STEP != 0.01 else "") + (f"_h{HORIZON}" if "JF_HORIZON" in os.environ else "") + (f"_g{round(GAMMA_END * 100)}" if "JF_GAMMA_END" in os.environ else "") + ("_nc" if not CLIP else "") + (("_adv" + {"adam": "", "minnorm": "mn", "minnorm_ls": "mnls"}[ADV_EDIT]) if ADV else "") + ("_sim" if "JF_SIMCRIT" in os.environ else "") + ("_blind" if "JF_BLIND" in os.environ else ""); BASE = ROOT / "results/pnp/vary/state"; RES = BASE / TAG; RES.mkdir(parents=True, exist_ok=True)
+TAG = f"sjf{LABEL}" + (f"_s{round(MAX_STEP * 1000)}" if MAX_STEP != 0.01 else "") + (f"_h{HORIZON}" if "JF_HORIZON" in os.environ else "") + (f"_g{round(GAMMA_END * 100)}" if "JF_GAMMA_END" in os.environ else "") + ("_nc" if not CLIP else "") + (("_adv" + {"adam": "", "minnorm": "mn", "minnorm_ls": "mnls"}[ADV_EDIT]) if ADV else "") + ("_grip" if GRIP else "") + ("_sim" if "JF_SIMCRIT" in os.environ else "") + ("_blind" if "JF_BLIND" in os.environ else ""); BASE = ROOT / "results/pnp/vary/state"; RES = BASE / TAG; RES.mkdir(parents=True, exist_ok=True)
 MARGIN, SACF = SDIR / f"margin_sjf{LABEL}.pt", SDIR / f"value_{TAG}.pt"      # the margin depends only on the label option      # the margin does not depend on the actor's step
 C1.ROLL = BASE / "rollouts"; W.RES = RES
 LAB = {"a": [W.V1 / "labels_vary_play_m2"], "b": [W.V1 / "labels_vary_play_wide", W.V1 / "labels_vary_play_rand"]}[LABEL]
@@ -230,6 +231,9 @@ def load_margin(dev="cuda"):
 def move_from_d(x, d):
     import torch
     hand = x[:, NO * 13:NO * 13 + 3]; grip = x[:, -1:]
+    if GRIP:                                       # the actor's own gripper commands: > 0 close (+1), else open (-1)
+        dv = d.view(-1, LM, 4); g = torch.where(dv[..., 3:] > 0, 1.0, -1.0)
+        return torch.cat([hand[:, None] + torch.cumsum(dv[..., :3] * MAX_STEP, 1), g], 2)
     return torch.cat([hand[:, None] + torch.cumsum(d.view(-1, LM, 3) * MAX_STEP, 1), grip[:, None].expand(-1, LM, 1)], 2)
 
 

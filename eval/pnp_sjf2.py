@@ -16,8 +16,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pnp_sjf as J  # noqa: E402
 
-TAG = J.TAG.replace("sjf", "sjf2") + ("_switch" if os.environ.get("JF_MODE") == "switch" else "") + ("_c8" if os.environ.get("JF_CHECK") == "chunk" else "") + ("_q0" if os.environ.get("JF_THR") == "zero" else "") + {"minnorm": "_mn", "minnorm_ls": "_mnls"}.get(os.environ.get("JF_EDIT"), "") + ("h" if os.environ.get("JF_MN_GAP") == "hard" else "") + ("_tr" if os.environ.get("JF_EDIT") == "tr" else ""); J.TAG = TAG; J.RES = J.BASE / TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
-J.WMF = J.SDIR / "wm_state_or.pt"; _T0 = TAG.replace("_switch", "").replace("_c8", "").replace("_q0", "").replace("_mnlsh", "").replace("_mnh", "").replace("_mnls", "").replace("_mn", "").replace("_tr", ""); J.MARGIN = J.SDIR / f"margin_sjf2{J.LABEL}.pt"; J.SACF = J.SDIR / f"value_{_T0}.pt"   # the switch baseline reuses the trained models
+TAG = J.TAG.replace("sjf", "sjf2") + ("_switch" if os.environ.get("JF_MODE") == "switch" else "") + ("_c8" if os.environ.get("JF_CHECK") == "chunk" else "") + ("_q0" if os.environ.get("JF_THR") == "zero" else "") + {"minnorm": "_mn", "minnorm_ls": "_mnls"}.get(os.environ.get("JF_EDIT"), "") + ("h" if os.environ.get("JF_MN_GAP") == "hard" else "") + ("_tr" if os.environ.get("JF_EDIT") == "tr" else "") + ("_sl" if "JF_SKIP_LOST" in os.environ else ""); J.TAG = TAG; J.RES = J.BASE / TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
+J.WMF = J.SDIR / "wm_state_or.pt"; _T0 = TAG.replace("_switch", "").replace("_c8", "").replace("_q0", "").replace("_mnlsh", "").replace("_mnh", "").replace("_mnls", "").replace("_mn", "").replace("_tr", "").replace("_sl", ""); J.MARGIN = J.SDIR / f"margin_sjf2{J.LABEL}.pt"; J.SACF = J.SDIR / f"value_{_T0}.pt"   # the switch baseline reuses the trained models
 NO = J.NO
 _orig_toknet = J.toknet
 
@@ -104,7 +104,13 @@ def d_policy(x, cmds):
     if xyz.shape[1] < J.LM:
         xyz = torch.cat([xyz, xyz[:, -1:].expand(-1, J.LM - xyz.shape[1], 3)], 1)
     steps = torch.diff(torch.cat([hand[:, None], xyz[:, :J.LM]], 1), dim=1) / J.MAX_STEP
-    return (steps.clamp(-1, 1) if J.CLIP else steps).flatten(1)      # JF_NOCLIP: unclipped (user 2026-11-15)
+    steps = steps.clamp(-1, 1) if J.CLIP else steps      # JF_NOCLIP: unclipped (user 2026-11-15)
+    if J.GRIP:                                           # JF_GRIP: + the policy's own gripper commands (+-1), padded with the last
+        g = cmds[..., 3:4]
+        if g.shape[1] < J.LM:
+            g = torch.cat([g, g[:, -1:].expand(-1, J.LM - g.shape[1], 1)], 1)
+        steps = torch.cat([steps, g[:, :J.LM]], 2)
+    return steps.flatten(1)
 
 
 MODE, EPS = os.environ.get("JF_MODE", "edit"), float(os.environ.get("JF_EPS", 0.0))
@@ -113,6 +119,7 @@ EDIT = os.environ.get("JF_EDIT", "adam")          # adam: 10 x 1 mm (inherited f
 TR_D0, TR_ITERS = 0.0085, 5                        # tr (user 2026-11-15, option B): start radius = median moving per-command step in the play data (8.5 mm); <= 5 iterations
 MN_GAP = os.environ.get("JF_MN_GAP", "soft")   # soft: as registered first; hard: amendment (gap of the hard min)
 MN_ITERS, REACH = 5, 0.17                          # minnorm: <= 5 linearisations; per-command edit <= the Franka Panda's Cartesian speed limit 1.7 m/s x 0.1 s
+SKIP_LOST = "JF_SKIP_LOST" in os.environ
 CHECK = os.environ.get("JF_CHECK", "step")          # step: every 2 commands (0.2 s); chunk: once per chunk (0.8 s), option b only (user 2026-11-15: test both)      # switch: the original least-restrictive switch baseline
 
 
@@ -143,6 +150,8 @@ class Filter2(J.Filter):
         with t.no_grad():
             vnow = float(self.V(X, cfg[:1])); xs = J.perceive(X.repeat(J.NOISE_N, 1), self.rng)
         thr = 0.0 if THR == "zero" else (1 - J.GAMMA_CBF) * vnow; A0 = t.as_tensor(np.asarray(a, np.float32), device=self.dev)
+        if SKIP_LOST and vnow < 0:                       # JF_SKIP_LOST (user 2026-11-15, fix A): the critic says the state is already lost -> nothing left to protect, no edit
+            return a, {"vnow": round(vnow, 4), "thr": round(thr, 4), "v0": float("nan"), "edited": False, "edit_mm": 0.0, "lost": True}
 
         def qmin(Ax, soft=False):
             q = self.V.q(xs, cfg, d_policy(xs, Ax[None].expand(J.NOISE_N, -1, -1)))
