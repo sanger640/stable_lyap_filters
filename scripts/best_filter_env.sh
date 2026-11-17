@@ -1,0 +1,6 @@
+# Current default filter (user 2026-11-17): source this before eval/pnp_ibe.py
+# simulator-trained critic (scoring failure label, gripper in the action, keep by default) + imagine before editing + discrete gripper choice
+# + trust region judged with the filter acting inside imagination, inner nudges at the trust region's own radius (no hand-set scale)
+# 1000 fresh episodes (seeds 140000+): 70 failures / 986 successes (policy 268 / 980)
+export PNP_VARY=1 JF_LABEL=a JF_GAMMA_END=0.99 JF_MAX_STEP=0.02 JF_NOCLIP=1 JF_SIMCRIT=1 JF_FAILV2=1 JF_GRIP=1 JF_GRIP_KEEP=1 JF_SKIP_LOST=1
+export JF_IBE_EARLY=1 JF_IBE_GRIP=1 JF_IBE_TR=1 JF_TR_PLATEAU=1 JF_TR_CL=1 JF_TR_INNER_D=1
