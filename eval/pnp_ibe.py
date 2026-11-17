@@ -27,11 +27,13 @@ TR_INNER_D = "JF_TR_INNER_D" in os.environ            # option a (user 2026-11-1
                                                         # as their budget (Adam lr = D / 10, 10 steps) instead of 1 mm, so no hand-set scale remains
 TR_SMALL = "JF_TR_SMALL" in os.environ                # 2b (user 2026-11-17): if no try lowered the count, use the smallest try that did not raise it (else no edit)
 TR_2DIR = "JF_TR_2DIR" in os.environ                  # 2a (user 2026-11-17): each try also tests Adam's path (each axis rescaled) with the same radius; imagination picks
+CONSIST = "JF_IBE_CONSIST" in os.environ               # consistent imagination (user 2026-11-17): the first check and the gripper's "keep" option are imagined with the
+                                                        # filter on (closed loop, as the trust region judges); the first check's count is the trust region's k0
 TR_PLATEAU = "JF_TR_PLATEAU" in os.environ             # expand on a plateau instead of shrinking (user 2026-11-17)
 TR_REACH = 0.17                                         # radius cap: the Franka's Cartesian limit 1.7 m/s x 0.1 s per command (only reached after 4-5 doublings)
 GRIP_CHOICE = "JF_IBE_GRIP" in os.environ              # discrete gripper choice (user 2026-11-16): when an edit is needed and the policy changes the gripper in these
                                                         # 2 commands, also try "keep the gripper as it is now"; imagination (all 8 copies) picks the one with fewer copies wrong              # off by default: then identical to the registered run
-V2.TAG = V2.TAG + "_ibe" + ("g" if "JF_IBE_GRIP" in os.environ else "") + ("t" if "JF_IBE_TR" in os.environ else "") + ("p" if "JF_TR_PLATEAU" in os.environ else "") + ("s" if "JF_ADAM_SCALE" in os.environ else "") + ("c" if "JF_TR_CL" in os.environ else "") + ("d" if "JF_TR_INNER_D" in os.environ else "") + ("m" if "JF_TR_SMALL" in os.environ else "") + ("2" if "JF_TR_2DIR" in os.environ else ""); J.TAG = V2.TAG; J.RES = J.BASE / V2.TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
+V2.TAG = V2.TAG + "_ibe" + ("g" if "JF_IBE_GRIP" in os.environ else "") + ("t" if "JF_IBE_TR" in os.environ else "") + ("p" if "JF_TR_PLATEAU" in os.environ else "") + ("s" if "JF_ADAM_SCALE" in os.environ else "") + ("c" if "JF_TR_CL" in os.environ else "") + ("d" if "JF_TR_INNER_D" in os.environ else "") + ("m" if "JF_TR_SMALL" in os.environ else "") + ("2" if "JF_TR_2DIR" in os.environ else "") + ("x" if "JF_IBE_CONSIST" in os.environ else ""); J.TAG = V2.TAG; J.RES = J.BASE / V2.TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
 
 
 def scored_failure(sim):
@@ -145,7 +147,7 @@ class FilterIBE(V2.Filter2):
             end = scored_failure(sims[k]); wrong += int(any(end[q] and not start[q] for q in end))
         return wrong
 
-    def _tr_imagine(self, a, A0, qmin, v0, thr):
+    def _tr_imagine(self, a, A0, qmin, v0, thr, k0=None):
         """trust region guided by imagination: k = copies (of 8) that go wrong; step = the critic's jump toward the bar cut to radius D per command
         (D0 = median moving per-command step in the play data); actual = (k - k')/k, predicted = (Q' - Q)/(bar - Q), rho = actual / predicted;
         accept if k' < k; D x2 if rho > 0.75, /4 if rho < 0.25; stop at k' = 0 or 5 tries; best = fewest copies wrong"""
@@ -155,7 +157,8 @@ class FilterIBE(V2.Filter2):
         cmd = lambda xv: np.concatenate([a_np[:, :3] + xv, a_np[:, 3:]], 1)
         judge = self.imagine_cl if TR_CL else (lambda c: self.imagine(c, early=False))
         self._inner_D = self._d0
-        k0 = judge(a_np); xv = np.zeros((len(a_np), 3), np.float32); q_a, k_a, D = v0, k0, self._d0
+        k0 = judge(a_np) if k0 is None else k0
+        xv = np.zeros((len(a_np), 3), np.float32); q_a, k_a, D = v0, k0, self._d0; d_best = self._d0
         best = (k0, xv.copy()); rhos, ks, it = [], [], 0; notworse, xv0 = [], xv.copy(); dir_used = []
         for it in range(5):
             if k_a == 0:
@@ -166,6 +169,7 @@ class FilterIBE(V2.Filter2):
                 break
             dl = (thr + 1e-3 - q_a) / gn * g; m = float(np.linalg.norm(dl, axis=1).max()); dl = dl * min(1.0, D / max(m, 1e-12)); xn = xv + dl
             self._inner_D = D                                   # the imagined future corrections are as large as the step being tested
+            d_try = D
             k_n = judge(cmd(xn))
             if TR_2DIR:                                         # second direction: Adam's path from xv (lr = D / 10, 10 steps), cut to the same radius
                 xa = t.as_tensor(xv.copy(), device=self.dev).requires_grad_(True); oa = t.optim.Adam([xa], lr=D / 10)
@@ -185,7 +189,7 @@ class FilterIBE(V2.Filter2):
             if k_n < k_a:
                 xv, q_a, k_a = xn, q_n, k_n
                 if k_a < best[0]:
-                    best = (k_a, xv.copy())
+                    best = (k_a, xv.copy()); d_best = d_try
                 D = D * 2 if rho > 0.75 else D / 4 if rho < 0.25 else D
             elif k_n == k_a and TR_PLATEAU:                    # plateau (user 2026-11-17): the step was too small to change the count -> try twice as far
                 D = min(D * 2, TR_REACH)
@@ -197,7 +201,7 @@ class FilterIBE(V2.Filter2):
         out = cmd(best[1]).astype(np.float32)
         with t.no_grad():
             q_best = float(qmin(t.as_tensor(out, device=self.dev)))
-        return out, (q_best, best[1]), best[0], {"tr_k0": k0, "tr_ks": ks, "tr_rhos": rhos, "tr_kbest": best[0], "tr_mm": round(float(np.linalg.norm(best[1], axis=1).max()) * 1000, 1), "tr_small": small, "tr_dirs": dir_used}
+        return out, (q_best, best[1]), best[0], {"tr_k0": k0, "tr_ks": ks, "tr_rhos": rhos, "tr_kbest": best[0], "tr_mm": round(float(np.linalg.norm(best[1], axis=1).max()) * 1000, 1), "tr_small": small, "tr_dirs": dir_used, "tr_dbest": round(d_best * 1000, 2)}
 
     def _edit(self, x, config, a):
         t = self.t; X = t.as_tensor(np.asarray(x, np.float32)[None], device=self.dev); cfg = t.full((J.NOISE_N,), int(config), device=self.dev)
@@ -215,7 +219,14 @@ class FilterIBE(V2.Filter2):
         info = {"vnow": round(vnow, 4), "thr": round(thr, 4), "v0": round(v0, 4)}
         if v0 > thr:
             return a, dict(info, edited=False, edit_mm=0.0)
-        t0 = time.time(); wrong = self.imagine(a); info.update(ibe_wrong=wrong, ibe_ms=round(1000 * (time.time() - t0)))    # NEW: imagine before editing
+        t0 = time.time()
+        if CONSIST:                                             # the first check imagined as the trust region judges: filter on, nudges at the start radius
+            if not hasattr(self, "_d0"):
+                self._d0 = V2._play_step_median()
+            self._inner_D = self._d0; wrong = self.imagine_cl(a)
+        else:
+            wrong = self.imagine(a)
+        info.update(ibe_wrong=wrong, ibe_ms=round(1000 * (time.time() - t0)))    # NEW: imagine before editing
         if wrong == 0:
             return a, dict(info, edited=False, edit_mm=0.0, cleared=True)
         def adam(A0, a):
@@ -235,7 +246,7 @@ class FilterIBE(V2.Filter2):
             out = np.asarray(a, np.float32).copy(); out[:, :3] += best[1]
             return out, best, q0
         if IBE_TR:
-            out, best, k_best, trinfo = self._tr_imagine(a, A0, qmin, v0, thr); info.update(trinfo)
+            out, best, k_best, trinfo = self._tr_imagine(a, A0, qmin, v0, thr, k0=wrong if CONSIST else None); info.update(trinfo)
             changed = k_best < trinfo["tr_k0"] or trinfo.get("tr_small", False)
         else:
             out, best, _ = adam(A0, a)
@@ -251,7 +262,10 @@ class FilterIBE(V2.Filter2):
                     out_k, best_k, _ = adam(t.as_tensor(a_keep, device=self.dev), a_keep)
                 cand_p = out if changed else a_np
                 w_p = (k_best if changed else trinfo["tr_k0"]) if IBE_TR else self.imagine(cand_p, early=False)
-                w_k = self.imagine(out_k, early=False)
+                if CONSIST and IBE_TR:                         # "keep" judged as the trust region judged its best point: filter on, the same inner radius
+                    self._inner_D = trinfo["tr_dbest"] / 1000; w_k = self.imagine_cl(out_k)
+                else:
+                    w_k = self.imagine(out_k, early=False)
                 res.update(grip_wrong_policy=w_p, grip_wrong_keep=w_k)
                 if w_k < w_p:                                          # waiting is safer: keep the gripper as it is now
                     return out_k, dict(res, edited=True, grip="keep", edit_mm=round(float(np.linalg.norm(best_k[1], axis=1).max()) * 1000, 2))

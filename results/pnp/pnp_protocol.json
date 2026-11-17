@@ -4631,6 +4631,14 @@
    "episodes": "seeds 140000-140199 x 5",
    "compare": "paired vs the default (70 / 986), Adam (72 / 974), policy (268 / 980)",
    "result": "2026-11-17: 32 failures / 988 successes (rollouts/vary_fresh_tr2.jsonl). vs default 70 / 986: 51 fixed, 13 caused (p 1.9e-6), successes +4/-2; vs Adam 72 / 974: 56 / 16 (p 2.4e-6), successes +16/-2; vs policy 268 / 980: 238 / 2 (p 3e-68), successes +9/-1. Per layout A 6, B 9, C 5, D 4, E 8 (default E 40). On the 51 fixed runs the default's trust region was stuck in 95 of 231 calls (64 ended with all 8 copies wrong); with 2a 24 of 260 (1). 30 of 32 remaining failures are the policy's own."
+  },
+  "consistent_imagination": {
+   "registered": "2026-11-17",
+   "request": "user: fix both inconsistencies and test on 300 new episodes",
+   "change": "default filter (2a) + JF_IBE_CONSIST: (i) the first imagination after a critic flag runs with the filter on (closed loop, nudges at the start radius D0, all 8 copies, no early stop) instead of filter off with early stop, and its count is reused as the trust region's k0 (no recount); (ii) the gripper choice's 'keep the gripper' option is imagined with the filter on, nudges at the radius where the trust region found its best point, instead of filter off. Everything else unchanged.",
+   "test": "trial of 10 episodes (seeds 150000-150001 x 5) first; then 300 new episodes (seeds 150000-150059 x 5), paired vs 2a on the same episodes (4 / 298), the straight-only trust region (12 / 296) and the policy (79 / 296)",
+   "note": "the 300-episode set has now been used for many comparisons; a gain here would need the 1000 fresh episodes to confirm",
+   "result": "2026-11-17: 5 failures / 298 successes (rollouts/vary_fresh300_consist.jsonl) vs 2a 4 / 298 (0 fixed, 1 caused, p 1; successes equal); vs straight-only 12 / 296 (8 fixed, 1 caused); policy 79 / 296. Slower: 28.5 s of compute per episode vs 21.0. The first check now agrees with the trust region (2a: 128 of 466 calls recounted k0 = 0 and passed unedited; now 0), so it edits more (403 vs 318 edited checks). The gripper's keep option was never chosen in either run (0 of 80, 0 of 92). Caused failure E 150038: the last lowering check stayed at 8 of 8 wrong after 5 straight tries and passed unedited; 2a cleared the same check with an 8.5 mm straight step (imagination noise differs)."
   }
  }
 }
