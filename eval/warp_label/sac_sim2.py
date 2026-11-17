@@ -24,6 +24,8 @@ J, P, W, WS, SF = S0.J, S0.P, S0.W, S0.WS, S0.SF
 COPIES, ENVS = S0.COPIES, S0.ENVS
 FAILV2 = "JF_FAILV2" in os.environ                      # option A (user 2026-11-16): train on the scoring definition (failure v2), no drop rule
 FRAG, SETTLE = "JF_FRAG" in os.environ, int(os.environ.get("SIM_SETTLE", 10))
+UTD = int(os.environ.get("JF_UTD", 4))                 # SAC updates per simulated step (default 4 as before; user 2026-11-17: try 8 to halve simulation per update)
+CKPTS = {int(u) for u in os.environ.get("JF_CKPT", "").split(",") if u}   # also save the critic at these update counts (as <file>_u<count>.pt)
 TRAIN_GRAPH = "JF_TRAIN_GRAPH" in os.environ          # user 2026-11-17: each SAC update replayed as one recorded GPU call (CUDA graph). Same losses and
                                                         # update rules; NOT bit-identical (the graph's random draws and capturable Adam differ in the last bits)
 FRAG_STATS = []                                         # per layout and step: share of rollouts fragile / with an all-8 (intended) event / with any event
@@ -277,7 +279,7 @@ def train():
                 for k, e in enumerate(envs):
                     e.copy_from(w[k * ENVS:(k + 1) * ENVS])
                 sim_s += time.time() - ts; x = x2
-            for _ in range(4):
+            for _ in range(UTD):
                 gam = J.GAMMA_END - (J.GAMMA_END - 0.85) * 0.5 ** (upd // 2000)
                 j = torch.as_tensor(rng.integers(0, n, batch), device=dev); cb, db, lb, dn = (buf[q][j] for q in ("c", "d", "l", "done"))
                 if TRAIN_GRAPH:                                 # same batch draws and perception draws as eager, then the recorded update
@@ -289,6 +291,8 @@ def train():
                     for sv, v in zip(G["in"], ins):
                         sv.copy_(v)
                     G["g"].replay(); upd += 1
+                    if upd in CKPTS:
+                        torch.save({"q1": q1.state_dict(), "q2": q2.state_dict(), "actor": A.state_dict()}, J.SACF.with_name(J.SACF.stem + f"_u{upd}.pt")); print("checkpoint", upd, flush=True)
                     if upd % 1000 == 0:
                         alpha = float(log_alpha.exp()); lq = G["lq"]
                         log.append({"update": upd, "gamma": round(gam, 4), "alpha": round(alpha, 4), "critic_loss": round(float(lq), 4), "l_fail_share_batch": round(float((lb < 0).float().mean()), 4),
@@ -311,6 +315,8 @@ def train():
                         for p_, pt in zip(net.parameters(), tgt.parameters()):
                             pt.mul_(0.995).add_(0.005 * p_)
                 upd += 1
+                if upd in CKPTS:
+                    torch.save({"q1": q1.state_dict(), "q2": q2.state_dict(), "actor": A.state_dict()}, J.SACF.with_name(J.SACF.stem + f"_u{upd}.pt")); print("checkpoint", upd, flush=True)
                 if upd % 1000 == 0:
                     log.append({"update": upd, "gamma": round(gam, 4), "alpha": round(alpha, 4), "critic_loss": round(float(lq), 4), "l_fail_share_batch": round(float((lb < 0).float().mean()), 4),
                                 "unsafe_share_recent_steps": round(float(np.mean(ev_hist[-200:])), 4), "wall_s": round(time.time() - t0), "sim_s": round(sim_s),
