@@ -4568,6 +4568,13 @@
    "change": "only: skip-when-lost off, so states with V(s) < 0 go through the normal flag -> imagine -> edit path",
    "test": "same 1000 fresh episodes (seeds 140000-140199 x 5); paired vs 72 / 974; diagnosis of changed runs",
    "trial": "5 episodes first"
+  },
+  "trust_region_imagination": {
+   "registered": "2026-11-17",
+   "request": "user: trust region guided by imagination for group 1; build it and test on 300 fresh episodes",
+   "design": "on flagged moves where imagination shows copies going wrong: k = copies wrong (of 8); step = critic jump toward the bar cut to radius D (D0 = median play-data step 8.5 mm); imagine the candidate -> k'; actual = (k - k')/k, predicted = (Q' - Q)/(bar - Q), rho = actual/predicted; accept if k' < k; D x2 if rho > 0.75, /4 if rho < 0.25; stop at k' = 0 or 5 tries; output the fewest-wrong candidate if better than the policy's move; gripper choice unchanged (same position edit, gripper kept)",
+   "episodes": "300 brand-new episodes (seeds 150000-150059 x 5); frozen best (gripper-A chain, Adam) run on them too for a paired comparison",
+   "trial": "switch off reproduces the frozen best; switch on: 3 failures vs 1 in 10 episodes; with all 8 copies wrong a small step leaves the count at 8, rho = 0, the radius shrinks and it gives up (a plateau)"
   }
  }
 }

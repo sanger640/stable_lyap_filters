@@ -19,9 +19,10 @@ import pnp_sjf2 as V2  # noqa: E402
 J = V2.J; P, W, SD = J.P, J.W, J.SD
 COPIES, POLICY_CMDS, HOLD_CMDS = 8, 10, 10
 EARLY_STOP = "JF_IBE_EARLY" in os.environ
+IBE_TR = "JF_IBE_TR" in os.environ                    # trust region guided by imagination (user 2026-11-17): replaces the Adam edit on flagged moves where copies go wrong
 GRIP_CHOICE = "JF_IBE_GRIP" in os.environ              # discrete gripper choice (user 2026-11-16): when an edit is needed and the policy changes the gripper in these
                                                         # 2 commands, also try "keep the gripper as it is now"; imagination (all 8 copies) picks the one with fewer copies wrong              # off by default: then identical to the registered run
-V2.TAG = V2.TAG + "_ibe" + ("g" if "JF_IBE_GRIP" in os.environ else ""); J.TAG = V2.TAG; J.RES = J.BASE / V2.TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
+V2.TAG = V2.TAG + "_ibe" + ("g" if "JF_IBE_GRIP" in os.environ else "") + ("t" if "JF_IBE_TR" in os.environ else ""); J.TAG = V2.TAG; J.RES = J.BASE / V2.TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
 
 
 def scored_failure(sim):
@@ -63,6 +64,39 @@ class FilterIBE(V2.Filter2):
                 break
         return wrong
 
+    def _tr_imagine(self, a, A0, qmin, v0, thr):
+        """trust region guided by imagination: k = copies (of 8) that go wrong; step = the critic's jump toward the bar cut to radius D per command
+        (D0 = median moving per-command step in the play data); actual = (k - k')/k, predicted = (Q' - Q)/(bar - Q), rho = actual / predicted;
+        accept if k' < k; D x2 if rho > 0.75, /4 if rho < 0.25; stop at k' = 0 or 5 tries; best = fewest copies wrong"""
+        t = self.t; a_np = np.asarray(a, np.float32)
+        if not hasattr(self, "_d0"):
+            self._d0 = V2._play_step_median()
+        cmd = lambda xv: np.concatenate([a_np[:, :3] + xv, a_np[:, 3:]], 1)
+        k0 = self.imagine(a_np, early=False); xv = np.zeros((len(a_np), 3), np.float32); q_a, k_a, D = v0, k0, self._d0
+        best = (k0, xv.copy()); rhos, ks, it = [], [], 0
+        for it in range(5):
+            if k_a == 0:
+                break
+            x_ = t.as_tensor(xv, device=self.dev).requires_grad_(True); g, = t.autograd.grad(qmin(t.cat([A0[:, :3] + x_, A0[:, 3:]], 1), soft=True), x_)
+            g = g.detach().cpu().numpy(); gn = float((g ** 2).sum())
+            if gn < 1e-12:
+                break
+            dl = (thr + 1e-3 - q_a) / gn * g; m = float(np.linalg.norm(dl, axis=1).max()); dl = dl * min(1.0, D / max(m, 1e-12)); xn = xv + dl
+            with t.no_grad():
+                q_n = float(qmin(t.as_tensor(cmd(xn), device=self.dev)))
+            k_n = self.imagine(cmd(xn), early=False); ks.append(k_n)
+            actual = (k_a - k_n) / max(k_a, 1); pred = (q_n - q_a) / (thr - q_a) if thr > q_a else 0.0
+            rho = actual / pred if pred > 1e-6 else (1.0 if actual > 0 else -1.0); rhos.append(round(rho, 3))
+            if k_n < k_a:
+                xv, q_a, k_a = xn, q_n, k_n
+                if k_a < best[0]:
+                    best = (k_a, xv.copy())
+            D = D * 2 if rho > 0.75 else D / 4 if rho < 0.25 else D
+        out = cmd(best[1]).astype(np.float32)
+        with t.no_grad():
+            q_best = float(qmin(t.as_tensor(out, device=self.dev)))
+        return out, (q_best, best[1]), best[0], {"tr_k0": k0, "tr_ks": ks, "tr_rhos": rhos, "tr_kbest": best[0], "tr_mm": round(float(np.linalg.norm(best[1], axis=1).max()) * 1000, 1)}
+
     def _edit(self, x, config, a):
         t = self.t; X = t.as_tensor(np.asarray(x, np.float32)[None], device=self.dev); cfg = t.full((J.NOISE_N,), int(config), device=self.dev)
         with t.no_grad():
@@ -97,15 +131,24 @@ class FilterIBE(V2.Filter2):
                 loss = -qmin(Ax, soft=True); opt.zero_grad(); loss.backward(); opt.step()
             out = np.asarray(a, np.float32).copy(); out[:, :3] += best[1]
             return out, best, q0
-        out, best, _ = adam(A0, a)
-        changed = best[0] > v0
+        if IBE_TR:
+            out, best, k_best, trinfo = self._tr_imagine(a, A0, qmin, v0, thr); info.update(trinfo)
+            changed = k_best < trinfo["tr_k0"]
+        else:
+            out, best, _ = adam(A0, a)
+            changed = best[0] > v0
         res = dict(info, edited=bool(changed), v1=round(best[0], 4) if changed else None, passed=bool(best[0] > thr), edit_mm=round(float(np.linalg.norm(best[1], axis=1).max()) * 1000, 2) if changed else 0.0)
         if GRIP_CHOICE:
             cur = float(x[-1]); a_np = np.asarray(a, np.float32)
             if np.any(np.sign(a_np[:, 3]) != np.sign(cur)):          # the policy opens or closes within these 2 commands
-                a_keep = a_np.copy(); a_keep[:, 3] = cur; out_k, best_k, _ = adam(t.as_tensor(a_keep, device=self.dev), a_keep)
+                a_keep = a_np.copy(); a_keep[:, 3] = cur
+                if IBE_TR:                                     # the same position edit, gripper kept as it is
+                    out_k = (out if changed else a_np).copy(); out_k[:, 3] = cur; best_k = (None, out_k[:, :3] - a_np[:, :3])
+                else:
+                    out_k, best_k, _ = adam(t.as_tensor(a_keep, device=self.dev), a_keep)
                 cand_p = out if changed else a_np
-                w_p, w_k = self.imagine(cand_p, early=False), self.imagine(out_k, early=False)
+                w_p = (k_best if changed else trinfo["tr_k0"]) if IBE_TR else self.imagine(cand_p, early=False)
+                w_k = self.imagine(out_k, early=False)
                 res.update(grip_wrong_policy=w_p, grip_wrong_keep=w_k)
                 if w_k < w_p:                                          # waiting is safer: keep the gripper as it is now
                     return out_k, dict(res, edited=True, grip="keep", edit_mm=round(float(np.linalg.norm(best_k[1], axis=1).max()) * 1000, 2))
