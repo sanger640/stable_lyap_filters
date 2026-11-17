@@ -4530,6 +4530,13 @@
    "deploy": "Adam edit (positions only; the policy's gripper commands pass unchanged; the critic reads them) + skip-when-lost + imagine before editing (early stop on: identical decisions, verified)",
    "test": "closed loop 300 episodes vs 24 / 293; diagnosis + videos of changed runs",
    "trial": "300-update training + 5-episode closed loop: path runs"
+  },
+  "gripper_discrete_choice": {
+   "registered": "2026-11-16",
+   "request": "user: try the discrete gripper choice",
+   "change": "on top of the current best (gripper A critic on the scoring label + Adam + skip-when-lost + imagine before editing): when imagination shows copies going wrong and the policy opens or closes the gripper within these 2 commands, also try 'keep the gripper as it is now' (Adam edit on positions for both); imagine both with all 8 copies; use 'keep' only if fewer copies go wrong; no cap on waiting (time-outs reported)",
+   "code": "eval/pnp_ibe.py JF_IBE_GRIP (off: identical to the logged 19 / 295 run, verified on 10 episodes)",
+   "test": "closed loop 300 episodes vs 19 / 295; report how often 'keep' was chosen, time-outs, diagnosis + videos of changed runs"
   }
  }
 }

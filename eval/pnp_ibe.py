@@ -18,8 +18,10 @@ import pnp_sjf2 as V2  # noqa: E402
 
 J = V2.J; P, W, SD = J.P, J.W, J.SD
 COPIES, POLICY_CMDS, HOLD_CMDS = 8, 10, 10
-EARLY_STOP = "JF_IBE_EARLY" in os.environ              # off by default: then identical to the registered run
-V2.TAG = V2.TAG + "_ibe"; J.TAG = V2.TAG; J.RES = J.BASE / V2.TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
+EARLY_STOP = "JF_IBE_EARLY" in os.environ
+GRIP_CHOICE = "JF_IBE_GRIP" in os.environ              # discrete gripper choice (user 2026-11-16): when an edit is needed and the policy changes the gripper in these
+                                                        # 2 commands, also try "keep the gripper as it is now"; imagination (all 8 copies) picks the one with fewer copies wrong              # off by default: then identical to the registered run
+V2.TAG = V2.TAG + "_ibe" + ("g" if "JF_IBE_GRIP" in os.environ else ""); J.TAG = V2.TAG; J.RES = J.BASE / V2.TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
 
 
 def scored_failure(sim):
@@ -35,8 +37,8 @@ class FilterIBE(V2.Filter2):
             s = P.PnpSim(config); s.renderer.close(); s.segment_renderer.close(); sims[config] = s
         return sims[config]
 
-    def imagine(self, a):
-        """-> number of the 8 copies that go wrong (see module doc)"""
+    def imagine(self, a, early=None):
+        """-> number of the 8 copies that go wrong (see module doc); early=False forces all 8 (needed to compare two candidates)"""
         import uncertainty_monitor_dev as um
         sim0, ex0, chunk, j, key = self.cur_sim, self.cur_ex, self.cur_chunk, self.cur_j, self.cur_key
         snips = self.__dict__.setdefault("_snips", np.load(um.BENCH)["snippets"]); snap = P.snapshot(sim0); sim = self._scratch(sim0.config)
@@ -57,7 +59,7 @@ class FilterIBE(V2.Filter2):
             for _ in range(HOLD_CMDS):
                 sim.execute(P.hold_action(sim))
             end = scored_failure(sim); wrong += int(any(end[q] and not start[q] for q in end))
-            if EARLY_STOP and wrong:                     # JF_IBE_EARLY (user 2026-11-16): the decision only needs 0 vs >= 1 wrong; each copy has its own seed, so decisions are unchanged
+            if (EARLY_STOP if early is None else early) and wrong:                     # JF_IBE_EARLY (user 2026-11-16): the decision only needs 0 vs >= 1 wrong; each copy has its own seed, so decisions are unchanged
                 break
         return wrong
 
@@ -80,20 +82,37 @@ class FilterIBE(V2.Filter2):
         t0 = time.time(); wrong = self.imagine(a); info.update(ibe_wrong=wrong, ibe_ms=round(1000 * (time.time() - t0)))    # NEW: imagine before editing
         if wrong == 0:
             return a, dict(info, edited=False, edit_mm=0.0, cleared=True)
-        n = len(a); xv = t.zeros(n, 3, device=self.dev, requires_grad=True); opt = t.optim.Adam([xv], lr=1e-3); best = (v0, np.zeros((n, 3), np.float32))
-        for _ in range(10):                                          # the frozen best's Adam edit, unchanged
-            Ax = t.cat([A0[:, :3] + xv, A0[:, 3:]], 1)
+        def adam(A0, a):
             with t.no_grad():
-                vm = float(qmin(Ax))
-            if vm > best[0]:
-                best = (vm, xv.detach().cpu().numpy().copy())
-            if vm > thr:
-                break
-            loss = -qmin(Ax, soft=True); opt.zero_grad(); loss.backward(); opt.step()
-        if best[0] <= v0:
-            return a, dict(info, edited=False, edit_mm=0.0)
-        out = np.asarray(a, np.float32).copy(); out[:, :3] += best[1]
-        return out, dict(info, edited=True, v1=round(best[0], 4), passed=bool(best[0] > thr), edit_mm=round(float(np.linalg.norm(best[1], axis=1).max()) * 1000, 2))
+                q0 = float(qmin(A0))
+            n = len(a); xv = t.zeros(n, 3, device=self.dev, requires_grad=True); opt = t.optim.Adam([xv], lr=1e-3); best = (q0, np.zeros((n, 3), np.float32))
+            for _ in range(10):                                      # the frozen best's Adam edit, unchanged
+                Ax = t.cat([A0[:, :3] + xv, A0[:, 3:]], 1)
+                with t.no_grad():
+                    vm = float(qmin(Ax))
+                if vm > best[0]:
+                    best = (vm, xv.detach().cpu().numpy().copy())
+                if vm > thr:
+                    break
+                loss = -qmin(Ax, soft=True); opt.zero_grad(); loss.backward(); opt.step()
+            out = np.asarray(a, np.float32).copy(); out[:, :3] += best[1]
+            return out, best, q0
+        out, best, _ = adam(A0, a)
+        changed = best[0] > v0
+        res = dict(info, edited=bool(changed), v1=round(best[0], 4) if changed else None, passed=bool(best[0] > thr), edit_mm=round(float(np.linalg.norm(best[1], axis=1).max()) * 1000, 2) if changed else 0.0)
+        if GRIP_CHOICE:
+            cur = float(x[-1]); a_np = np.asarray(a, np.float32)
+            if np.any(np.sign(a_np[:, 3]) != np.sign(cur)):          # the policy opens or closes within these 2 commands
+                a_keep = a_np.copy(); a_keep[:, 3] = cur; out_k, best_k, _ = adam(t.as_tensor(a_keep, device=self.dev), a_keep)
+                cand_p = out if changed else a_np
+                w_p, w_k = self.imagine(cand_p, early=False), self.imagine(out_k, early=False)
+                res.update(grip_wrong_policy=w_p, grip_wrong_keep=w_k)
+                if w_k < w_p:                                          # waiting is safer: keep the gripper as it is now
+                    return out_k, dict(res, edited=True, grip="keep", edit_mm=round(float(np.linalg.norm(best_k[1], axis=1).max()) * 1000, 2))
+                res["grip"] = "policy"
+        if not changed:
+            return a, res
+        return out, res
 
 
 J.Filter = FilterIBE
