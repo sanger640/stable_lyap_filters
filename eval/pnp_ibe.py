@@ -26,11 +26,12 @@ TR_CL = "JF_TR_CL" in os.environ                       # trust region judged wit
 TR_INNER_D = "JF_TR_INNER_D" in os.environ            # option a (user 2026-11-17): the nudges inside imagination use the trust region's current radius D
                                                         # as their budget (Adam lr = D / 10, 10 steps) instead of 1 mm, so no hand-set scale remains
 TR_SMALL = "JF_TR_SMALL" in os.environ                # 2b (user 2026-11-17): if no try lowered the count, use the smallest try that did not raise it (else no edit)
+TR_2DIR = "JF_TR_2DIR" in os.environ                  # 2a (user 2026-11-17): each try also tests Adam's path (each axis rescaled) with the same radius; imagination picks
 TR_PLATEAU = "JF_TR_PLATEAU" in os.environ             # expand on a plateau instead of shrinking (user 2026-11-17)
 TR_REACH = 0.17                                         # radius cap: the Franka's Cartesian limit 1.7 m/s x 0.1 s per command (only reached after 4-5 doublings)
 GRIP_CHOICE = "JF_IBE_GRIP" in os.environ              # discrete gripper choice (user 2026-11-16): when an edit is needed and the policy changes the gripper in these
                                                         # 2 commands, also try "keep the gripper as it is now"; imagination (all 8 copies) picks the one with fewer copies wrong              # off by default: then identical to the registered run
-V2.TAG = V2.TAG + "_ibe" + ("g" if "JF_IBE_GRIP" in os.environ else "") + ("t" if "JF_IBE_TR" in os.environ else "") + ("p" if "JF_TR_PLATEAU" in os.environ else "") + ("s" if "JF_ADAM_SCALE" in os.environ else "") + ("c" if "JF_TR_CL" in os.environ else "") + ("d" if "JF_TR_INNER_D" in os.environ else "") + ("m" if "JF_TR_SMALL" in os.environ else ""); J.TAG = V2.TAG; J.RES = J.BASE / V2.TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
+V2.TAG = V2.TAG + "_ibe" + ("g" if "JF_IBE_GRIP" in os.environ else "") + ("t" if "JF_IBE_TR" in os.environ else "") + ("p" if "JF_TR_PLATEAU" in os.environ else "") + ("s" if "JF_ADAM_SCALE" in os.environ else "") + ("c" if "JF_TR_CL" in os.environ else "") + ("d" if "JF_TR_INNER_D" in os.environ else "") + ("m" if "JF_TR_SMALL" in os.environ else "") + ("2" if "JF_TR_2DIR" in os.environ else ""); J.TAG = V2.TAG; J.RES = J.BASE / V2.TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
 
 
 def scored_failure(sim):
@@ -155,7 +156,7 @@ class FilterIBE(V2.Filter2):
         judge = self.imagine_cl if TR_CL else (lambda c: self.imagine(c, early=False))
         self._inner_D = self._d0
         k0 = judge(a_np); xv = np.zeros((len(a_np), 3), np.float32); q_a, k_a, D = v0, k0, self._d0
-        best = (k0, xv.copy()); rhos, ks, it = [], [], 0; notworse, xv0 = [], xv.copy()
+        best = (k0, xv.copy()); rhos, ks, it = [], [], 0; notworse, xv0 = [], xv.copy(); dir_used = []
         for it in range(5):
             if k_a == 0:
                 break
@@ -164,10 +165,19 @@ class FilterIBE(V2.Filter2):
             if gn < 1e-12:
                 break
             dl = (thr + 1e-3 - q_a) / gn * g; m = float(np.linalg.norm(dl, axis=1).max()); dl = dl * min(1.0, D / max(m, 1e-12)); xn = xv + dl
+            self._inner_D = D                                   # the imagined future corrections are as large as the step being tested
+            k_n = judge(cmd(xn))
+            if TR_2DIR:                                         # second direction: Adam's path from xv (lr = D / 10, 10 steps), cut to the same radius
+                xa = t.as_tensor(xv.copy(), device=self.dev).requires_grad_(True); oa = t.optim.Adam([xa], lr=D / 10)
+                for _ in range(10):
+                    la = -qmin(t.cat([A0[:, :3] + xa, A0[:, 3:]], 1), soft=True); oa.zero_grad(); la.backward(); oa.step()
+                da = xa.detach().cpu().numpy() - xv; ma = float(np.linalg.norm(da, axis=1).max()); da = da * min(1.0, D / max(ma, 1e-12)); xa_n = xv + da
+                k_a2 = judge(cmd(xa_n)); dir_used.append("raw")
+                if k_a2 < k_n:
+                    xn, k_n = xa_n, k_a2; dir_used[-1] = "adam"
             with t.no_grad():
                 q_n = float(qmin(t.as_tensor(cmd(xn), device=self.dev)))
-            self._inner_D = D                                   # the imagined future corrections are as large as the step being tested
-            k_n = judge(cmd(xn)); ks.append(k_n)
+            ks.append(k_n)
             if k_n <= k0:
                 notworse.append((float(np.linalg.norm(xn - xv0, axis=1).max()), xn.copy()))
             actual = (k_a - k_n) / max(k_a, 1); pred = (q_n - q_a) / (thr - q_a) if thr > q_a else 0.0
@@ -187,7 +197,7 @@ class FilterIBE(V2.Filter2):
         out = cmd(best[1]).astype(np.float32)
         with t.no_grad():
             q_best = float(qmin(t.as_tensor(out, device=self.dev)))
-        return out, (q_best, best[1]), best[0], {"tr_k0": k0, "tr_ks": ks, "tr_rhos": rhos, "tr_kbest": best[0], "tr_mm": round(float(np.linalg.norm(best[1], axis=1).max()) * 1000, 1), "tr_small": small}
+        return out, (q_best, best[1]), best[0], {"tr_k0": k0, "tr_ks": ks, "tr_rhos": rhos, "tr_kbest": best[0], "tr_mm": round(float(np.linalg.norm(best[1], axis=1).max()) * 1000, 1), "tr_small": small, "tr_dirs": dir_used}
 
     def _edit(self, x, config, a):
         t = self.t; X = t.as_tensor(np.asarray(x, np.float32)[None], device=self.dev); cfg = t.full((J.NOISE_N,), int(config), device=self.dev)
