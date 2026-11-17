@@ -4645,7 +4645,8 @@
    "request": "user: do roadmap step 2 (compositional) with layout E held out",
    "change": "critic trained exactly as the default's (sac_sim2 train, scoring failure label, gripper A, gamma 0.99, 20000 updates) but on layouts A-D only (JF_HOLDOUT=E: no E environments, no E starts); the filter is the default 2a, unchanged. The critic's layout input only looks up object sizes / shapes (no learned per-layout embedding). Inherited: the start radius D0 comes from all play data incl. E (8.49 mm; without E 8.48 mm).",
    "test": "end-to-end trial first (200-update critic, 5 episodes, discarded); then the 1000 fresh episodes (seeds 140000-140199 x 5). Primary: layout E (held out), failures and successes vs the default critic trained on all 5 (E: 8 failures / 200 successes) and the policy (107 / 200), paired. Secondary: layouts A-D vs the default (24 failures).",
-   "pass": "held-out E within the all-5 critic's E failures (8) plus noise, i.e. not significantly worse in a paired test; and far below the policy (107)"
+   "pass": "held-out E within the all-5 critic's E failures (8) plus noise, i.e. not significantly worse in a paired test; and far below the policy (107)",
+   "result": "2026-11-17: FAILS the pre-registered pass. Held-out layout E: 27 failures / 200 successes vs the all-5 critic 8 / 200 (4 fixed, 23 caused, p 3e-4) and the policy 107 / 200 (81 fixed, 1 caused). Seen layouts A-D: 21 failures vs 24 (12 / 9, p 0.66), successes 788 vs 788. Overall 48 / 988 (rollouts/vary_fresh_hoE.jsonl). Mechanism: the held-out critic under-flags in E, mostly while carrying (flag rate 0.05 vs 0.17; lowering 0.74 vs 0.92). In 14 of the 23 caused runs it never flagged the carry, where the all-5 critic's early correction set up a safe lowering (22 of 23); the risk is first seen while lowering, where the trust region is often stuck. Skip-when-lost fires more (lost checks 3.0% vs 0.3%), mostly after the topple; 36 vs 9 while lowering."
   }
  }
 }
