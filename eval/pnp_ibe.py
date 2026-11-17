@@ -17,6 +17,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pnp_sjf2 as V2  # noqa: E402
 
 J = V2.J; P, W, SD = J.P, J.W, J.SD
+if "JF_FAST" in os.environ:                             # exact simulator speedups (user 2026-11-17, tier 1): see fastsim.py
+    import fastsim
+    fastsim.patch()
 COPIES, POLICY_CMDS, HOLD_CMDS = 8, 10, 10
 EARLY_STOP = "JF_IBE_EARLY" in os.environ
 IBE_TR = "JF_IBE_TR" in os.environ                    # trust region guided by imagination (user 2026-11-17): replaces the Adam edit on flagged moves where copies go wrong
@@ -84,10 +87,18 @@ class FilterIBE(V2.Filter2):
             v = self.V(Xt, cfg[:n]); xs = J.perceive(Xt.repeat_interleave(NN, 0), self.rng)
         bar = (1 - J.GAMMA_CBF) * v; A0 = t.as_tensor(np.asarray(A, np.float32), device=self.dev)
 
-        def qall(xv):
+        def qall_eager(xs, cfg, A0, xv):
             Ax = t.cat([A0[..., :3] + xv, A0[..., 3:]], -1)
             q = self.V.q(xs, cfg, V2.d_policy(xs, Ax.repeat_interleave(NN, 0))).view(n, NN)
             return q.min(1).values, -0.05 * (t.logsumexp(-q / 0.05, 1) - np.log(NN))
+        G = self.__dict__.setdefault("_qgraphs", {})
+        if "JF_FAST" in os.environ and (n, NN) not in G:   # exact speedup (tier 1): the same forward / backward replayed as one recorded GPU call
+            sample = (xs.clone(), cfg.clone(), A0.clone(), t.zeros(n, A0.shape[1], 3, device=self.dev, requires_grad=True))
+            G[(n, NN)] = t.cuda.make_graphed_callables(qall_eager, sample)
+        qf = G.get((n, NN), qall_eager) if "JF_FAST" in os.environ else qall_eager
+
+        def qall(xv):
+            return qf(xs, cfg, A0, xv)
         xv = t.zeros(n, A0.shape[1], 3, device=self.dev, requires_grad=True)
         with t.no_grad():
             h0, _ = qall(xv)

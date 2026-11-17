@@ -5,3 +5,4 @@
 # 1000 fresh episodes (seeds 140000+): 32 failures / 988 successes (straight-only trust region 70 / 986, policy 268 / 980)
 export PNP_VARY=1 JF_LABEL=a JF_GAMMA_END=0.99 JF_MAX_STEP=0.02 JF_NOCLIP=1 JF_SIMCRIT=1 JF_FAILV2=1 JF_GRIP=1 JF_GRIP_KEEP=1 JF_SKIP_LOST=1
 export JF_IBE_EARLY=1 JF_IBE_GRIP=1 JF_IBE_TR=1 JF_TR_PLATEAU=1 JF_TR_CL=1 JF_TR_INNER_D=1 JF_TR_2DIR=1
+export JF_FAST=1                                        # exact speedups (user 2026-11-17): bit-identical results, about 2.6x less compute per episode

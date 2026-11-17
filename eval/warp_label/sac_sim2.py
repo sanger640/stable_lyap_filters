@@ -24,6 +24,8 @@ J, P, W, WS, SF = S0.J, S0.P, S0.W, S0.WS, S0.SF
 COPIES, ENVS = S0.COPIES, S0.ENVS
 FAILV2 = "JF_FAILV2" in os.environ                      # option A (user 2026-11-16): train on the scoring definition (failure v2), no drop rule
 FRAG, SETTLE = "JF_FRAG" in os.environ, int(os.environ.get("SIM_SETTLE", 10))
+TRAIN_GRAPH = "JF_TRAIN_GRAPH" in os.environ          # user 2026-11-17: each SAC update replayed as one recorded GPU call (CUDA graph). Same losses and
+                                                        # update rules; NOT bit-identical (the graph's random draws and capturable Adam differ in the last bits)
 FRAG_STATS = []                                         # per layout and step: share of rollouts fragile / with an all-8 (intended) event / with any event
 
 
@@ -201,8 +203,52 @@ def train():
         if "JF_BLIND" in os.environ:
             x = x.clone(); x[:, :nobj] = 0.0
         return x
-    oq = torch.optim.Adam(list(q1.parameters()) + list(q2.parameters()), lr=1e-4); oa = torch.optim.Adam(A.parameters(), lr=1e-4)
-    log_alpha = torch.zeros(1, device=dev, requires_grad=True); oal = torch.optim.Adam([log_alpha], lr=1e-4)
+    cap_ = {"capturable": True} if TRAIN_GRAPH else {}
+    oq = torch.optim.Adam(list(q1.parameters()) + list(q2.parameters()), lr=1e-4, **cap_); oa = torch.optim.Adam(A.parameters(), lr=1e-4, **cap_)
+    log_alpha = torch.zeros(1, device=dev, requires_grad=True); oal = torch.optim.Adam([log_alpha], lr=1e-4, **cap_)
+    G = {}
+
+    def graph_step():
+        """one SAC update on the static batch G['in'] (same maths as the eager update below)"""
+        xb, x2b, cb, db, lb, dn, gam_t = G["in"]; alpha_t = log_alpha.exp().detach()
+        with torch.no_grad():
+            if J.DET_TARGET:
+                d2 = torch.tanh(a_dist(x2b, cb)[0]); vn = torch.minimum(Q(q1t, x2b, cb, d2), Q(q2t, x2b, cb, d2))
+            else:
+                d2, lp2 = a_sample(x2b, cb); vn = torch.minimum(Q(q1t, x2b, cb, d2), Q(q2t, x2b, cb, d2)) - alpha_t * lp2
+            y = torch.where(dn, lb, gam_t * torch.minimum(lb, vn) + (1 - gam_t) * lb)
+        lq = ((Q(q1, xb, cb, db) - y) ** 2).mean() + ((Q(q2, xb, cb, db) - y) ** 2).mean(); oq.zero_grad(set_to_none=False); lq.backward(); oq.step()
+        dn_, lp = a_sample(xb, cb); la_ = (alpha_t * lp - torch.minimum(Q(q1, xb, cb, dn_), Q(q2, xb, cb, dn_))).mean(); oa.zero_grad(set_to_none=False); la_.backward(); oa.step()
+        lal = -(log_alpha * (lp.detach() - DD).mean()); oal.zero_grad(set_to_none=False); lal.backward(); oal.step()
+        with torch.no_grad():
+            for net, tgt in ((q1, q1t), (q2, q2t)):
+                for p_, pt in zip(net.parameters(), tgt.parameters()):
+                    pt.mul_(0.995).add_(0.005 * p_)
+        G["lq"] = lq
+
+    def graph_build(inputs):
+        """record graph_step once; the warm-up updates are undone (weights, Adam moments and steps reset) so training starts as eager"""
+        G["in"] = [v.clone() for v in inputs]
+        mods = (q1, q2, A, q1t, q2t); saved = [{k: v.clone() for k, v in m.state_dict().items()} for m in mods]; la0 = log_alpha.detach().clone()
+        st = torch.cuda.Stream(); st.wait_stream(torch.cuda.current_stream())
+        with torch.cuda.stream(st):
+            for _ in range(3):
+                graph_step()
+        torch.cuda.current_stream().wait_stream(st)
+        g = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(g):
+            graph_step()
+        with torch.no_grad():
+            for m, sv in zip(mods, saved):
+                for k, v in m.state_dict().items():
+                    v.copy_(sv[k])
+            log_alpha.copy_(la0)
+            for o in (oq, oa, oal):
+                for stt in o.state.values():
+                    for v in stt.values():
+                        if torch.is_tensor(v):
+                            v.zero_()
+        G["g"] = g
     snip = torch.as_tensor(np.stack([la.noise_for(np.load(um.BENCH)["snippets"], j)[:LM] for j in range(64)]) * W.NOISE, dtype=torch.float32, device=dev)
     cap, batch = 400_000, 512; buf = {k: torch.zeros(cap, 56, device=dev) for k in ("x", "x2")}
     buf.update(c=torch.zeros(cap, dtype=torch.long, device=dev), d=torch.zeros(cap, DD, device=dev), l=torch.zeros(cap, device=dev), done=torch.zeros(cap, dtype=torch.bool, device=dev))
@@ -232,8 +278,24 @@ def train():
                     e.copy_from(w[k * ENVS:(k + 1) * ENVS])
                 sim_s += time.time() - ts; x = x2
             for _ in range(4):
-                gam = J.GAMMA_END - (J.GAMMA_END - 0.85) * 0.5 ** (upd // 2000); alpha = float(log_alpha.exp())
+                gam = J.GAMMA_END - (J.GAMMA_END - 0.85) * 0.5 ** (upd // 2000)
                 j = torch.as_tensor(rng.integers(0, n, batch), device=dev); cb, db, lb, dn = (buf[q][j] for q in ("c", "d", "l", "done"))
+                if TRAIN_GRAPH:                                 # same batch draws and perception draws as eager, then the recorded update
+                    with torch.no_grad():
+                        xb, x2b = perc(buf["x"][j]), perc(buf["x2"][j])
+                    ins = (xb, x2b, cb, db, lb, dn, torch.full((), gam, device=dev))
+                    if "g" not in G:
+                        graph_build(ins)
+                    for sv, v in zip(G["in"], ins):
+                        sv.copy_(v)
+                    G["g"].replay(); upd += 1
+                    if upd % 1000 == 0:
+                        alpha = float(log_alpha.exp()); lq = G["lq"]
+                        log.append({"update": upd, "gamma": round(gam, 4), "alpha": round(alpha, 4), "critic_loss": round(float(lq), 4), "l_fail_share_batch": round(float((lb < 0).float().mean()), 4),
+                                    "unsafe_share_recent_steps": round(float(np.mean(ev_hist[-200:])), 4), "wall_s": round(time.time() - t0), "sim_s": round(sim_s), "graph": True})
+                        print(log[-1], flush=True)
+                    continue
+                alpha = float(log_alpha.exp())
                 with torch.no_grad():
                     xb, x2b = perc(buf["x"][j]), perc(buf["x2"][j])
                     if J.DET_TARGET:
