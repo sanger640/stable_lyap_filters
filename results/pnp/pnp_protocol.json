@@ -4522,6 +4522,14 @@
    "sanity": "scripted placements counted unsafe 0-31% (was 100% with the drop rule; the rest are real tips / knocks from releasing high); 6 cm sideways sweeps counted where they hit something",
    "test": "closed loop 300 episodes with imagine-before-editing (the current best pipeline) vs the same with the old critic (25 / 293); diagnosis + videos of changed runs",
    "trial": "400-update training + 5-episode closed loop: path runs"
+  },
+  "gripper_A_scoring_signal": {
+   "registered": "2026-11-16",
+   "request": "user: go ahead with gripper option A on the corrected label",
+   "change": "simulator critic with the gripper in its action, keep by default (changes only beyond +-0.9, else keeps the current state), trained on the scoring failure definition (no drop rule); everything else as the 24-failure version (sac_sim2, 20k updates, gamma 0.99, no clip)",
+   "deploy": "Adam edit (positions only; the policy's gripper commands pass unchanged; the critic reads them) + skip-when-lost + imagine before editing (early stop on: identical decisions, verified)",
+   "test": "closed loop 300 episodes vs 24 / 293; diagnosis + videos of changed runs",
+   "trial": "300-update training + 5-episode closed loop: path runs"
   }
  }
 }
