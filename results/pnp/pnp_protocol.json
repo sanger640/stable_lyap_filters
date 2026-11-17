@@ -4593,6 +4593,12 @@
    "request": "user: build the trust region judged with the filter still acting inside imagination; test on the 300 new episodes",
    "change": "plateau trust region (28 / 297), only its judge: each of the 8 copies (side by side) runs the candidate move, then the policy for 10 commands with the deployed check + Adam nudge applied every 2 commands (batched over copies; no imagination inside; no gripper choice inside; skip-when-lost as deployed), then 10 commands holding still; k' = copies with a new scored failure. The policy's move (k0) is judged the same way. Gating (0 of 8 open-loop -> pass) and gripper choice unchanged",
    "test": "300 new episodes (seeds 150000-150059 x 5), paired vs the frozen best (20 / 295) and the plateau trust region (28 / 297); trial of 10 episodes first"
+  },
+  "trust_region_inner_radius": {
+   "registered": "2026-11-17",
+   "request": "user: build and test option a (no hand-set scale inside imagination)",
+   "change": "closed-loop trust region (18 / 296), only the nudges inside the imagined copies: Adam budget = the trust region's current radius D (lr = D / 10, 10 steps; D0 = play-data median 8.49 mm for judging the policy's move), instead of 10 x 1 mm",
+   "test": "the same 300 new episodes (seeds 150000-150059 x 5), paired vs the closed-loop trust region (18 / 296) and Adam (20 / 295); trial of 10 episodes first"
   }
  }
 }
