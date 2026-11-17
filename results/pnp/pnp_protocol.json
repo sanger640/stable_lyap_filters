@@ -4611,6 +4611,12 @@
    "user": "make the scale-free trust region the default",
    "config": "scripts/best_filter_env.sh",
    "result": "1000 fresh episodes: 70 / 986 (Adam 72 / 974, policy 268 / 980)"
+  },
+  "trust_region_small_when_stuck": {
+   "registered": "2026-11-17",
+   "request": "user: test 2b",
+   "change": "default filter, one rule: if no trust-region try lowered the count of wrong copies, use the smallest try whose count was not higher than the policy's move (instead of no edit); if every try was worse, no edit",
+   "test": "1000 fresh episodes (seeds 140000-140199 x 5), paired vs the default (70 / 986); diagnosis focused on E (40 vs Adam 28); trial of 10 episodes first"
   }
  }
 }

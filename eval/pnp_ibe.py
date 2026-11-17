@@ -25,11 +25,12 @@ ADAM_SCALE = "JF_ADAM_SCALE" in os.environ              # the edit's scale from 
 TR_CL = "JF_TR_CL" in os.environ                       # trust region judged with the filter still acting inside imagination (user 2026-11-17)
 TR_INNER_D = "JF_TR_INNER_D" in os.environ            # option a (user 2026-11-17): the nudges inside imagination use the trust region's current radius D
                                                         # as their budget (Adam lr = D / 10, 10 steps) instead of 1 mm, so no hand-set scale remains
+TR_SMALL = "JF_TR_SMALL" in os.environ                # 2b (user 2026-11-17): if no try lowered the count, use the smallest try that did not raise it (else no edit)
 TR_PLATEAU = "JF_TR_PLATEAU" in os.environ             # expand on a plateau instead of shrinking (user 2026-11-17)
 TR_REACH = 0.17                                         # radius cap: the Franka's Cartesian limit 1.7 m/s x 0.1 s per command (only reached after 4-5 doublings)
 GRIP_CHOICE = "JF_IBE_GRIP" in os.environ              # discrete gripper choice (user 2026-11-16): when an edit is needed and the policy changes the gripper in these
                                                         # 2 commands, also try "keep the gripper as it is now"; imagination (all 8 copies) picks the one with fewer copies wrong              # off by default: then identical to the registered run
-V2.TAG = V2.TAG + "_ibe" + ("g" if "JF_IBE_GRIP" in os.environ else "") + ("t" if "JF_IBE_TR" in os.environ else "") + ("p" if "JF_TR_PLATEAU" in os.environ else "") + ("s" if "JF_ADAM_SCALE" in os.environ else "") + ("c" if "JF_TR_CL" in os.environ else "") + ("d" if "JF_TR_INNER_D" in os.environ else ""); J.TAG = V2.TAG; J.RES = J.BASE / V2.TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
+V2.TAG = V2.TAG + "_ibe" + ("g" if "JF_IBE_GRIP" in os.environ else "") + ("t" if "JF_IBE_TR" in os.environ else "") + ("p" if "JF_TR_PLATEAU" in os.environ else "") + ("s" if "JF_ADAM_SCALE" in os.environ else "") + ("c" if "JF_TR_CL" in os.environ else "") + ("d" if "JF_TR_INNER_D" in os.environ else "") + ("m" if "JF_TR_SMALL" in os.environ else ""); J.TAG = V2.TAG; J.RES = J.BASE / V2.TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
 
 
 def scored_failure(sim):
@@ -154,7 +155,7 @@ class FilterIBE(V2.Filter2):
         judge = self.imagine_cl if TR_CL else (lambda c: self.imagine(c, early=False))
         self._inner_D = self._d0
         k0 = judge(a_np); xv = np.zeros((len(a_np), 3), np.float32); q_a, k_a, D = v0, k0, self._d0
-        best = (k0, xv.copy()); rhos, ks, it = [], [], 0
+        best = (k0, xv.copy()); rhos, ks, it = [], [], 0; notworse, xv0 = [], xv.copy()
         for it in range(5):
             if k_a == 0:
                 break
@@ -167,6 +168,8 @@ class FilterIBE(V2.Filter2):
                 q_n = float(qmin(t.as_tensor(cmd(xn), device=self.dev)))
             self._inner_D = D                                   # the imagined future corrections are as large as the step being tested
             k_n = judge(cmd(xn)); ks.append(k_n)
+            if k_n <= k0:
+                notworse.append((float(np.linalg.norm(xn - xv0, axis=1).max()), xn.copy()))
             actual = (k_a - k_n) / max(k_a, 1); pred = (q_n - q_a) / (thr - q_a) if thr > q_a else 0.0
             rho = actual / pred if pred > 1e-6 else (1.0 if actual > 0 else -1.0); rhos.append(round(rho, 3))
             if k_n < k_a:
@@ -178,10 +181,13 @@ class FilterIBE(V2.Filter2):
                 D = min(D * 2, TR_REACH)
             else:                                              # worse (or plateau without the switch): shrink
                 D = D / 4
+        small = False
+        if TR_SMALL and best[0] == k0 and k0 > 0 and notworse:          # stuck: smallest step that imagination says is not worse
+            best = (k0, min(notworse, key=lambda z: z[0])[1]); small = True
         out = cmd(best[1]).astype(np.float32)
         with t.no_grad():
             q_best = float(qmin(t.as_tensor(out, device=self.dev)))
-        return out, (q_best, best[1]), best[0], {"tr_k0": k0, "tr_ks": ks, "tr_rhos": rhos, "tr_kbest": best[0], "tr_mm": round(float(np.linalg.norm(best[1], axis=1).max()) * 1000, 1)}
+        return out, (q_best, best[1]), best[0], {"tr_k0": k0, "tr_ks": ks, "tr_rhos": rhos, "tr_kbest": best[0], "tr_mm": round(float(np.linalg.norm(best[1], axis=1).max()) * 1000, 1), "tr_small": small}
 
     def _edit(self, x, config, a):
         t = self.t; X = t.as_tensor(np.asarray(x, np.float32)[None], device=self.dev); cfg = t.full((J.NOISE_N,), int(config), device=self.dev)
@@ -220,7 +226,7 @@ class FilterIBE(V2.Filter2):
             return out, best, q0
         if IBE_TR:
             out, best, k_best, trinfo = self._tr_imagine(a, A0, qmin, v0, thr); info.update(trinfo)
-            changed = k_best < trinfo["tr_k0"]
+            changed = k_best < trinfo["tr_k0"] or trinfo.get("tr_small", False)
         else:
             out, best, _ = adam(A0, a)
             changed = best[0] > v0
