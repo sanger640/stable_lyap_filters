@@ -110,7 +110,7 @@ KEYS = S0.KEYS
 
 def make_envs2(n=ENVS):
     S = dict(np.load(S0.CACHE)); xmls = WS.scene_xmls()
-    return [Env2(c, xmls[c], n, S) for c in P.CONFIGS]
+    return [Env2(c, xmls[c], n, S) for c in P.CONFIGS if c != os.environ.get("JF_HOLDOUT")]       # JF_HOLDOUT (user 2026-11-17, roadmap step 2): train without this layout
 
 
 def step_all(envs, cm):
