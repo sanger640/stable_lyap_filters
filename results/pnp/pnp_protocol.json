@@ -4575,6 +4575,12 @@
    "design": "on flagged moves where imagination shows copies going wrong: k = copies wrong (of 8); step = critic jump toward the bar cut to radius D (D0 = median play-data step 8.5 mm); imagine the candidate -> k'; actual = (k - k')/k, predicted = (Q' - Q)/(bar - Q), rho = actual/predicted; accept if k' < k; D x2 if rho > 0.75, /4 if rho < 0.25; stop at k' = 0 or 5 tries; output the fewest-wrong candidate if better than the policy's move; gripper choice unchanged (same position edit, gripper kept)",
    "episodes": "300 brand-new episodes (seeds 150000-150059 x 5); frozen best (gripper-A chain, Adam) run on them too for a paired comparison",
    "trial": "switch off reproduces the frozen best; switch on: 3 failures vs 1 in 10 episodes; with all 8 copies wrong a small step leaves the count at 8, rho = 0, the radius shrinks and it gives up (a plateau)"
+  },
+  "trust_region_plateau": {
+   "registered": "2026-11-17",
+   "request": "user: try fix 1, expand on a plateau",
+   "change": "trust region guided by imagination, one rule changed: if the candidate leaves the count of wrong copies unchanged, reject it and double the radius (capped at 0.17 m per command, the Franka's Cartesian limit); if it is worse, reject and shrink by 4; if better, accept with the textbook update (x2 if rho > 0.75, /4 if rho < 0.25)",
+   "test": "the same 300 new episodes (seeds 150000-150059 x 5), paired vs the frozen best (20 / 295) and the first trust region (35 / 297); trial of 10 episodes first"
   }
  }
 }

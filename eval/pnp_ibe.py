@@ -20,9 +20,11 @@ J = V2.J; P, W, SD = J.P, J.W, J.SD
 COPIES, POLICY_CMDS, HOLD_CMDS = 8, 10, 10
 EARLY_STOP = "JF_IBE_EARLY" in os.environ
 IBE_TR = "JF_IBE_TR" in os.environ                    # trust region guided by imagination (user 2026-11-17): replaces the Adam edit on flagged moves where copies go wrong
+TR_PLATEAU = "JF_TR_PLATEAU" in os.environ             # expand on a plateau instead of shrinking (user 2026-11-17)
+TR_REACH = 0.17                                         # radius cap: the Franka's Cartesian limit 1.7 m/s x 0.1 s per command (only reached after 4-5 doublings)
 GRIP_CHOICE = "JF_IBE_GRIP" in os.environ              # discrete gripper choice (user 2026-11-16): when an edit is needed and the policy changes the gripper in these
                                                         # 2 commands, also try "keep the gripper as it is now"; imagination (all 8 copies) picks the one with fewer copies wrong              # off by default: then identical to the registered run
-V2.TAG = V2.TAG + "_ibe" + ("g" if "JF_IBE_GRIP" in os.environ else "") + ("t" if "JF_IBE_TR" in os.environ else ""); J.TAG = V2.TAG; J.RES = J.BASE / V2.TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
+V2.TAG = V2.TAG + "_ibe" + ("g" if "JF_IBE_GRIP" in os.environ else "") + ("t" if "JF_IBE_TR" in os.environ else "") + ("p" if "JF_TR_PLATEAU" in os.environ else ""); J.TAG = V2.TAG; J.RES = J.BASE / V2.TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
 
 
 def scored_failure(sim):
@@ -91,7 +93,11 @@ class FilterIBE(V2.Filter2):
                 xv, q_a, k_a = xn, q_n, k_n
                 if k_a < best[0]:
                     best = (k_a, xv.copy())
-            D = D * 2 if rho > 0.75 else D / 4 if rho < 0.25 else D
+                D = D * 2 if rho > 0.75 else D / 4 if rho < 0.25 else D
+            elif k_n == k_a and TR_PLATEAU:                    # plateau (user 2026-11-17): the step was too small to change the count -> try twice as far
+                D = min(D * 2, TR_REACH)
+            else:                                              # worse (or plateau without the switch): shrink
+                D = D / 4
         out = cmd(best[1]).astype(np.float32)
         with t.no_grad():
             q_best = float(qmin(t.as_tensor(out, device=self.dev)))
