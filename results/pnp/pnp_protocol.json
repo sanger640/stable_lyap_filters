@@ -4587,6 +4587,12 @@
    "request": "user: test option b (scale from the policy's recent pace) with Adam on the 300 new episodes",
    "change": "frozen best (gripper-A chain, Adam, imagination, gripper choice), only the Adam step: lr = scale / 10 with scale = median moving step (> 0.5 mm) of the policy's own last 10 commands (before edits), recomputed at every check; previous value kept if the window has no moving steps; start = play-data median (8.49 mm). Was lr = 1 mm",
    "test": "300 new episodes (seeds 150000-150059 x 5), paired vs the frozen best (20 / 295); report the scale's range by phase"
+  },
+  "trust_region_closed_loop": {
+   "registered": "2026-11-17",
+   "request": "user: build the trust region judged with the filter still acting inside imagination; test on the 300 new episodes",
+   "change": "plateau trust region (28 / 297), only its judge: each of the 8 copies (side by side) runs the candidate move, then the policy for 10 commands with the deployed check + Adam nudge applied every 2 commands (batched over copies; no imagination inside; no gripper choice inside; skip-when-lost as deployed), then 10 commands holding still; k' = copies with a new scored failure. The policy's move (k0) is judged the same way. Gating (0 of 8 open-loop -> pass) and gripper choice unchanged",
+   "test": "300 new episodes (seeds 150000-150059 x 5), paired vs the frozen best (20 / 295) and the plateau trust region (28 / 297); trial of 10 episodes first"
   }
  }
 }

@@ -22,11 +22,12 @@ EARLY_STOP = "JF_IBE_EARLY" in os.environ
 IBE_TR = "JF_IBE_TR" in os.environ                    # trust region guided by imagination (user 2026-11-17): replaces the Adam edit on flagged moves where copies go wrong
 ADAM_SCALE = "JF_ADAM_SCALE" in os.environ              # the edit's scale from the policy's own pace (user 2026-11-17): Adam budget = median moving step of the
                                                         # policy's last 10 commands (1 s; holds < 0.5 mm left out; start: the play-data median), step = budget / 10
+TR_CL = "JF_TR_CL" in os.environ                       # trust region judged with the filter still acting inside imagination (user 2026-11-17)
 TR_PLATEAU = "JF_TR_PLATEAU" in os.environ             # expand on a plateau instead of shrinking (user 2026-11-17)
 TR_REACH = 0.17                                         # radius cap: the Franka's Cartesian limit 1.7 m/s x 0.1 s per command (only reached after 4-5 doublings)
 GRIP_CHOICE = "JF_IBE_GRIP" in os.environ              # discrete gripper choice (user 2026-11-16): when an edit is needed and the policy changes the gripper in these
                                                         # 2 commands, also try "keep the gripper as it is now"; imagination (all 8 copies) picks the one with fewer copies wrong              # off by default: then identical to the registered run
-V2.TAG = V2.TAG + "_ibe" + ("g" if "JF_IBE_GRIP" in os.environ else "") + ("t" if "JF_IBE_TR" in os.environ else "") + ("p" if "JF_TR_PLATEAU" in os.environ else "") + ("s" if "JF_ADAM_SCALE" in os.environ else ""); J.TAG = V2.TAG; J.RES = J.BASE / V2.TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
+V2.TAG = V2.TAG + "_ibe" + ("g" if "JF_IBE_GRIP" in os.environ else "") + ("t" if "JF_IBE_TR" in os.environ else "") + ("p" if "JF_TR_PLATEAU" in os.environ else "") + ("s" if "JF_ADAM_SCALE" in os.environ else "") + ("c" if "JF_TR_CL" in os.environ else ""); J.TAG = V2.TAG; J.RES = J.BASE / V2.TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
 
 
 def scored_failure(sim):
@@ -68,6 +69,78 @@ class FilterIBE(V2.Filter2):
                 break
         return wrong
 
+    def _nudge_batch(self, X, ci, A):
+        """the deployed check + Adam nudge for several imagined copies at once: X (n, 56) states, A (n, 2, 4) the policy's next 2 commands
+        -> edited commands (n, 2, 4); per copy min over 8 perceived states, bar 0.9 V, no edit if V < 0 (skip-when-lost), 10 x 1 mm Adam on positions"""
+        t = self.t; n = len(X); NN = J.NOISE_N
+        Xt = t.as_tensor(np.asarray(X, np.float32), device=self.dev); cfg = t.full((n * NN,), ci, device=self.dev)
+        with t.no_grad():
+            v = self.V(Xt, cfg[:n]); xs = J.perceive(Xt.repeat_interleave(NN, 0), self.rng)
+        bar = (1 - J.GAMMA_CBF) * v; A0 = t.as_tensor(np.asarray(A, np.float32), device=self.dev)
+
+        def qall(xv):
+            Ax = t.cat([A0[..., :3] + xv, A0[..., 3:]], -1)
+            q = self.V.q(xs, cfg, V2.d_policy(xs, Ax.repeat_interleave(NN, 0))).view(n, NN)
+            return q.min(1).values, -0.05 * (t.logsumexp(-q / 0.05, 1) - np.log(NN))
+        xv = t.zeros(n, A0.shape[1], 3, device=self.dev, requires_grad=True)
+        with t.no_grad():
+            h0, _ = qall(xv)
+        live = (h0 <= bar) & (v >= 0); best_v, best_x = h0.clone(), t.zeros_like(xv)
+        if bool(live.any()):
+            opt = t.optim.Adam([xv], lr=1e-3)
+            for _ in range(10):
+                hard, soft = qall(xv)
+                with t.no_grad():
+                    imp = live & (hard > best_v); best_v = t.where(imp, hard, best_v); best_x[imp] = xv.detach()[imp]; live = live & ~(hard > bar)
+                if not bool(live.any()):
+                    break
+                g, = t.autograd.grad(-(soft * live).sum(), xv); xv.grad = g; opt.step()
+        out = np.asarray(A, np.float32).copy(); out[..., :3] += best_x.detach().cpu().numpy()
+        return out
+
+    def imagine_cl(self, a):
+        """closed-loop imagination: 8 copies side by side; the candidate move, then the policy carries on for 10 commands WITH the filter's usual
+        check + Adam nudge every 2 commands (no imagination inside), then 10 commands holding still; -> copies (of 8) with a new scored failure"""
+        import uncertainty_monitor_dev as um
+        sim0, ex0, chunk, j, key = self.cur_sim, self.cur_ex, self.cur_chunk, self.cur_j, self.cur_key
+        snips = self.__dict__.setdefault("_snips", np.load(um.BENCH)["snippets"]); snap = P.snapshot(sim0); ci = P.CONFIGS.index(sim0.config)
+        pool = self.__dict__.setdefault("_cl_sims", {})
+        if sim0.config not in pool:
+            ss = []
+            for _ in range(COPIES):
+                q = P.PnpSim(sim0.config); q.renderer.close(); q.segment_renderer.close(); ss.append(q)
+            pool[sim0.config] = ss
+        sims = pool[sim0.config]; P.restore(sims[0], snap); start = scored_failure(sims[0])
+        rngs, exs, queues = [], [], []
+        for k in range(COPIES):
+            rng = np.random.default_rng(list(key) + [k]); P.restore(sims[k], snap)
+            exs.append(ex0.clone(ex0.state(), np.random.default_rng(rng.integers(2 ** 31)))); rngs.append(rng)
+            nz = snips[rng.integers(len(snips))] * W.NOISE
+            q = [(np.asarray(a, np.float32)[i].copy(), nz[i % 8]) for i in range(2)] + [(chunk[i].copy(), nz[i % 8]) for i in range(j + 2, 8)]
+            queues.append(q)
+
+        def refill(k):
+            while len(queues[k]) < 2:
+                nxt = exs[k].plan(sims[k])[:8]; nz = snips[rngs[k].integers(len(snips))] * W.NOISE
+                queues[k] += [(nxt[i].copy(), nz[i]) for i in range(8)]
+        for seg in range(1 + POLICY_CMDS // 2):
+            if seg > 0:                                         # the filter acts on each copy's next 2 policy commands
+                for k in range(COPIES):
+                    refill(k)
+                X = np.stack([SD.state(s_) for s_ in sims]); A = np.stack([[queues[k][0][0], queues[k][1][0]] for k in range(COPIES)])
+                Ae = self._nudge_batch(X, ci, A)
+                for k in range(COPIES):
+                    queues[k][0] = (Ae[k, 0], queues[k][0][1]); queues[k][1] = (Ae[k, 1], queues[k][1][1])
+            for k in range(COPIES):
+                for _ in range(2):
+                    c, nzc = queues[k].pop(0); u = np.array(c, np.float32).copy(); u[:3] -= nzc; sims[k].execute(u)
+        wrong = 0
+        for k in range(COPIES):
+            for _ in range(HOLD_CMDS):
+                sims[k].execute(P.hold_action(sims[k]))
+            end = scored_failure(sims[k]); wrong += int(any(end[q] and not start[q] for q in end))
+        return wrong
+
     def _tr_imagine(self, a, A0, qmin, v0, thr):
         """trust region guided by imagination: k = copies (of 8) that go wrong; step = the critic's jump toward the bar cut to radius D per command
         (D0 = median moving per-command step in the play data); actual = (k - k')/k, predicted = (Q' - Q)/(bar - Q), rho = actual / predicted;
@@ -76,7 +149,8 @@ class FilterIBE(V2.Filter2):
         if not hasattr(self, "_d0"):
             self._d0 = V2._play_step_median()
         cmd = lambda xv: np.concatenate([a_np[:, :3] + xv, a_np[:, 3:]], 1)
-        k0 = self.imagine(a_np, early=False); xv = np.zeros((len(a_np), 3), np.float32); q_a, k_a, D = v0, k0, self._d0
+        judge = self.imagine_cl if TR_CL else (lambda c: self.imagine(c, early=False))
+        k0 = judge(a_np); xv = np.zeros((len(a_np), 3), np.float32); q_a, k_a, D = v0, k0, self._d0
         best = (k0, xv.copy()); rhos, ks, it = [], [], 0
         for it in range(5):
             if k_a == 0:
@@ -88,7 +162,7 @@ class FilterIBE(V2.Filter2):
             dl = (thr + 1e-3 - q_a) / gn * g; m = float(np.linalg.norm(dl, axis=1).max()); dl = dl * min(1.0, D / max(m, 1e-12)); xn = xv + dl
             with t.no_grad():
                 q_n = float(qmin(t.as_tensor(cmd(xn), device=self.dev)))
-            k_n = self.imagine(cmd(xn), early=False); ks.append(k_n)
+            k_n = judge(cmd(xn)); ks.append(k_n)
             actual = (k_a - k_n) / max(k_a, 1); pred = (q_n - q_a) / (thr - q_a) if thr > q_a else 0.0
             rho = actual / pred if pred > 1e-6 else (1.0 if actual > 0 else -1.0); rhos.append(round(rho, 3))
             if k_n < k_a:
