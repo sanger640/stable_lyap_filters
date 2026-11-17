@@ -20,11 +20,13 @@ J = V2.J; P, W, SD = J.P, J.W, J.SD
 COPIES, POLICY_CMDS, HOLD_CMDS = 8, 10, 10
 EARLY_STOP = "JF_IBE_EARLY" in os.environ
 IBE_TR = "JF_IBE_TR" in os.environ                    # trust region guided by imagination (user 2026-11-17): replaces the Adam edit on flagged moves where copies go wrong
+ADAM_SCALE = "JF_ADAM_SCALE" in os.environ              # the edit's scale from the policy's own pace (user 2026-11-17): Adam budget = median moving step of the
+                                                        # policy's last 10 commands (1 s; holds < 0.5 mm left out; start: the play-data median), step = budget / 10
 TR_PLATEAU = "JF_TR_PLATEAU" in os.environ             # expand on a plateau instead of shrinking (user 2026-11-17)
 TR_REACH = 0.17                                         # radius cap: the Franka's Cartesian limit 1.7 m/s x 0.1 s per command (only reached after 4-5 doublings)
 GRIP_CHOICE = "JF_IBE_GRIP" in os.environ              # discrete gripper choice (user 2026-11-16): when an edit is needed and the policy changes the gripper in these
                                                         # 2 commands, also try "keep the gripper as it is now"; imagination (all 8 copies) picks the one with fewer copies wrong              # off by default: then identical to the registered run
-V2.TAG = V2.TAG + "_ibe" + ("g" if "JF_IBE_GRIP" in os.environ else "") + ("t" if "JF_IBE_TR" in os.environ else "") + ("p" if "JF_TR_PLATEAU" in os.environ else ""); J.TAG = V2.TAG; J.RES = J.BASE / V2.TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
+V2.TAG = V2.TAG + "_ibe" + ("g" if "JF_IBE_GRIP" in os.environ else "") + ("t" if "JF_IBE_TR" in os.environ else "") + ("p" if "JF_TR_PLATEAU" in os.environ else "") + ("s" if "JF_ADAM_SCALE" in os.environ else ""); J.TAG = V2.TAG; J.RES = J.BASE / V2.TAG; J.RES.mkdir(parents=True, exist_ok=True); J.W.RES = J.RES
 
 
 def scored_failure(sim):
@@ -125,7 +127,8 @@ class FilterIBE(V2.Filter2):
         def adam(A0, a):
             with t.no_grad():
                 q0 = float(qmin(A0))
-            n = len(a); xv = t.zeros(n, 3, device=self.dev, requires_grad=True); opt = t.optim.Adam([xv], lr=1e-3); best = (q0, np.zeros((n, 3), np.float32))
+            lr = (self.cur_scale / 10) if ADAM_SCALE else 1e-3
+            n = len(a); xv = t.zeros(n, 3, device=self.dev, requires_grad=True); opt = t.optim.Adam([xv], lr=lr); best = (q0, np.zeros((n, 3), np.float32))
             for _ in range(10):                                      # the frozen best's Adam edit, unchanged
                 Ax = t.cat([A0[:, :3] + xv, A0[:, 3:]], 1)
                 with t.no_grad():
@@ -174,15 +177,22 @@ def episode(config, seed, M=None, settle=20):
     rng = np.random.default_rng([20261111, 17, P.CONFIGS.index(config), int(seed)]); log, t0 = [], time.time()
     if M is not None:
         M.F.rng = np.random.default_rng([J.SEED, P.CONFIGS.index(config), int(seed)]); M.F.cur_sim = sim; M.F.cur_ex = ex
+        hist = [np.asarray(sim.target, np.float32)]; M.F.cur_scale = V2._play_step_median()
     for c in range(P.MAX_CHUNKS):
         plan = ex.plan(sim); chunk = plan[:8].copy(); fail0 = P.failure(sim)[0]; row = {"chunk": c, "phase": ex.phase, "fail0": bool(fail0), "intervened": False, "edit_mm": 0.0, "checks": []}
         nz = snippets[rng.integers(len(snippets))] * W.NOISE
         for j in range(8):
             if M is not None and j % 2 == 0:
+                if ADAM_SCALE:
+                    h = np.array(hist[-11:]); st = np.linalg.norm(np.diff(h, axis=0), axis=1) if len(h) > 1 else np.zeros(0); mv = st[st > 5e-4]
+                    if len(mv):
+                        M.F.cur_scale = float(np.median(mv))
                 M.F.cur_chunk, M.F.cur_j, M.F.cur_key = chunk.copy(), j, (20261116, P.CONFIGS.index(config), int(seed), c, j)
-                a2, info = M.F.step(SD.state(sim), P.CONFIGS.index(config), chunk[j:j + 2]); row["checks"].append(info)
+                a2, info = M.F.step(SD.state(sim), P.CONFIGS.index(config), chunk[j:j + 2]); info = dict(info, scale_mm=round(M.F.cur_scale * 1000, 2)) if ADAM_SCALE else info; row["checks"].append(info)
                 if info["edited"]:
                     chunk[j:j + 2] = a2.astype(chunk.dtype); row["intervened"] = True; row["edit_mm"] = max(row["edit_mm"], info["edit_mm"])
+            if M is not None:
+                hist.append(plan[j][:3].astype(np.float32))      # the policy's own command (before any edit)
             a = chunk[j].copy(); a[:3] -= nz[j]; sim.execute(a)
         if row["intervened"]:
             ex.executed(chunk)

@@ -4581,6 +4581,12 @@
    "request": "user: try fix 1, expand on a plateau",
    "change": "trust region guided by imagination, one rule changed: if the candidate leaves the count of wrong copies unchanged, reject it and double the radius (capped at 0.17 m per command, the Franka's Cartesian limit); if it is worse, reject and shrink by 4; if better, accept with the textbook update (x2 if rho > 0.75, /4 if rho < 0.25)",
    "test": "the same 300 new episodes (seeds 150000-150059 x 5), paired vs the frozen best (20 / 295) and the first trust region (35 / 297); trial of 10 episodes first"
+  },
+  "adam_scale_from_policy": {
+   "registered": "2026-11-17",
+   "request": "user: test option b (scale from the policy's recent pace) with Adam on the 300 new episodes",
+   "change": "frozen best (gripper-A chain, Adam, imagination, gripper choice), only the Adam step: lr = scale / 10 with scale = median moving step (> 0.5 mm) of the policy's own last 10 commands (before edits), recomputed at every check; previous value kept if the window has no moving steps; start = play-data median (8.49 mm). Was lr = 1 mm",
+   "test": "300 new episodes (seeds 150000-150059 x 5), paired vs the frozen best (20 / 295); report the scale's range by phase"
   }
  }
 }
