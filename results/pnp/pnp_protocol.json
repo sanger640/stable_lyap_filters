@@ -4537,6 +4537,21 @@
    "change": "on top of the current best (gripper A critic on the scoring label + Adam + skip-when-lost + imagine before editing): when imagination shows copies going wrong and the policy opens or closes the gripper within these 2 commands, also try 'keep the gripper as it is now' (Adam edit on positions for both); imagine both with all 8 copies; use 'keep' only if fewer copies go wrong; no cap on waiting (time-outs reported)",
    "code": "eval/pnp_ibe.py JF_IBE_GRIP (off: identical to the logged 19 / 295 run, verified on 10 episodes)",
    "test": "closed loop 300 episodes vs 19 / 295; report how often 'keep' was chosen, time-outs, diagnosis + videos of changed runs"
+  },
+  "fresh_seeds_1000": {
+   "registered": "2026-11-16",
+   "request": "user: test on more seeds, 1000 episodes",
+   "why": "every version was compared on the same 300 episodes (seeds 130000-130059), so the best may be partly tuned to them; the last differences are a few runs",
+   "episodes": "1000 new episodes: seeds 140000-140199 x 5 layouts (never used for testing or training; training starts are play episodes 110000-110179)",
+   "arms": [
+    "policy alone",
+    "simulator critic + Adam (41 on the old set)",
+    "+ imagine before editing, critic on the scoring label (24)",
+    "+ gripper A in the critic (19)",
+    "+ discrete gripper choice (15)"
+   ],
+   "report": "failures (definition v2) and successes per arm and layout; paired comparison of each step with the one before and of the last with the policy; the ranking on the old set is the prediction",
+   "trial": "5 episodes per arm first"
   }
  }
 }
