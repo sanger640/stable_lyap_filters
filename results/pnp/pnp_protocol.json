@@ -4666,7 +4666,8 @@
    "request": "user: speed up critic training first (option 2: all layouts in one GPU model)",
    "change": "critic trained as g4 (scoring label, gripper A, gamma to 0.99, 4 updates per simulated step, 20000 updates, each update as one recorded GPU call) but the box-object layouts A, B, D, E share ONE mujoco_warp model (padded scenes: 3 neighbour slots, unused ones parked 3 m away with gravity cancelled; sizes, inertia and gravity cancellation per world); C (cylinder) in its own model. Physics check on 4 x 256 lowering starts, 10 random commands: median position difference 0 mm, 95th percentile <= 1 mm, topple outcome agreement 99.2-100%; 2.6x faster than separate models. 2000-update trial: 217 s vs 331 s.",
    "test": "the critic in the default 2a filter (JF_FAST) on the 1000 fresh episodes (seeds 140000-140199 x 5), paired vs g4 (27 / 990) and the default critic (32 / 988); training wall time",
-   "pass": "not significantly worse than g4 or the default (p > 0.05) and within about 10 failures"
+   "pass": "not significantly worse than g4 or the default (p > 0.05) and within about 10 failures",
+   "result": "2026-11-17: PASS. 35 failures / 984 successes (rollouts/vary_fresh_m4.jsonl) vs g4 27 / 990 (12 fixed, 20 caused, p 0.22; successes +1/-7) and the default 32 / 988 (17 / 20, p 0.74; successes +2/-6); policy 268 / 980 (233 / 0). Per layout A 4, B 13, C 5, D 4, E 9. Training 34.6 min vs 55 (g4) and 62 (original)."
   }
  }
 }
