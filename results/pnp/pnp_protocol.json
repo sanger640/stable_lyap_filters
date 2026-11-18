@@ -4658,7 +4658,8 @@
    },
    "test": "each critic in the default 2a filter (JF_FAST) on the 1000 fresh episodes (seeds 140000-140199 x 5), paired vs the default critic (32 failures / 988 successes) and the policy (268 / 980); also wall time of each training",
    "pass": "an arm is 'similar' if not significantly worse than the default in a paired test (p > 0.05) and within about 10 failures; g4 vs default isolates the GPU-call change",
-   "order": "trial (200 updates, checkpoint at 100, 5 episodes) first; trainings one after another (GPU), then the three evaluations"
+   "order": "trial (200 updates, checkpoint at 100, 5 episodes) first; trainings one after another (GPU), then the three evaluations",
+   "result": "2026-11-17. g4 (each update as one recorded GPU call, 20000 updates): 27 failures / 990 successes vs the default critic 32 / 988 (19 fixed, 14 caused, p 0.49; successes +4/-2) -> similar; training 55 min vs 62 (1.13x). g4 at 10000 updates: 228 / 981 (3 fixed, 199 caused vs default) -> undertrained: values still nearly flat (median 0.98), flags 533 moves vs 6307, edits 76 vs 1173. g8 (8 updates per simulated step): diverged (critic loss and alpha NaN from 12000-13000 updates on); evaluation stopped, critic deleted. Conclusion: neither faster option keeps results; keep 4 updates per step and 20000 updates; use the recorded GPU call for new critics."
   }
  }
 }
