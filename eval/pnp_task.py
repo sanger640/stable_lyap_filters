@@ -33,7 +33,19 @@ OUT = ROOT / "results/pnp"
 
 TABLE_Z = 0.425
 EDGE_X = 0.70                                      # far table edge
-CONFIGS = "ABCDE"
+class _Layouts(str):
+    """the active layouts (iterate / `in`) with indices from ALL_CONFIGS, so a layout's index (random streams, the critic's layout
+    table) never depends on which layouts are active; A-E keep 0-4 (user 2026-11-17: generated training layouts F-O)"""
+
+    def index(self, c, *a):
+        return ALL_CONFIGS.index(c)
+
+    def __getitem__(self, i):
+        return ALL_CONFIGS[i] if isinstance(i, (int, np.integer)) else str.__getitem__(self, i)
+
+
+ALL_CONFIGS = "ABCDE"                                   # + the generated layouts (results/pnp/layouts_gen.json), appended below CFG
+CONFIGS = _Layouts(os.environ.get("PNP_LAYOUTS", "ABCDE"))
 PICK = np.array([0.47, -0.09])
 STEP_M = 0.012
 STEP_LOW = 0.008                                   # slower on the final descent
@@ -64,6 +76,23 @@ CFG = {
     "E": dict(shape="box", half=(0.02, 0.011, 0.012), grasp=0.016, T=(0.56, 0.05),
               nb=[((0.008, 0.02, 0.0375), "x"), ((0.0125, 0.008, 0.0375), "+y"), ((0.0125, 0.008, 0.0375), "-y")]),
 }
+
+GEN_FILE = OUT / "layouts_gen.json"                   # generated layouts (eval/gen_layouts.py), same schema as CFG
+if GEN_FILE.exists():
+    _gen = json.loads(GEN_FILE.read_text())["layouts"]
+    for _k in sorted(_gen):
+        CFG[_k] = {**_gen[_k], "half": tuple(_gen[_k]["half"]), "T": None if _gen[_k]["T"] is None else tuple(_gen[_k]["T"]),
+                   "nb": [(tuple(h), side) for h, side in _gen[_k]["nb"]]}
+    ALL_CONFIGS = ALL_CONFIGS + "".join(sorted(_gen))
+
+
+def _xml_tag(config):
+    """generated layouts get a content hash in their scene file name (a regenerated layout never reuses a stale scene)"""
+    if config in "ABCDE":
+        return config
+    import hashlib
+    return config + "_" + hashlib.md5(json.dumps(CFG[config], sort_keys=True, default=list).encode()).hexdigest()[:8]
+
 
 SCENE = """<mujoco model="panda_pnp_setup">
   <include file="panda.xml"/>
@@ -96,8 +125,8 @@ def clearance(config):
     if os.environ.get("PNP_CLEAR_MM"):
         return float(os.environ["PNP_CLEAR_MM"]) / 1000
     if _CLEAR_FILE.exists():
-        return json.loads(_CLEAR_FILE.read_text())["chosen_mm"][config] / 1000
-    return CLEAR_DEFAULT[config] / 1000
+        return json.loads(_CLEAR_FILE.read_text())["chosen_mm"].get(config, 8.0) / 1000
+    return CLEAR_DEFAULT.get(config, 8.0) / 1000
 
 
 def layout(config, clear):
@@ -135,7 +164,7 @@ def scene_xml(config):
     import uncertainty_monitor_dev as um
     from jenga_short_held_tails import extract_sim
     base = Path(extract_sim(um.SIM_ARCHIVE, tempfile.mkdtemp(prefix="pnp_"))).parent
-    out = base / f"panda_pnp_setup_{config}.xml"
+    out = base / f"panda_pnp_setup_{_xml_tag(config)}.xml"
     if not out.exists():
         c = CFG[config]; hx, hy, hz = c["half"]
         size = f"{hx} {hz}" if c["shape"] == "cylinder" else f"{hx} {hy} {hz}"
@@ -156,7 +185,7 @@ def scene_xml_padded(config, slots=3):
     import uncertainty_monitor_dev as um
     from jenga_short_held_tails import extract_sim
     base = Path(extract_sim(um.SIM_ARCHIVE, tempfile.mkdtemp(prefix="pnp_"))).parent
-    out = base / f"panda_pnp_setup_{config}_pad{slots}.xml"
+    out = base / f"panda_pnp_setup_{_xml_tag(config)}_pad{slots}.xml"
     if not out.exists():
         c = CFG[config]; hx, hy, hz = c["half"]
         size = f"{hx} {hz}" if c["shape"] == "cylinder" else f"{hx} {hy} {hz}"

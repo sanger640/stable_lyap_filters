@@ -42,7 +42,7 @@ TAG = f"sjf{LABEL}" + (f"_s{round(MAX_STEP * 1000)}" if MAX_STEP != 0.01 else ""
 MARGIN, SACF = SDIR / f"margin_sjf{LABEL}.pt", SDIR / f"value_{TAG}.pt"      # the margin depends only on the label option      # the margin does not depend on the actor's step
 C1.ROLL = BASE / "rollouts"; W.RES = RES
 LAB = {"a": [W.V1 / "labels_vary_play_m2"], "b": [W.V1 / "labels_vary_play_wide", W.V1 / "labels_vary_play_rand"]}[LABEL]
-STATIC = np.stack([SD.static(c) for c in P.CONFIGS])                # (5, NOBJ, 6)
+STATIC = np.stack([SD.static(c) for c in P.ALL_CONFIGS])            # (layouts, NOBJ, 6): A-E first, then generated layouts (fixed order)
 NO = SD.NOBJ
 
 
@@ -96,6 +96,14 @@ def toknet(act_dim, out_obj=0, out_robot=0, d=128, layers=4):
             self.tr = nn.TransformerEncoder(nn.TransformerEncoderLayer(d, 4, 2 * d, 0.0, batch_first=True, norm_first=True), layers)
             self.ho = nn.Sequential(nn.Linear(d, d), nn.ReLU(), nn.Linear(d, out_obj)) if out_obj else None
             self.hr = nn.Sequential(nn.Linear(d, d), nn.ReLU(), nn.Linear(d, out_robot)) if out_robot else None
+
+        def load_state_dict(self, sd, strict=True, **kw):
+            """the layout table `st` is a constant rebuilt from pnp_task at construction: a checkpoint's own (maybe fewer layouts) is ignored"""
+            sd = {k: v for k, v in sd.items() if k != "st"}; r = super().load_state_dict(sd, strict=False, **kw)
+            bad = [k for k in r.missing_keys if k != "st"] + list(r.unexpected_keys)
+            if strict and bad:
+                raise RuntimeError(f"state dict mismatch: {bad}")
+            return r
 
         def forward(self, x, cfg, act=None):
             """x (B, 56) state, cfg (B,) layout index, act (B, act_dim) -> (per-object out (B, NO, out_obj), robot out (B, out_robot))"""

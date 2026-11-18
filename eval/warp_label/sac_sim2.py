@@ -125,7 +125,7 @@ class EnvMulti:
         with wp.ScopedStream(self.ws):
             self.sim = WS.WarpPnpMulti(configs, xmls, n * COPIES); self.sim.warm()
         self.configs, self.per = list(configs), n; self.n = n * len(configs); self.nw = self.n * COPIES; self.nb = 4
-        self.cvec_np = np.repeat([P.CONFIGS.index(c) for c in configs], n)
+        self.cvec_np = np.repeat([P.ALL_CONFIGS.index(c) for c in configs], n)
         self.S = {c: {k: np.asarray(S[f"{c}_{k}"]) for k in KEYS} for c in configs}; self.N = {c: len(self.S[c]["qpos"]) for c in configs}
         k = np.array([len(P.CFG[c]["nb"]) for c in configs]); act = np.ones((len(configs), 4), bool); act[:, 1:] = np.arange(3)[None] < k[:, None]
         self.active = torch.as_tensor(np.repeat(act, n * COPIES, 0), device="cuda")
