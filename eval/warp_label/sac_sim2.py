@@ -111,6 +111,7 @@ class Env2(S0.Env):
 
 
 KEYS = S0.KEYS
+BAD = [0]                                               # non-finite transitions dropped so far
 
 
 class EnvMulti:
@@ -351,9 +352,12 @@ def train():
                 sim_s += time.time() - ts; ev_hist.append(float((l < 0).float().mean()))
                 xx = perc(X2.flatten(0, 1)); cc = cvec.repeat_interleave(COPIES); da = torch.tanh(a_dist(xx, cc)[0])
                 w = torch.minimum(Q(q1t, xx, cc, da), Q(q2t, xx, cc, da)).view(E, COPIES).argmin(1); x2 = X2[torch.arange(E, device=dev), w]
-                kk = torch.arange(ptr, ptr + E, device=dev) % cap
-                buf["x"][kk], buf["x2"][kk], buf["c"][kk], buf["d"][kk], buf["l"][kk] = x, x2, cvec, d, l; buf["done"][kk] = t == H - 1
-                ptr = (ptr + E) % cap; n = min(n + E, cap)
+                ok = torch.isfinite(x).all(1) & torch.isfinite(x2).all(1) & torch.isfinite(d).all(1)   # guard (user 2026-11-18): drop transitions with
+                if not bool(ok.all()):                                                                 # non-finite numbers (a simulator blow-up); a no-op otherwise
+                    BAD[0] += int((~ok).sum()); print("dropped non-finite transitions:", int((~ok).sum()), "total", BAD[0], "update", upd, flush=True)
+                Ek = int(ok.sum()); kk = torch.arange(ptr, ptr + Ek, device=dev) % cap
+                buf["x"][kk], buf["x2"][kk], buf["c"][kk], buf["d"][kk], buf["l"][kk] = x[ok], x2[ok], cvec[ok], d[ok], l[ok]; buf["done"][kk] = t == H - 1
+                ptr = (ptr + Ek) % cap; n = min(n + Ek, cap)
                 ts = time.time()
                 off = np.cumsum([0] + [e.n for e in envs])
                 for k, e in enumerate(envs):
@@ -371,6 +375,8 @@ def train():
                     for sv, v in zip(G["in"], ins):
                         sv.copy_(v)
                     G["g"].replay(); upd += 1
+                    if upd % 100 == 0 and not bool(torch.isfinite(G["lq"])):
+                        raise FloatingPointError(f"critic loss not finite at update {upd} (guard, user 2026-11-18)")
                     if upd in CKPTS:
                         torch.save({"q1": q1.state_dict(), "q2": q2.state_dict(), "actor": A.state_dict()}, J.SACF.with_name(J.SACF.stem + f"_u{upd}.pt")); print("checkpoint", upd, flush=True)
                     if upd % 1000 == 0:
@@ -403,6 +409,8 @@ def train():
                                 "frag_fragile_any_all8": [round(float(np.mean([f[i] for f in FRAG_STATS[-200:]])), 4) for i in range(3)] if FRAG_STATS else None})
                     print(log[-1], flush=True)
     J.RES.mkdir(parents=True, exist_ok=True)
+    if not all(bool(torch.isfinite(p_).all()) for m_ in (q1, q2, A) for p_ in m_.parameters()):
+        raise FloatingPointError("critic has non-finite weights: not saved (guard, user 2026-11-18)")
     torch.save({"q1": q1.state_dict(), "q2": q2.state_dict(), "actor": A.state_dict()}, J.SACF); (J.RES / "sac_log.json").write_text(json.dumps(log, indent=1)); print("saved", J.SACF, flush=True)
 
 

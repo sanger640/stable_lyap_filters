@@ -4700,7 +4700,8 @@
    "layouts": "results/pnp/layouts_clutter.json (eval/gen_clutter.py, seed 20261118): c000-c099, nested sets = the first 10 / 30 / 100; 1-7 neighbours (counts 1:20, 2:15, 3:18, 4:16, 5:9, 6:9, 7:13), object box 72 / cylinder 28, neighbours box (yaw +-30) or cylinder, target spot anywhere reachable (20% at the far edge), scene shifted +-4 cm; scene check only (no task gate). Clutter test set t0-t4 (seed 20261119; 5-7 neighbours, approach side clear; pick-and-place policy alone >= 70% success on 50 gate episodes: 0.98, 0.82, 0.96, 0.98, 0.96).",
    "arms": "N = 10, 30, 100 training layouts; generic play v2 (stop at first failure), fixed total about 2000 play episodes (200 / 67 / 20 per layout, seeds 110000+); critic as before (multi model, GPU call, 20000 updates) with 8 object slots (PNP_NOBJ=8, box+cylinder slots), about 260-300 environments in total (26 / 9 / 3 per layout)",
    "test": "each critic in the default 2a filter on A-E (1000 fresh episodes, seeds 140000-140199) and on the clutter test set t0-t4 (1000 episodes, same seeds), pick-and-place policy; baselines: policy alone, and on t0-t4 the A-E critic read with 8 slots",
-   "report": "failures and successes per arm and layout; the curve of held-out failures vs N"
+   "report": "failures and successes per arm and layout; the curve of held-out failures vs N",
+   "amendment_2026-11-18": "The N=10 critic diverged in training (loss NaN from ~2.5k updates; weights NaN), so its evaluation (rollouts vary_fresh_C10 / vary_clut_C10) is invalid: every check saw NaN and the robot stalled. Start states were finite. Trainer guarded (drop non-finite transitions; stop on a NaN loss; never save NaN weights; a no-op on healthy runs, so N=30 is unaffected; N=100 and the rerun use the guarded trainer). N=10 rerun as _C10r after the chain."
   }
  }
 }
