@@ -26,6 +26,7 @@ FAILV2 = "JF_FAILV2" in os.environ                      # option A (user 2026-11
 FRAG, SETTLE = "JF_FRAG" in os.environ, int(os.environ.get("SIM_SETTLE", 10))
 UTD = int(os.environ.get("JF_UTD", 4))                 # SAC updates per simulated step (default 4 as before; user 2026-11-17: try 8 to halve simulation per update)
 CKPTS = {int(u) for u in os.environ.get("JF_CKPT", "").split(",") if u}   # also save the critic at these update counts (as <file>_u<count>.pt)
+MULTI = "JF_MULTI" in os.environ                       # user 2026-11-17: layouts with the same object shape share ONE GPU model (warp_sim.WarpPnpMulti)
 TRAIN_GRAPH = "JF_TRAIN_GRAPH" in os.environ          # user 2026-11-17: each SAC update replayed as one recorded GPU call (CUDA graph). Same losses and
                                                         # update rules; NOT bit-identical (the graph's random draws and capturable Adam differ in the last bits)
 FRAG_STATS = []                                         # per layout and step: share of rollouts fragile / with an all-8 (intended) event / with any event
@@ -112,6 +113,78 @@ class Env2(S0.Env):
 KEYS = S0.KEYS
 
 
+class EnvMulti:
+    """JF_MULTI: n rollouts x COPIES worlds for EACH of several layouts in one GPU model (padded scenes: obj + 3 neighbour slots, unused
+    slots parked); the same interface the training loop uses on Env2 (n rollouts, cvec, load_random, obs, launch, scored_gpu, copy_from)"""
+
+    def __init__(self, configs, xmls, n, S):
+        import torch
+        import warp as wp
+        wp.init(); self.t, self.wp = torch, wp
+        self.ts = torch.cuda.Stream(); self.ws = wp.stream_from_torch(self.ts)
+        with wp.ScopedStream(self.ws):
+            self.sim = WS.WarpPnpMulti(configs, xmls, n * COPIES); self.sim.warm()
+        self.configs, self.per = list(configs), n; self.n = n * len(configs); self.nw = self.n * COPIES; self.nb = 4
+        self.cvec_np = np.repeat([P.CONFIGS.index(c) for c in configs], n)
+        self.S = {c: {k: np.asarray(S[f"{c}_{k}"]) for k in KEYS} for c in configs}; self.N = {c: len(self.S[c]["qpos"]) for c in configs}
+        k = np.array([len(P.CFG[c]["nb"]) for c in configs]); act = np.ones((len(configs), 4), bool); act[:, 1:] = np.arange(3)[None] < k[:, None]
+        self.active = torch.as_tensor(np.repeat(act, n * COPIES, 0), device="cuda")
+        d = self.sim.d; tt = wp.to_torch
+        self.T = {q: tt(getattr(d, q)) for q in ("qpos", "qvel", "ctrl", "qacc_warmstart", "time")}
+        self.T.update(target=tt(self.sim.target), rt=tt(self.sim.rt), grip=tt(self.sim.grip))
+        self.xpos, self.xquat = tt(d.xpos), tt(d.xquat); m = self.sim.mjm
+        self.bodies = torch.as_tensor(self.sim.bodies, device="cuda")
+        self.dofs = torch.as_tensor(np.array([m.jnt_dofadr[m.body_jntadr[b]] for b in self.sim.bodies])[:, None] + np.arange(6), device="cuda")
+
+    def _pad(self, c, st):
+        k = len(P.CFG[c]["nb"]); q, v, ctrl, w, tm, tg, o, g = st; L = len(q)
+        park = np.concatenate([[P.PARK[0] + i, P.PARK[1], P.PARK[2], 1, 0, 0, 0] for i in range(k, 3)]) if k < 3 else np.zeros(0)
+        return (np.concatenate([q, np.repeat(park[None], L, 0)], 1), np.concatenate([v, np.zeros((L, 6 * (3 - k)))], 1), ctrl,
+                np.concatenate([w, np.zeros((L, 6 * (3 - k)))], 1), tm, tg, o, g)
+
+    def load_random(self, rng):
+        parts = []
+        for c in self.configs:
+            idx = rng.integers(self.N[c], size=self.per)
+            parts.append(self._pad(c, [np.repeat(self.S[c][k][idx], COPIES, axis=0) for k in KEYS]))
+        with self.wp.ScopedStream(self.ws):
+            self.sim.load(*(np.concatenate([p_[i] for p_ in parts]) for i in range(8)))
+        self.wp.synchronize(); self.ref2 = self.scored_gpu()
+
+    def obs(self):
+        t = self.t; self.wp.synchronize(); o = t.zeros(self.nw, J.SD.NOBJ, 13, device="cuda"); o[..., 3] = 1.0
+        q = self.xquat[:, self.bodies]; v = t.cat([self.xpos[:, self.bodies], q / q.norm(dim=-1, keepdim=True), self.T["qvel"][:, self.dofs]], -1)
+        o[:, :4] = t.where(self.active[..., None], v.to(o.dtype), o[:, :4])
+        g = t.where(self.T["grip"] > 1.0, -1.0, 1.0)
+        return t.cat([o.flatten(1), self.T["target"].float(), g[:, None]], 1)
+
+    launch = Env2.launch
+
+    def scored_gpu(self):
+        t = self.t; q = self.xquat[:, self.bodies].double(); q = q / q.norm(dim=-1, keepdim=True)
+        tilt = t.rad2deg(t.arccos((1 - 2 * (q[..., 1] ** 2 + q[..., 2] ** 2)).clamp(-1, 1)))
+        off = (self.xpos[:, self.bodies, 2] < P.TABLE_Z - 0.02) & self.active; a = self.active[:, 1:]
+        nb_top = ((tilt[:, 1:] >= P.TOPPLE_DEG) & ~off[:, 1:] & a).any(1)
+        return t.stack([nb_top, off[:, 1:].any(1), off[:, 0], tilt[:, 0] >= P.TOPPLE_DEG], 1)
+
+    def copy_from(self, w):
+        t = self.t; src = (t.arange(self.n, device="cuda") * COPIES + t.as_tensor(w, device="cuda")).repeat_interleave(COPIES)
+        self.wp.synchronize()
+        for v in self.T.values():
+            v.copy_(v[src])
+        t.cuda.synchronize(); self.sim._grip_host = self.T["grip"].cpu().numpy().copy()
+        self.sim.mjw.forward(self.sim.m, self.sim.d); self.wp.synchronize()
+
+
+def make_envs_multi(n=ENVS):
+    """one EnvMulti per object shape (box layouts together, cylinder layouts together)"""
+    S = dict(np.load(S0.CACHE)); xmls = WS.scene_xmls(3); cfgs = [c for c in P.CONFIGS if c != os.environ.get("JF_HOLDOUT")]
+    groups = {}
+    for c in cfgs:
+        groups.setdefault(P.CFG[c]["shape"], []).append(c)
+    return [EnvMulti(g, xmls, n, S) for g in groups.values()]
+
+
 def make_envs2(n=ENVS):
     S = dict(np.load(S0.CACHE)); xmls = WS.scene_xmls()
     return [Env2(c, xmls[c], n, S) for c in P.CONFIGS if c != os.environ.get("JF_HOLDOUT")]       # JF_HOLDOUT (user 2026-11-17, roadmap step 2): train without this layout
@@ -120,9 +193,9 @@ def make_envs2(n=ENVS):
 def step_all(envs, cm):
     """cm (E, COPIES, L, 4) torch: launch every layout, one sync; -> next obs (E, COPIES, 56), events vs the rollout start (E, COPIES, nb_max)"""
     import torch
-    n = envs[0].n
+    off = np.cumsum([0] + [e.n for e in envs])
     for k, e in enumerate(envs):
-        e.launch(cm[k * n:(k + 1) * n].reshape(-1, cm.shape[2], 4))
+        e.launch(cm[off[k]:off[k + 1]].reshape(-1, cm.shape[2], 4))
     torch.cuda.synchronize()
     X2, EV = [], []
     for e in envs:
@@ -130,8 +203,8 @@ def step_all(envs, cm):
             ev = e.scored_gpu() & ~e.ref2
         else:
             f, s = e.fields_gpu(); ev = Env2.events(f, s, *e.ref)
-        X2.append(e.obs().view(n, COPIES, 56))
-        pad = torch.zeros(e.nw, 4 - ev.shape[1], dtype=torch.bool, device="cuda"); EV.append(torch.cat([ev, pad], 1).view(n, COPIES, 4))   # (4 kinds under FAILV2, else per object)
+        X2.append(e.obs().view(e.n, COPIES, 56))
+        pad = torch.zeros(e.nw, 4 - ev.shape[1], dtype=torch.bool, device="cuda"); EV.append(torch.cat([ev, pad], 1).view(e.n, COPIES, 4))   # (4 kinds under FAILV2, else per object)
     return torch.cat(X2), torch.cat(EV)
 
 
@@ -187,7 +260,8 @@ def train():
     import lookahead_check as la
     import torch
     import uncertainty_monitor_dev as um
-    dev = "cuda"; torch.manual_seed(J.SEED); rng = np.random.default_rng(J.SEED); envs = make_envs2(); E = ENVS * len(envs)
+    dev = "cuda"; torch.manual_seed(J.SEED); rng = np.random.default_rng(J.SEED); envs = make_envs_multi() if MULTI else make_envs2(); E = sum(e.n for e in envs)
+    assert not (MULTI and (FRAG or not FAILV2)), "JF_MULTI supports the scoring failure label only"
     DD, LM, H = J.DD, J.LM, J.HORIZON
     q1, q2 = J.toknet(DD, out_robot=1).to(dev), J.toknet(DD, out_robot=1).to(dev); A = J.toknet(0, out_robot=2 * DD).to(dev); q1t, q2t = copy.deepcopy(q1), copy.deepcopy(q2)
     Q = lambda net, x, cfg, d: net(x, cfg, d)[1][:, 0]
@@ -254,11 +328,14 @@ def train():
     snip = torch.as_tensor(np.stack([la.noise_for(np.load(um.BENCH)["snippets"], j)[:LM] for j in range(64)]) * W.NOISE, dtype=torch.float32, device=dev)
     cap, batch = 400_000, 512; buf = {k: torch.zeros(cap, 56, device=dev) for k in ("x", "x2")}
     buf.update(c=torch.zeros(cap, dtype=torch.long, device=dev), d=torch.zeros(cap, DD, device=dev), l=torch.zeros(cap, device=dev), done=torch.zeros(cap, dtype=torch.bool, device=dev))
-    cvec = torch.as_tensor(np.repeat([e.ci for e in envs], ENVS), device=dev); n, ptr, upd, log = 0, 0, 0, []; t0 = time.time(); sim_s = 0.0; ev_hist = []
+    cvec = torch.as_tensor(np.concatenate([e.cvec_np if MULTI else np.full(ENVS, e.ci) for e in envs]), device=dev); n, ptr, upd, log = 0, 0, 0, []; t0 = time.time(); sim_s = 0.0; ev_hist = []
     while upd < J.UPDATES:
         for e in envs:
-            e.load(rng.integers(e.N, size=ENVS))
-        x = torch.cat([e.obs().view(ENVS, COPIES, 56)[:, 0] for e in envs])
+            if MULTI:
+                e.load_random(rng)
+            else:
+                e.load(rng.integers(e.N, size=ENVS))
+        x = torch.cat([e.obs().view(e.n, COPIES, 56)[:, 0] for e in envs])
         for t in range(H):
             with torch.no_grad():
                 d, _ = a_sample(perc(x), cvec); mv = J.move_from_d(x, d)
@@ -276,8 +353,9 @@ def train():
                 buf["x"][kk], buf["x2"][kk], buf["c"][kk], buf["d"][kk], buf["l"][kk] = x, x2, cvec, d, l; buf["done"][kk] = t == H - 1
                 ptr = (ptr + E) % cap; n = min(n + E, cap)
                 ts = time.time()
+                off = np.cumsum([0] + [e.n for e in envs])
                 for k, e in enumerate(envs):
-                    e.copy_from(w[k * ENVS:(k + 1) * ENVS])
+                    e.copy_from(w[off[k]:off[k + 1]])
                 sim_s += time.time() - ts; x = x2
             for _ in range(UTD):
                 gam = J.GAMMA_END - (J.GAMMA_END - 0.85) * 0.5 ** (upd // 2000)

@@ -149,6 +149,35 @@ def scene_xml(config):
     return out
 
 
+def scene_xml_padded(config, slots=3):
+    """scene_xml with exactly `slots` neighbour bodies (user 2026-11-17, one GPU model for many layouts): the layout's own neighbours
+    first, then parked dummy boxes (gravcomp 1, 1 m up and 3+ m away, so they touch nothing). Same topology for every box-object layout,
+    so their models differ only in per-world fields (sizes, inertia, gravcomp) and can share one mujoco_warp model."""
+    import uncertainty_monitor_dev as um
+    from jenga_short_held_tails import extract_sim
+    base = Path(extract_sim(um.SIM_ARCHIVE, tempfile.mkdtemp(prefix="pnp_"))).parent
+    out = base / f"panda_pnp_setup_{config}_pad{slots}.xml"
+    if not out.exists():
+        c = CFG[config]; hx, hy, hz = c["half"]
+        size = f"{hx} {hz}" if c["shape"] == "cylinder" else f"{hx} {hy} {hz}"
+        bodies = [f'    <body name="obj" pos="0 0 0"><joint type="free"/><geom size="{size}" type="{c["shape"]}" rgba="0.9 0.1 0.1 1" mass="0.05"/></body>']
+        qpos = [f"{PICK[0]} {PICK[1]} {TABLE_Z + hz + 0.0005} 1 0 0 0"]
+        for i in range(slots):
+            if i < len(c["nb"]):
+                (nx, ny, nz), _ = c["nb"][i]
+                bodies.append(f'    <body name="n{i}" pos="0 0 0"><joint type="free"/><geom size="{nx} {ny} {nz}" type="box" rgba="0.8 0.6 0.4 1" mass="0.05"/></body>')
+                qpos.append(f"0.56 {0.05 + 0.08 * (i + 1)} {TABLE_Z + nz + 0.0005} 1 0 0 0")
+            else:
+                bodies.append(f'    <body name="n{i}" pos="0 0 0" gravcomp="1"><joint type="free"/><geom size="0.01 0.01 0.01" type="box" rgba="0.5 0.5 0.5 1" mass="0.05"/></body>')
+                qpos.append(f"{PARK[0] + i} {PARK[1]} {PARK[2]} 1 0 0 0")
+        tmp = out.with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_text(SCENE.format(bodies="\n".join(bodies), qpos=" ".join(qpos))); tmp.replace(out)
+    return out
+
+
+PARK = (3.0, 0.0, 1.0)                                  # where unused neighbour slots wait (x grows by slot): far from the robot, table and floor
+
+
 def quat_z(ang):
     return np.array([np.cos(ang / 2), 0, 0, np.sin(ang / 2)])
 
