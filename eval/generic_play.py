@@ -9,6 +9,7 @@ Uses the scripted expert's waypoint machine only as a motion primitive (approach
 the goals are random. Episodes have the task's length (22 chunks of 0.8 s). Recorded like pnp_wm play episodes (tag playg).
 usage: PNP_VARY=1 PNP_LAYOUTS=... python eval/generic_play.py record <tag> <seed0> <n>"""
 import json
+import os
 from pathlib import Path
 import sys
 import time
@@ -19,6 +20,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pnp_task as P  # noqa: E402
 
 P_PLACE, P_PUSH = 0.60, 0.25
+STOP_AT_FAIL = os.environ.get("GP_STOP_AT_FAIL") == "1"   # v2 (user 2026-11-18): end the episode at its first failure (definition v2), so
+                                                          # start states come from intact scenes; the decision that led to it is kept
 TABLE_X, TABLE_Y = (0.40, 0.66), (-0.14, 0.14)          # where random goals are drawn (reachable part of the table)
 
 
@@ -90,9 +93,11 @@ def episode(sim, seed, noise, record):
         nz = snippets[rng.integers(len(snippets))] * noise
         for j in range(8):
             a = chunk[j].copy(); a[:3] -= nz[j]; sim.execute(a)
+        if STOP_AT_FAIL and (P.failure(sim)[0] or P.tilts(sim)[0] >= P.TOPPLE_DEG):
+            break
     for _ in range(20):
         sim.execute(P.hold_action(sim))
-    return {"ep": int(seed), "config": sim.config, "primitives": ag.n_prim, **P.outcome(sim)}
+    return {"ep": int(seed), "config": sim.config, "primitives": ag.n_prim, "decisions": len(record), **P.outcome(sim)}
 
 
 def record_job(args):
@@ -125,7 +130,7 @@ def record(tag, seed0, n):
         rc = [r for r in rows if r["config"] == c]
         if rc:
             print("recorded", tag, c, "episodes", len(rc), "failure share", round(float(np.mean([r["fail"] or r["obj_tilt"] >= P.TOPPLE_DEG for r in rc])), 3),
-                  "primitives mean", round(float(np.mean([r["primitives"] for r in rc])), 2), flush=True)
+                  "primitives mean", round(float(np.mean([r["primitives"] for r in rc])), 2), "decisions", int(sum(r["decisions"] for r in rc)), flush=True)
     print("record", tag, n, "wall_s", round(time.time() - t0, 1), flush=True)
 
 

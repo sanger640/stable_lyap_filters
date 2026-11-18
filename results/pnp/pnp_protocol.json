@@ -4685,6 +4685,13 @@
    "test": "the critic in the default 2a filter on A-E, the 1000 fresh episodes; paired vs the task-play F-O critic (76 / 988; A, B, C, E 20; D 56), the A-E critic (32 / 988) and the policy (268 / 980)",
    "pass": "(exploratory) A, B, C, E not clearly worse than 20; D compared with 56",
    "result": "2026-11-18. 107 failures / 988 successes on A-E (rollouts/vary_fresh_L10g.jsonl); per layout A 12, B 9, C 4, D 55, E 27 (task-play F-O critic 3, 8, 2, 56, 7; policy 37, 49, 15, 60, 107). A, B, C, E: 52 vs 20 with task play (10 fixed, 42 caused, p 9e-6), vs the policy 158 fixed / 2 caused (208 -> 52). D unchanged (55 vs 56). Mechanism: the generic-play critic flags less (A 0.12 vs 0.20, E 0.12 vs 0.17 of checks) and calls more checks lost (A 2.4% vs 0.3%, E 3.1% vs 0.7%). Generic play ends with something knocked over in ~95% of episodes, so most start states come after a failure and few resemble careful lowering into a tight slot; its edge placements put the OBJECT near the edge, never a neighbour (D's risk)."
+  },
+  "generic_play_v2": {
+   "registered": "2026-11-18",
+   "request": "user: generic play v2",
+   "change": "one change vs generic_play: each play episode ends at its first failure (definition v2), so training start states come from intact scenes (the decision that led to the failure is kept). Same primitives, seeds (110000-110199), layouts F-O, trainer. Fewer decisions in total (reported).",
+   "test": "A-E, 1000 fresh episodes, paired vs generic play v1 (107 / 988; A, B, C, E 52), task play (76; 20) and the policy (268)",
+   "pass": "(exploratory) A, B, C, E failures between v1 (52) and task play (20) or better"
   }
  }
 }
