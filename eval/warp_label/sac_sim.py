@@ -28,14 +28,15 @@ import state_fields as SF  # noqa: E402
 import warp_sim as WS  # noqa: E402
 
 J = V2.J; P, W = J.P, J.W
-CACHE = J.SDIR / ("sim_starts.npz" if str(P.CONFIGS) == "ABCDE" else f"sim_starts_{P.CONFIGS}.npz"); KEYS = ("qpos", "qvel", "ctrl", "warm", "time", "target", "orientation", "gripper")
+PLAY_TAG = os.environ.get("PLAY_TAG", "playv")             # playg: generic play (user 2026-11-17) instead of the task policy's play
+CACHE = J.SDIR / (("sim_starts.npz" if str(P.CONFIGS) == "ABCDE" else f"sim_starts_{P.CONFIGS}.npz").replace(".npz", ".npz" if PLAY_TAG == "playv" else f"_{PLAY_TAG}.npz")); KEYS = ("qpos", "qvel", "ctrl", "warm", "time", "target", "orientation", "gripper")
 ENVS = int(os.environ.get("SIM_ENVS", 52)); COPIES = J.NOISE_N
 
 
 def starts():
     """every recorded play decision of the training episodes, restored on this env's CPU MuJoCo exactly as warp_label.prep does"""
     xmls = WS.scene_xmls(); shims = {c: WS.cpu_shim(c, xmls[c]) for c in P.CONFIGS}; out = {f"{c}_{k}": [] for c in P.CONFIGS for k in KEYS + ("phase", "ep")}
-    for e, c, p in W.episodes("playv"):
+    for e, c, p in W.episodes(PLAY_TAG):
         if e >= J.VAL_FROM or c not in P.CONFIGS:          # only the active layouts (PNP_LAYOUTS)
             continue
         S = dict(np.load(p)); sim = shims[c]
