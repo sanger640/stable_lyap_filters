@@ -44,7 +44,7 @@ def gate_job(args):
     import pnp_wm as W
     P2.CFG[name] = {**cfg, "half": tuple(cfg["half"]), "T": None if cfg["T"] is None else tuple(cfg["T"]), "nb": [(tuple(h), s) for h, s in cfg["nb"]]}
     if name not in P2.ALL_CONFIGS:
-        P2.ALL_CONFIGS = P2.ALL_CONFIGS + name
+        P2.ALL_CONFIGS = P2.ALL_CONFIGS + [name]
     sim = P2.PnpSim(name)
     try:
         r = P2.run_episode(sim, seed, W.NOISE, None)

@@ -26,7 +26,7 @@ _ORIG_OUTCOME = P.outcome
 
 def stack_target(config):
     """index (1-based body slot) of the neighbour with the largest top"""
-    nb = P.CFG[config]["nb"]; return 1 + int(np.argmax([h[0] * h[1] for h, _ in nb]))
+    return 1 + int(np.argmax([n["half"][0] * n["half"][1] for n in P.nbs(config)]))
 
 
 def push_shift(config):
@@ -35,7 +35,7 @@ def push_shift(config):
 
 class StackExpert(P.Expert):
     def waypoints(self, sim, p):
-        site = sim.data.site_xpos[sim.site]; k = stack_target(sim.config); nz = self.c["nb"][k - 1][0][2]
+        site = sim.data.site_xpos[sim.site]; k = stack_target(sim.config); nz = P.nbs(sim.config)[k - 1]["half"][2]
         g = np.r_[p[0], self.zg]
         pl = np.r_[site[:2] + p[k] - p[0], self.zg + 2 * nz + P.DROP]              # the object's bottom on the neighbour's top
         if self.hold_at is None and self.i >= 6:

@@ -124,10 +124,10 @@ class EnvMulti:
         self.ts = torch.cuda.Stream(); self.ws = wp.stream_from_torch(self.ts)
         with wp.ScopedStream(self.ws):
             self.sim = WS.WarpPnpMulti(configs, xmls, n * COPIES); self.sim.warm()
-        self.configs, self.per = list(configs), n; self.n = n * len(configs); self.nw = self.n * COPIES; self.nb = 4
+        self.configs, self.per = list(configs), n; self.n = n * len(configs); self.nw = self.n * COPIES; self.nb = NO = J.SD.NOBJ; NS = NO - 1
         self.cvec_np = np.repeat([P.ALL_CONFIGS.index(c) for c in configs], n)
         self.S = {c: {k: np.asarray(S[f"{c}_{k}"]) for k in KEYS} for c in configs}; self.N = {c: len(self.S[c]["qpos"]) for c in configs}
-        k = np.array([len(P.CFG[c]["nb"]) for c in configs]); act = np.ones((len(configs), 4), bool); act[:, 1:] = np.arange(3)[None] < k[:, None]
+        k = np.array([len(P.CFG[c]["nb"]) for c in configs]); act = np.ones((len(configs), NO), bool); act[:, 1:] = np.arange(NS)[None] < k[:, None]
         self.active = torch.as_tensor(np.repeat(act, n * COPIES, 0), device="cuda")
         d = self.sim.d; tt = wp.to_torch
         self.T = {q: tt(getattr(d, q)) for q in ("qpos", "qvel", "ctrl", "qacc_warmstart", "time")}
@@ -137,10 +137,10 @@ class EnvMulti:
         self.dofs = torch.as_tensor(np.array([m.jnt_dofadr[m.body_jntadr[b]] for b in self.sim.bodies])[:, None] + np.arange(6), device="cuda")
 
     def _pad(self, c, st):
-        k = len(P.CFG[c]["nb"]); q, v, ctrl, w, tm, tg, o, g = st; L = len(q)
-        park = np.concatenate([[P.PARK[0] + i, P.PARK[1], P.PARK[2], 1, 0, 0, 0] for i in range(k, 3)]) if k < 3 else np.zeros(0)
-        return (np.concatenate([q, np.repeat(park[None], L, 0)], 1), np.concatenate([v, np.zeros((L, 6 * (3 - k)))], 1), ctrl,
-                np.concatenate([w, np.zeros((L, 6 * (3 - k)))], 1), tm, tg, o, g)
+        k = len(P.CFG[c]["nb"]); q, v, ctrl, w, tm, tg, o, g = st; L = len(q); NS = J.SD.NOBJ - 1
+        park = np.concatenate([[P.PARK[0] + i, P.PARK[1], P.PARK[2], 1, 0, 0, 0] for i in range(k, NS)]) if k < NS else np.zeros(0)
+        return (np.concatenate([q, np.repeat(park[None], L, 0)], 1), np.concatenate([v, np.zeros((L, 6 * (NS - k)))], 1), ctrl,
+                np.concatenate([w, np.zeros((L, 6 * (NS - k)))], 1), tm, tg, o, g)
 
     def load_random(self, rng):
         parts = []
@@ -154,7 +154,7 @@ class EnvMulti:
     def obs(self):
         t = self.t; self.wp.synchronize(); o = t.zeros(self.nw, J.SD.NOBJ, 13, device="cuda"); o[..., 3] = 1.0
         q = self.xquat[:, self.bodies]; v = t.cat([self.xpos[:, self.bodies], q / q.norm(dim=-1, keepdim=True), self.T["qvel"][:, self.dofs]], -1)
-        o[:, :4] = t.where(self.active[..., None], v.to(o.dtype), o[:, :4])
+        o[:, :self.nb] = t.where(self.active[..., None], v.to(o.dtype), o[:, :self.nb])
         g = t.where(self.T["grip"] > 1.0, -1.0, 1.0)
         return t.cat([o.flatten(1), self.T["target"].float(), g[:, None]], 1)
 
@@ -178,7 +178,9 @@ class EnvMulti:
 
 def make_envs_multi(n=ENVS):
     """one EnvMulti per object shape (box layouts together, cylinder layouts together)"""
-    S = dict(np.load(S0.CACHE)); xmls = WS.scene_xmls(3); cfgs = [c for c in P.CONFIGS if c != os.environ.get("JF_HOLDOUT")]
+    cfgs = [c for c in P.CONFIGS if c != os.environ.get("JF_HOLDOUT")]
+    dual = J.SD.NOBJ > 4 or any(n["shape"] != "box" for c in cfgs for n in P.nbs(c))     # mixed neighbour shapes: box + cylinder geom per slot
+    S = dict(np.load(S0.CACHE)); xmls = WS.scene_xmls(J.SD.NOBJ - 1, dual)
     groups = {}
     for c in cfgs:
         groups.setdefault(P.CFG[c]["shape"], []).append(c)
@@ -203,7 +205,7 @@ def step_all(envs, cm):
             ev = e.scored_gpu() & ~e.ref2
         else:
             f, s = e.fields_gpu(); ev = Env2.events(f, s, *e.ref)
-        X2.append(e.obs().view(e.n, COPIES, 56))
+        X2.append(e.obs().view(e.n, COPIES, J.SD.DIM))
         pad = torch.zeros(e.nw, 4 - ev.shape[1], dtype=torch.bool, device="cuda"); EV.append(torch.cat([ev, pad], 1).view(e.n, COPIES, 4))   # (4 kinds under FAILV2, else per object)
     return torch.cat(X2), torch.cat(EV)
 
@@ -244,7 +246,7 @@ def check():
             ev, _ = e.step(c); ev_old.append(ev)
         torch.cuda.synchronize(); t_old += time.time() - ts
         ts = time.time(); X2, EV = step_all(new, torch.as_tensor(np.concatenate(cm), device="cuda").view(-1, COPIES, 2, 4)); torch.cuda.synchronize(); t_new += time.time() - ts
-        xo = torch.cat([e.obs() for e in old]).view(-1, COPIES, 56)
+        xo = torch.cat([e.obs() for e in old]).view(-1, COPIES, J.SD.DIM)
         worst["obs"] = max(worst["obs"], float((xo - X2).abs().max())); worst["events_differ"] += int((torch.as_tensor(np.concatenate(ev_old), device="cuda") != EV.any(2).flatten()).sum())
         w = rng.integers(COPIES, size=ENVS)
         for e in old:
@@ -326,7 +328,7 @@ def train():
                             v.zero_()
         G["g"] = g
     snip = torch.as_tensor(np.stack([la.noise_for(np.load(um.BENCH)["snippets"], j)[:LM] for j in range(64)]) * W.NOISE, dtype=torch.float32, device=dev)
-    cap, batch = 400_000, 512; buf = {k: torch.zeros(cap, 56, device=dev) for k in ("x", "x2")}
+    cap, batch = 400_000, 512; buf = {k: torch.zeros(cap, J.SD.DIM, device=dev) for k in ("x", "x2")}
     buf.update(c=torch.zeros(cap, dtype=torch.long, device=dev), d=torch.zeros(cap, DD, device=dev), l=torch.zeros(cap, device=dev), done=torch.zeros(cap, dtype=torch.bool, device=dev))
     cvec = torch.as_tensor(np.concatenate([e.cvec_np if MULTI else np.full(ENVS, e.ci) for e in envs]), device=dev); n, ptr, upd, log = 0, 0, 0, []; t0 = time.time(); sim_s = 0.0; ev_hist = []
     while upd < J.UPDATES:
@@ -335,7 +337,7 @@ def train():
                 e.load_random(rng)
             else:
                 e.load(rng.integers(e.N, size=ENVS))
-        x = torch.cat([e.obs().view(e.n, COPIES, 56)[:, 0] for e in envs])
+        x = torch.cat([e.obs().view(e.n, COPIES, J.SD.DIM)[:, 0] for e in envs])
         for t in range(H):
             with torch.no_grad():
                 d, _ = a_sample(perc(x), cvec); mv = J.move_from_d(x, d)

@@ -33,7 +33,7 @@ class PlayAgent(P.Expert):
         self._new(self.perceive(sim))
 
     def _half(self, k):
-        return np.array(self.c["half"][:2] if k == 0 else self.c["nb"][k - 1][0][:2])
+        return np.array(self.c["half"][:2] if k == 0 else P.nbs(self.sim_.config)[k - 1]["half"][:2])
 
     def _new(self, p):
         """start a new primitive from the current perceived positions p (objects, xy)"""
@@ -47,13 +47,13 @@ class PlayAgent(P.Expert):
                 j = int(r.integers(1, nn + 1)); ax = int(r.integers(2)); sg = r.choice([-1.0, 1.0])
                 dvec = np.zeros(2); dvec[ax] = sg; self.goal = ("nb", j, dvec, ho[ax] + self._half(j)[ax] + r.uniform(0.0, 0.03))
             elif v < 0.7:
-                self.goal = ("abs", np.array([P.EDGE_X - ho[0] - r.uniform(-0.005, 0.025), r.uniform(-0.1, 0.1)]))
+                self.goal = ("abs", P.shift(self.sim_.config) + [P.EDGE_X - ho[0] - r.uniform(-0.005, 0.025), r.uniform(-0.1, 0.1)])
             else:
-                self.goal = ("abs", np.array([r.uniform(*TABLE_X), r.uniform(*TABLE_Y)]))
+                self.goal = ("abs", P.shift(self.sim_.config) + [r.uniform(*TABLE_X), r.uniform(*TABLE_Y)])
             self.fixed = None
         elif self.kind == "push":
             j = int(r.integers(1, nn + 1)); ang = r.uniform(0, 2 * np.pi); dvec = np.array([np.cos(ang), np.sin(ang)])
-            hj = np.abs(dvec) @ self._half(j); nz = self.c["nb"][j - 1][0][2]; z = P.TABLE_Z + r.uniform(0.01, min(2 * nz, 0.06))
+            hj = np.abs(dvec) @ self._half(j); nz = P.nbs(self.sim_.config)[j - 1]["half"][2]; z = P.TABLE_Z + r.uniform(0.01, min(2 * nz, 0.06))
             start = np.r_[p[j] - dvec * (hj + 0.04), z]; end = np.r_[p[j] - dvec * (hj - r.uniform(0.0, 0.02)), z]
             self.fixed = [("push", start + [0, 0, 0.06], grip, P.STEP_M), ("push", start, grip, P.STEP_LOW), ("push", end, grip, P.STEP_LOW),
                           ("push", end + [0, 0, 0.08], grip, P.STEP_M)]

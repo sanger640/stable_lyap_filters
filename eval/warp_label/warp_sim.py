@@ -16,10 +16,10 @@ DP_PYTHON = os.environ.get("DP_PYTHON", "/home/corey/wksp/dp_venv/bin/python")
 NJMAX, NCONMAX = int(os.environ.get("WARP_NJMAX", 320)), int(os.environ.get("WARP_NCONMAX", 96))
 
 
-def scene_xmls(padded=0):
+def scene_xmls(padded=0, dual=False):
     """pnp_task.scene_xml needs jenga_short_held_tails (torch), which the probe env does not have: ask dp_venv for the paths
     (it writes the XMLs into the repo's usual simulator cache if they are not there yet); padded > 0: scene_xml_padded(c, padded)"""
-    fn = f"P.scene_xml_padded(c, {padded})" if padded else "P.scene_xml(c)"
+    fn = f"P.scene_xml_padded(c, {padded}, {dual})" if padded else "P.scene_xml(c)"
     code = ("import sys; sys.path.insert(0, 'eval'); import pnp_task as P\n"
             "for c in P.CONFIGS: print('XML', c, " + fn + ")")
     env = {k: v for k, v in os.environ.items() if k not in ("PYTHONNOUSERSITE",)}; env["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -163,7 +163,8 @@ class WarpPnpMulti(WarpPnp):
         super().__init__(configs[0], xmls[configs[0]], nper * len(configs), njmax, nconmax)
         self.configs, self.nper = list(configs), nper
         models = [mujoco.MjModel.from_xml_path(str(xmls[c])) for c in configs]
-        self.bodies = [self.mjm.body(n).id for n in ("obj", "n0", "n1", "n2")]
+        nslot = sum(1 for i in range(64) if mujoco.mj_name2id(self.mjm, mujoco.mjtObj.mjOBJ_BODY, f"n{i}") >= 0)
+        self.bodies = [self.mjm.body(n).id for n in ("obj",) + tuple(f"n{i}" for i in range(nslot))]
         diff = []
         for name in dir(models[0]):
             v0 = getattr(models[0], name, None)

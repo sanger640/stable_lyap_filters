@@ -33,19 +33,25 @@ OUT = ROOT / "results/pnp"
 
 TABLE_Z = 0.425
 EDGE_X = 0.70                                      # far table edge
-class _Layouts(str):
-    """the active layouts (iterate / `in`) with indices from ALL_CONFIGS, so a layout's index (random streams, the critic's layout
-    table) never depends on which layouts are active; A-E keep 0-4 (user 2026-11-17: generated training layouts F-O)"""
+class _Layouts(list):
+    """the active layout names (iterate / `in`) with indices from ALL_CONFIGS, so a layout's index (random streams, the critic's layout
+    table) never depends on which layouts are active; A-E keep 0-4 (user 2026-11-17: generated layouts; 2026-11-18: names longer than
+    one letter for 100 layouts). PNP_LAYOUTS: letters ("FGHIJKLMNO"), a comma list, or "@<file stem>:<n>" = the first n layouts of a
+    generated file (e.g. @layouts_clutter:30)."""
 
     def index(self, c, *a):
         return ALL_CONFIGS.index(c)
 
     def __getitem__(self, i):
-        return ALL_CONFIGS[i] if isinstance(i, (int, np.integer)) else str.__getitem__(self, i)
+        return ALL_CONFIGS[i] if isinstance(i, (int, np.integer)) else list.__getitem__(self, i)
+
+    def __str__(self):
+        if all(len(c) == 1 for c in self):
+            return "".join(self)
+        return f"{list.__getitem__(self, 0)}-{list.__getitem__(self, -1)}x{len(self)}"
 
 
-ALL_CONFIGS = "ABCDE"                                   # + the generated layouts (results/pnp/layouts_gen.json), appended below CFG
-CONFIGS = _Layouts(os.environ.get("PNP_LAYOUTS", "ABCDE"))
+ALL_CONFIGS = ["A", "B", "C", "D", "E"]                 # + generated layouts (results/pnp/layouts_*.json), appended below CFG
 PICK = np.array([0.47, -0.09])
 STEP_M = 0.012
 STEP_LOW = 0.008                                   # slower on the final descent
@@ -78,17 +84,29 @@ CFG = {
 }
 
 GEN_FILE = OUT / "layouts_gen.json"                   # generated layouts (eval/gen_layouts.py), same schema as CFG
-if GEN_FILE.exists():
-    _gen = json.loads(GEN_FILE.read_text())["layouts"]
-    for _k in sorted(_gen):
-        CFG[_k] = {**_gen[_k], "half": tuple(_gen[_k]["half"]), "T": None if _gen[_k]["T"] is None else tuple(_gen[_k]["T"]),
-                   "nb": [(tuple(h), side) for h, side in _gen[_k]["nb"]]}
-    ALL_CONFIGS = ALL_CONFIGS + "".join(sorted(_gen))
+GEN_FILES = [GEN_FILE, OUT / "layouts_clutter.json"]   # + clutter layouts (eval/gen_clutter.py), loaded in this order
+_GROUPS = {}
+for _f in GEN_FILES:
+    if _f.exists():
+        _gen = json.loads(_f.read_text())["layouts"]; _GROUPS[_f.stem] = sorted(_gen)
+        for _k in sorted(_gen):
+            CFG[_k] = {**_gen[_k], "half": tuple(_gen[_k]["half"]), "T": None if _gen[_k]["T"] is None else tuple(_gen[_k]["T"]),
+                       "nb": [(tuple(e[0]), e[1]) + ((e[2],) if len(e) > 2 else ()) for e in _gen[_k]["nb"]]}
+        ALL_CONFIGS = ALL_CONFIGS + sorted(_gen)
+
+
+def _parse_layouts(spec):
+    if spec.startswith("@"):
+        stem, n = spec[1:].split(":"); return _GROUPS[stem][:int(n)]
+    return spec.split(",") if "," in spec else list(spec)
+
+
+CONFIGS = _Layouts(_parse_layouts(os.environ.get("PNP_LAYOUTS", "ABCDE")))
 
 
 def _xml_tag(config):
     """generated layouts get a content hash in their scene file name (a regenerated layout never reuses a stale scene)"""
-    if config in "ABCDE":
+    if config in ("A", "B", "C", "D", "E"):
         return config
     import hashlib
     return config + "_" + hashlib.md5(json.dumps(CFG[config], sort_keys=True, default=list).encode()).hexdigest()[:8]
@@ -107,7 +125,7 @@ SCENE = """<mujoco model="panda_pnp_setup">
   <worldbody>
     <light pos="0 0 1.5" dir="0 0 -1" directional="true"/>
     <geom name="floor" size="0 0 0.05" type="plane" material="groundplane"/>
-    <body name="table" pos="0.5 0 0">
+    <body name="table" pos="{table_pos}">
       <geom size="0.2 0.4 0.025" type="box" rgba="0.9 0.9 0.9 1" pos="0 0 0.4" mass="1000" contype="1" conaffinity="1"/>
     </body>
 {bodies}
@@ -118,6 +136,27 @@ SCENE = """<mujoco model="panda_pnp_setup">
   </keyframe>
 </mujoco>
 """
+
+
+def nbs(config):
+    """the layout's neighbours as dicts: half (3), side ("x" / "+y" / "-y" for A-O, "off" for generated clutter), shape, off (dx, dy
+    from the target spot at zero gap, "off" only) and yaw (deg) (user 2026-11-18, clutter: up to 7 neighbours, box or cylinder)"""
+    out = []
+    for e in CFG[config]["nb"]:
+        ext = e[2] if len(e) > 2 else {}
+        out.append({"half": tuple(e[0]), "side": e[1], "shape": ext.get("shape", "box"), "off": ext.get("off"), "yaw": float(ext.get("yaw", 0.0))})
+    return out
+
+
+def shift(config):
+    """the layout's whole-scene shift (table, pick spot, target spot, edge) in xy = the robot base moved by minus it (0 for A-O)"""
+    return np.asarray(CFG[config].get("shift", (0.0, 0.0)), float)
+
+
+def _nb_geom(n, mass=0.05, rgba="0.8 0.6 0.4 1"):
+    nx, ny, nz = n["half"]
+    size = f"{nx} {nz}" if n["shape"] == "cylinder" else f"{nx} {ny} {nz}"
+    return f'<geom size="{size}" type="{n["shape"]}" rgba="{rgba}" mass="{mass}"/>'
 
 
 def clearance(config):
@@ -132,11 +171,15 @@ def clearance(config):
 def layout(config, clear):
     """nominal target spot T (xy) and the neighbours' offsets from it"""
     c = CFG[config]; hx, hy, _ = c["half"]; off = []
-    for (nx, ny, nz), side in c["nb"]:
-        off.append({"x": (hx + clear + nx, 0.0), "+y": (0.0, hy + clear + SIDE + ny), "-y": (0.0, -(hy + clear + SIDE + ny))}[side])
+    for n in nbs(config):
+        (nx, ny, nz), side = n["half"], n["side"]
+        if side == "off":
+            o = np.asarray(n["off"], float); off.append(tuple(o + o / np.linalg.norm(o) * clear))
+        else:
+            off.append({"x": (hx + clear + nx, 0.0), "+y": (0.0, hy + clear + SIDE + ny), "-y": (0.0, -(hy + clear + SIDE + ny))}[side])
     off = np.array(off)
     T = np.array(c["T"]) if c["T"] is not None else np.array([EDGE_X - EDGE_IN - off[0][0], 0.05])
-    return T, off
+    return T + shift(config), off
 
 
 VARY = os.environ.get("PNP_VARY") == "1"            # scene variation (user-approved 2026-11-13): a random gap per neighbour and episode
@@ -153,11 +196,15 @@ def offsets(config, seed, clear):
     if not VARY:
         return layout(config, clear)
     c = CFG[config]; hx, hy, _ = c["half"]; off = []
-    for ((nx, ny, nz), side), g in zip(c["nb"], gaps(config, seed)):
-        off.append({"x": (hx + g + nx, 0.0), "+y": (0.0, hy + g + SIDE + ny), "-y": (0.0, -(hy + g + SIDE + ny))}[side])
+    for n, g in zip(nbs(config), gaps(config, seed)):
+        (nx, ny, nz), side = n["half"], n["side"]
+        if side == "off":
+            o = np.asarray(n["off"], float); off.append(tuple(o + o / np.linalg.norm(o) * g))
+        else:
+            off.append({"x": (hx + g + nx, 0.0), "+y": (0.0, hy + g + SIDE + ny), "-y": (0.0, -(hy + g + SIDE + ny))}[side])
     off = np.array(off)
     T = np.array(c["T"]) if c["T"] is not None else np.array([EDGE_X - EDGE_IN - off[0][0], 0.05])
-    return T, off
+    return T + shift(config), off
 
 
 def scene_xml(config):
@@ -170,37 +217,44 @@ def scene_xml(config):
         size = f"{hx} {hz}" if c["shape"] == "cylinder" else f"{hx} {hy} {hz}"
         bodies = [f'    <body name="obj" pos="0 0 0"><joint type="free"/><geom size="{size}" type="{c["shape"]}" rgba="0.9 0.1 0.1 1" mass="0.05"/></body>']
         qpos = [f"{PICK[0]} {PICK[1]} {TABLE_Z + hz + 0.0005} 1 0 0 0"]
-        for i, ((nx, ny, nz), _) in enumerate(c["nb"]):
-            bodies.append(f'    <body name="n{i}" pos="0 0 0"><joint type="free"/><geom size="{nx} {ny} {nz}" type="box" rgba="0.8 0.6 0.4 1" mass="0.05"/></body>')
-            qpos.append(f"0.56 {0.05 + 0.08 * (i + 1)} {TABLE_Z + nz + 0.0005} 1 0 0 0")
-        tmp = out.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_text(SCENE.format(bodies="\n".join(bodies), qpos=" ".join(qpos))); tmp.replace(out)
+        for i, n in enumerate(nbs(config)):
+            bodies.append(f'    <body name="n{i}" pos="0 0 0"><joint type="free"/>{_nb_geom(n)}</body>')
+            qpos.append(f"0.56 {0.05 + 0.08 * (i + 1)} {TABLE_Z + n['half'][2] + 0.0005} 1 0 0 0")
+        tmp = out.with_suffix(f".{os.getpid()}.tmp"); tp = shift(config) + [0.5, 0.0]
+        tmp.write_text(SCENE.format(bodies="\n".join(bodies), qpos=" ".join(qpos), table_pos=f"{tp[0]:g} {tp[1]:g} 0")); tmp.replace(out)
     return out
 
 
-def scene_xml_padded(config, slots=3):
+def scene_xml_padded(config, slots=3, dual=False):
     """scene_xml with exactly `slots` neighbour bodies (user 2026-11-17, one GPU model for many layouts): the layout's own neighbours
     first, then parked dummy boxes (gravcomp 1, 1 m up and 3+ m away, so they touch nothing). Same topology for every box-object layout,
     so their models differ only in per-world fields (sizes, inertia, gravcomp) and can share one mujoco_warp model."""
     import uncertainty_monitor_dev as um
     from jenga_short_held_tails import extract_sim
     base = Path(extract_sim(um.SIM_ARCHIVE, tempfile.mkdtemp(prefix="pnp_"))).parent
-    out = base / f"panda_pnp_setup_{_xml_tag(config)}_pad{slots}.xml"
+    out = base / f"panda_pnp_setup_{_xml_tag(config)}_pad{slots}{'d' if dual else ''}.xml"
     if not out.exists():
         c = CFG[config]; hx, hy, hz = c["half"]
         size = f"{hx} {hz}" if c["shape"] == "cylinder" else f"{hx} {hy} {hz}"
         bodies = [f'    <body name="obj" pos="0 0 0"><joint type="free"/><geom size="{size}" type="{c["shape"]}" rgba="0.9 0.1 0.1 1" mass="0.05"/></body>']
         qpos = [f"{PICK[0]} {PICK[1]} {TABLE_Z + hz + 0.0005} 1 0 0 0"]
+        speck = {"half": (0.0005, 0.0005, 0.0005)}
+        N = nbs(config)
         for i in range(slots):
-            if i < len(c["nb"]):
-                (nx, ny, nz), _ = c["nb"][i]
-                bodies.append(f'    <body name="n{i}" pos="0 0 0"><joint type="free"/><geom size="{nx} {ny} {nz}" type="box" rgba="0.8 0.6 0.4 1" mass="0.05"/></body>')
-                qpos.append(f"0.56 {0.05 + 0.08 * (i + 1)} {TABLE_Z + nz + 0.0005} 1 0 0 0")
+            n = N[i] if i < len(N) else {"half": (0.01, 0.01, 0.01), "shape": "box"}; park = i >= len(N)
+            if dual:                                    # every slot has a box AND a cylinder geom; the unused one is a speck inside the other
+                geoms = "".join(_nb_geom({**(n if n["shape"] == sh else speck), "shape": sh}, 0.05 if n["shape"] == sh else 1e-6) for sh in ("box", "cylinder"))
+                hx_, hy_, hz_ = n["half"]; m_ = 0.05      # explicit inertia at the body frame: the same model structure for boxes and cylinders
+                I = ((hy_ ** 2 + hz_ ** 2) / 3, (hx_ ** 2 + hz_ ** 2) / 3, (hx_ ** 2 + hy_ ** 2) / 3) if n["shape"] == "box" else \
+                    ((3 * hx_ ** 2 + 4 * hz_ ** 2) / 12, (3 * hx_ ** 2 + 4 * hz_ ** 2) / 12, hx_ ** 2 / 2)
+                geoms = f'<inertial pos="0 0 0" mass="{m_}" diaginertia="{m_ * I[0]:.9g} {m_ * I[1]:.9g} {m_ * I[2]:.9g}"/>' + geoms
             else:
-                bodies.append(f'    <body name="n{i}" pos="0 0 0" gravcomp="1"><joint type="free"/><geom size="0.01 0.01 0.01" type="box" rgba="0.5 0.5 0.5 1" mass="0.05"/></body>')
-                qpos.append(f"{PARK[0] + i} {PARK[1]} {PARK[2]} 1 0 0 0")
-        tmp = out.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_text(SCENE.format(bodies="\n".join(bodies), qpos=" ".join(qpos))); tmp.replace(out)
+                geoms = _nb_geom({**n, "shape": "box"} if park else n)
+            gc = ' gravcomp="1"' if park else ""
+            bodies.append(f'    <body name="n{i}" pos="0 0 0"{gc}><joint type="free"/>{geoms}</body>')
+            qpos.append(f"{PARK[0] + i} {PARK[1]} {PARK[2]} 1 0 0 0" if park else f"0.56 {0.05 + 0.08 * (i + 1)} {TABLE_Z + n['half'][2] + 0.0005} 1 0 0 0")
+        tmp = out.with_suffix(f".{os.getpid()}.tmp"); tp = shift(config) + [0.5, 0.0]
+        tmp.write_text(SCENE.format(bodies="\n".join(bodies), qpos=" ".join(qpos), table_pos=f"{tp[0]:g} {tp[1]:g} 0")); tmp.replace(out)
     return out
 
 
@@ -260,11 +314,11 @@ def reset(sim, seed):
     T, off = offsets(sim.config, seed, sim.clear)
     T = T + rng.uniform(-0.01, 0.01, 2) * ([0, 1] if sim.config == "D" else [1, 1])
     a = adr(sim, sim.obj)
-    d.qpos[a:a + 2] = PICK + rng.uniform(-0.01, 0.01, 2); d.qpos[a + 3:a + 7] = quat_z(np.radians(rng.uniform(-5, 5)))
+    d.qpos[a:a + 2] = PICK + shift(sim.config) + rng.uniform(-0.01, 0.01, 2); d.qpos[a + 3:a + 7] = quat_z(np.radians(rng.uniform(-5, 5)))
     jit = 0.001 if sim.config == "D" else 0.002
-    for b, o in zip(sim.bodies[1:], off):
+    for b, o, n in zip(sim.bodies[1:], off, nbs(sim.config)):
         a = adr(sim, b)
-        d.qpos[a:a + 2] = T + o + rng.uniform(-jit, jit, 2); d.qpos[a + 3:a + 7] = quat_z(np.radians(rng.uniform(-3, 3)))
+        d.qpos[a:a + 2] = T + o + rng.uniform(-jit, jit, 2); d.qpos[a + 3:a + 7] = quat_z(np.radians(n["yaw"] + rng.uniform(-3, 3)))
     mj.mj_forward(m, d)
     sim.T = np.r_[T, TABLE_Z + c["half"][2]]
     sim.target = d.site_xpos[sim.site].copy(); mj.mju_mat2Quat(sim.orientation, d.site_xmat[sim.site]); sim.gripper = 110.0

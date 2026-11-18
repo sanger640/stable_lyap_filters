@@ -18,15 +18,16 @@ import pnp_wm as W  # noqa: E402
 OUT = ROOT / "results/program_b/pnp_vary_state"; VARY = ROOT / "results/program_b/pnp_vary"
 
 
-NOBJ = 4                                            # max objects (pad); per object: pos 3, quat 4, linvel 3, angvel 3 | size 3, box, cylinder, exists
+NOBJ = int(os.environ.get("PNP_NOBJ", 4))          # max objects (pad; user 2026-11-18: 8 for clutter); per object: pos 3, quat 4, linvel 3, angvel 3 | size 3, box, cylinder, exists
+DIM = NOBJ * 13 + 4                                 # state length (56 for 4 objects)
 
 
 def static(config):
     """per object: half extents (m), shape one-hot (box, cylinder), exists -> (NOBJ, 6)"""
     c = P.CFG[config]; out = np.zeros((NOBJ, 6), np.float32); hx, hy, hz = c["half"]
     out[0] = [hx, hy, hz, c["shape"] == "box", c["shape"] == "cylinder", 1]
-    for n, ((nx, ny, nz), _) in enumerate(c["nb"]):
-        out[1 + n] = [nx, ny, nz, 1, 0, 1]
+    for n, nb in enumerate(P.nbs(config)):
+        nx, ny, nz = nb["half"]; out[1 + n] = [nx, ny, nz, nb["shape"] == "box", nb["shape"] == "cylinder", 1]
     return out
 
 
