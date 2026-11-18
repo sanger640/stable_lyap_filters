@@ -4693,6 +4693,14 @@
    "test": "A-E, 1000 fresh episodes, paired vs generic play v1 (107 / 988; A, B, C, E 52), task play (76; 20) and the policy (268)",
    "pass": "(exploratory) A, B, C, E failures between v1 (52) and task play (20) or better",
    "result": "2026-11-18. 70 failures / 992 successes on A-E (rollouts/vary_fresh_L10g2.jsonl): A 6, B 9, C 2, D 36, E 17. vs v1 (107): A, B, C, E 34 vs 52 (37 fixed, 19 caused, p 0.02), D 36 vs 55 (20 / 1, p 2e-5). vs task play (76): A, B, C, E 34 vs 20 (14 / 28, p 0.04), D 36 vs 56 (23 / 3, p 9e-5); successes 992 vs 988. vs policy: 176 / 2 (A, B, C, E), 25 / 1 (D). Fewer, intact start states (1337-2003 decisions per layout vs ~4400). Flag rates back near task play (A 0.22, E 0.17); lost checks lower than v1."
+  },
+  "layout_scaling_sweep": {
+   "registered": "2026-11-18",
+   "request": "user: scale up layouts (10 -> 30 -> 100), clutter-ready (up to 7 neighbours, box or cylinder), robot base shifted, generic play",
+   "layouts": "results/pnp/layouts_clutter.json (eval/gen_clutter.py, seed 20261118): c000-c099, nested sets = the first 10 / 30 / 100; 1-7 neighbours (counts 1:20, 2:15, 3:18, 4:16, 5:9, 6:9, 7:13), object box 72 / cylinder 28, neighbours box (yaw +-30) or cylinder, target spot anywhere reachable (20% at the far edge), scene shifted +-4 cm; scene check only (no task gate). Clutter test set t0-t4 (seed 20261119; 5-7 neighbours, approach side clear; pick-and-place policy alone >= 70% success on 50 gate episodes: 0.98, 0.82, 0.96, 0.98, 0.96).",
+   "arms": "N = 10, 30, 100 training layouts; generic play v2 (stop at first failure), fixed total about 2000 play episodes (200 / 67 / 20 per layout, seeds 110000+); critic as before (multi model, GPU call, 20000 updates) with 8 object slots (PNP_NOBJ=8, box+cylinder slots), about 260-300 environments in total (26 / 9 / 3 per layout)",
+   "test": "each critic in the default 2a filter on A-E (1000 fresh episodes, seeds 140000-140199) and on the clutter test set t0-t4 (1000 episodes, same seeds), pick-and-place policy; baselines: policy alone, and on t0-t4 the A-E critic read with 8 slots",
+   "report": "failures and successes per arm and layout; the curve of held-out failures vs N"
   }
  }
 }

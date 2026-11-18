@@ -42,7 +42,7 @@ def gate_job(args):
     name, cfg, seed = args
     import pnp_task as P2
     import pnp_wm as W
-    P2.CFG[name] = {**cfg, "half": tuple(cfg["half"]), "T": None if cfg["T"] is None else tuple(cfg["T"]), "nb": [(tuple(h), s) for h, s in cfg["nb"]]}
+    P2.CFG[name] = {**cfg, "half": tuple(cfg["half"]), "T": None if cfg["T"] is None else tuple(cfg["T"]), "nb": [(tuple(e[0]), e[1]) + ((e[2],) if len(e) > 2 else ()) for e in cfg["nb"]]}
     if name not in P2.ALL_CONFIGS:
         P2.ALL_CONFIGS = P2.ALL_CONFIGS + [name]
     sim = P2.PnpSim(name)
