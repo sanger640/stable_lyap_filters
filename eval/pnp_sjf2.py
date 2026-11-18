@@ -118,7 +118,7 @@ THR = os.environ.get("JF_THR", "cbf")             # cbf: Q > (1 - gamma) V(s); z
 EDIT = os.environ.get("JF_EDIT", "adam")          # adam: 10 x 1 mm (inherited from Jenga); minnorm: smallest edit to the bar, CBF-QP closed form, iterated (user 2026-11-15); minnorm_ls: + halve the step until Q improves (<= 5 halvings)
 def _play_step_median():
     """the trust region's start radius, from the data (no hand-set mm): median per-command step of the moving commands in the play data"""
-    f = np.load(J.SDIR / "train.npz"); a = f["actions"][..., :3]; h = f["s0k"][:, :, J.NO * 13:J.NO * 13 + 3]
+    f = np.load(J.SDIR / "train.npz"); a = f["actions"][..., :3]; S0 = f["s0k"]; h = S0[:, :, S0.shape[-1] - 4:S0.shape[-1] - 1]   # hand target: the stored state's own layout (any PNP_NOBJ)
     st = np.linalg.norm(np.diff(np.concatenate([h[:, :, None], a], 2), axis=2), axis=-1)
     return float(np.median(st[st > 5e-4]))
 

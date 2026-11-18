@@ -155,7 +155,8 @@ class WarpPnpMulti(WarpPnp):
     BATCH = ("qpos0", "qpos_spring", "body_pos", "body_quat", "body_ipos", "body_iquat", "body_mass", "body_subtreemass", "body_inertia",
              "body_invweight0", "body_gravcomp", "dof_invweight0", "dof_armature", "dof_damping", "geom_size", "geom_aabb", "geom_rbound",
              "geom_pos", "geom_quat", "geom_friction", "geom_margin", "geom_gap", "geom_solref", "geom_solimp", "geom_solmix", "geom_rgba",
-             "jnt_pos", "jnt_axis", "site_pos", "site_quat", "actuator_acc0", "actuator_lengthrange")
+             "jnt_pos", "jnt_axis", "site_pos", "site_quat", "actuator_acc0", "actuator_lengthrange",
+             "cam_pos", "cam_quat", "cam_poscom0", "cam_pos0", "cam_mat0", "light_pos", "light_dir", "light_poscom0", "light_pos0", "light_dir0")
 
     def __init__(self, configs, xmls, nper, njmax=NJMAX, nconmax=NCONMAX):
         import mujoco

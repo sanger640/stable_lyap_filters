@@ -26,7 +26,7 @@ def static(config):
     """per object: half extents (m), shape one-hot (box, cylinder), exists -> (NOBJ, 6)"""
     c = P.CFG[config]; out = np.zeros((NOBJ, 6), np.float32); hx, hy, hz = c["half"]
     out[0] = [hx, hy, hz, c["shape"] == "box", c["shape"] == "cylinder", 1]
-    for n, nb in enumerate(P.nbs(config)):
+    for n, nb in enumerate(P.nbs(config)[:NOBJ - 1]):        # layouts with more neighbours than slots are only usable with a larger PNP_NOBJ
         nx, ny, nz = nb["half"]; out[1 + n] = [nx, ny, nz, nb["shape"] == "box", nb["shape"] == "cylinder", 1]
     return out
 
