@@ -4683,7 +4683,8 @@
    "request": "user: learn the safety signal without the task policy, from generic play",
    "change": "one change vs train_10_layouts: the critic's training start states come from generic play (eval/generic_play.py: random place 60% (beside a random neighbour 50%, near the far table edge 20%, free spot 30%), push into a random neighbour 25%, hover 15%; task noise and perception error; 22 chunks; tag playg, seeds 110000-110199 on F-O) instead of the task policy's play. Same layouts F-O, same trainer (multi model, GPU call, 26 envs per layout, 20000 updates). Inherited: the trust region's start radius D0 still comes from the task policy's play data (8.5 mm).",
    "test": "the critic in the default 2a filter on A-E, the 1000 fresh episodes; paired vs the task-play F-O critic (76 / 988; A, B, C, E 20; D 56), the A-E critic (32 / 988) and the policy (268 / 980)",
-   "pass": "(exploratory) A, B, C, E not clearly worse than 20; D compared with 56"
+   "pass": "(exploratory) A, B, C, E not clearly worse than 20; D compared with 56",
+   "result": "2026-11-18. 107 failures / 988 successes on A-E (rollouts/vary_fresh_L10g.jsonl); per layout A 12, B 9, C 4, D 55, E 27 (task-play F-O critic 3, 8, 2, 56, 7; policy 37, 49, 15, 60, 107). A, B, C, E: 52 vs 20 with task play (10 fixed, 42 caused, p 9e-6), vs the policy 158 fixed / 2 caused (208 -> 52). D unchanged (55 vs 56). Mechanism: the generic-play critic flags less (A 0.12 vs 0.20, E 0.12 vs 0.17 of checks) and calls more checks lost (A 2.4% vs 0.3%, E 3.1% vs 0.7%). Generic play ends with something knocked over in ~95% of episodes, so most start states come after a failure and few resemble careful lowering into a tight slot; its edge placements put the OBJECT near the edge, never a neighbour (D's risk)."
   }
  }
 }
