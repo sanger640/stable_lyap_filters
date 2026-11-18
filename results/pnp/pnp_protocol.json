@@ -4691,7 +4691,8 @@
    "request": "user: generic play v2",
    "change": "one change vs generic_play: each play episode ends at its first failure (definition v2), so training start states come from intact scenes (the decision that led to the failure is kept). Same primitives, seeds (110000-110199), layouts F-O, trainer. Fewer decisions in total (reported).",
    "test": "A-E, 1000 fresh episodes, paired vs generic play v1 (107 / 988; A, B, C, E 52), task play (76; 20) and the policy (268)",
-   "pass": "(exploratory) A, B, C, E failures between v1 (52) and task play (20) or better"
+   "pass": "(exploratory) A, B, C, E failures between v1 (52) and task play (20) or better",
+   "result": "2026-11-18. 70 failures / 992 successes on A-E (rollouts/vary_fresh_L10g2.jsonl): A 6, B 9, C 2, D 36, E 17. vs v1 (107): A, B, C, E 34 vs 52 (37 fixed, 19 caused, p 0.02), D 36 vs 55 (20 / 1, p 2e-5). vs task play (76): A, B, C, E 34 vs 20 (14 / 28, p 0.04), D 36 vs 56 (23 / 3, p 9e-5); successes 992 vs 988. vs policy: 176 / 2 (A, B, C, E), 25 / 1 (D). Fewer, intact start states (1337-2003 decisions per layout vs ~4400). Flag rates back near task play (A 0.22, E 0.17); lost checks lower than v1."
   }
  }
 }
