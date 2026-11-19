@@ -200,6 +200,10 @@ def step_all(envs, cm):
     for k, e in enumerate(envs):
         e.launch(cm[off[k]:off[k + 1]].reshape(-1, cm.shape[2], 4))
     torch.cuda.synchronize()
+    for e in envs:                                      # guard (user 2026-11-18): a full constraint buffer silently drops contacts -> stop
+        mx = int(e.sim.d.nefc.numpy().max())
+        if mx >= e.sim.njmax:
+            raise FloatingPointError(f"constraint buffer full in {getattr(e, 'configs', getattr(e, 'config', '?'))}: nefc {mx} >= njmax {e.sim.njmax}; raise WARP_NJMAX")
     X2, EV = [], []
     for e in envs:
         if FAILV2:                                   # option A: a scored failure present now that was not at the rollout start

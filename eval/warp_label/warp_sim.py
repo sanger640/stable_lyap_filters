@@ -13,7 +13,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path[:0] = [str(ROOT / "eval"), str(ROOT / "src")]
 DP_PYTHON = os.environ.get("DP_PYTHON", "/home/corey/wksp/dp_venv/bin/python")
-NJMAX, NCONMAX = int(os.environ.get("WARP_NJMAX", 320)), int(os.environ.get("WARP_NCONMAX", 96))
+NJMAX, NCONMAX = int(os.environ.get("WARP_NJMAX", 1024)), int(os.environ.get("WARP_NCONMAX", 256))   # per world; 320 / 96 overflowed in clutter
+                                                        # (dropped contacts -> blow-ups -> NaN critic, root-caused 2026-11-18); 1024 / 256: 0 overflows
 
 
 def scene_xmls(padded=0, dual=False):
