@@ -4710,7 +4710,29 @@
    "request": "user: quick diagnostic, skip-when-lost off on the sweep critics",
    "change": "evaluation only, no retraining: the N=30 and N=100 sweep critics (_C30b, _C100b) in the default 2a filter with JF_SKIP_LOST unset, so a lost verdict (V < 0) no longer returns the move unedited: the usual check (Q vs 0.9 V) runs, and flagged moves are imagined and edited as usual",
    "test": "A-E and clutter t0-t4 (1000 episodes each, seeds 140000+), paired vs the same critics with skip-when-lost (A-E 155 / 202; clutter 224 / 195) and vs N=10 (97; 119)",
-   "reading": "if most of the N=30 / N=100 deficit disappears, the pessimistic 'lost' verdict is the mechanism and 'imagine when lost' is the fix to build"
+   "reading": "if most of the N=30 / N=100 deficit disappears, the pessimistic 'lost' verdict is the mechanism and 'imagine when lost' is the fix to build",
+   "result": {
+    "date": "2026-11-20",
+    "failures_v2": {
+     "A-E": {
+      "C30b": "155 -> 130 (31 fixed, 6 caused, p 4e-5)",
+      "C100b": "202 -> 170 (37 fixed, 5 caused, p 4e-7)",
+      "vs_C10b_97": "still worse (p 0.001 / 4e-10)"
+     },
+     "clutter": {
+      "C30b": "224 -> 124 (103 fixed, 3 caused, p 5e-27)",
+      "C100b": "195 -> 110 (100 fixed, 15 caused, p 1e-16)",
+      "vs_C10b_119": "ties (p 0.65 / 0.44)"
+     }
+    },
+    "successes": {
+     "A-E": "986 -> 975, 983 -> 973",
+     "clutter": "950 -> 930, 944 -> 959"
+    },
+    "mechanism": "skipping lost states was the whole clutter deficit and the D deficit on A-E (D 59 -> 37, 60 -> 33); E stays (74 -> 72, 87 -> 84): larger-N critics do not flag E failures (10 of 72 failing E episodes edited vs 23 of 33 for N=10), a missed detection, not a lost verdict",
+    "cost": "wall time 2-5x (more checks edited)",
+    "sources": "results/pnp/vary/state/rollouts/vary_{fresh,clut}_C{30,100}b_nosl.jsonl"
+   }
   }
  }
 }
