@@ -61,7 +61,7 @@ def main(dst, runs):
     import mujoco
     from PIL import Image, ImageDraw, ImageFont
     dst.mkdir(parents=True, exist_ok=True); f1, f2, f3 = (ImageFont.truetype(PV.FONT, s) for s in (17, 13, 15))
-    M = J.Monitor(); info = {}; roll = {(r["config"], r["ep"]): r for r in map(json.loads, (J.C1.ROLL / f"vary_{V2.TAG}_smoke.jsonl").read_text().splitlines())}
+    M = J.Monitor(); info = {}; rf = J.C1.ROLL / os.environ.get("VID_ROLL", f"vary_{V2.TAG}_smoke.jsonl"); roll = {(r["config"], r["ep"]): r for r in map(json.loads, rf.read_text().splitlines())} if rf.exists() else {}
     for spec in runs:
         config, seed = spec.split(":"); seed = int(seed)
         sim = W.cpu_sim(config); A, oa = record(config, seed, None); B, ob = record(config, seed, M)
