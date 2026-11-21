@@ -4740,6 +4740,22 @@
    "change": "JF_SKIP_LOST removed from scripts/best_filter_env.sh; lost verdicts are checked, imagined and edited like any other",
    "test": "1000 fresh episodes (seeds 140000-140199 x A-E), default critic, paired vs vary_fresh_tr2 (32 / 988 with skip)",
    "reading": "new reference number for the default; expected tie (16 Nov no-skip test on the older chain: 72 vs 72)"
+  },
+  "rss_headline_critic": {
+   "decided": "2026-11-20",
+   "by": "user",
+   "choice": "N=100 generic-play clutter critic (_C100b), default filter without skip-when-lost; report the 10 / 30 / 100 scaling curve and the E mechanism honestly"
+  },
+  "bc_policy": {
+   "registered": "2026-11-20",
+   "request": "user: start BC",
+   "step1": "demos: scripted expert, A-E + t0-t4, 300 episodes each, seeds 500000+, deployment noise; everything stored (eval/bc_collect.py -> results/pnp/bc/demos_v1.npz)",
+   "step2": "policy inputs / outputs / architecture to be OK'd by the user before training"
+  },
+  "e_diagnosis": {
+   "date": "2026-11-20",
+   "finding": "on the 55 E episodes failing only under C100 (no skip): C100 flags the lowering later (first imagination-confirmed flag at check 1-2 vs 0 for C10; Q/V at the first lowering check 0.966 vs 0.876, bar 0.9), and by then the trust region is stuck at 8 of 8 copies wrong in 33 of 51 (C10: 3 of 53); edited 17 vs 50. All 55 are neighbour topples.",
+   "confound": "the sweep held total training episodes fixed: per-layout episodes 200 / 67 / 20 for N = 10 / 30 / 100"
   }
  }
 }
