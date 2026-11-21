@@ -4750,12 +4750,27 @@
    "registered": "2026-11-20",
    "request": "user: start BC",
    "step1": "demos: scripted expert, A-E + t0-t4, 300 episodes each, seeds 500000+, deployment noise; everything stored (eval/bc_collect.py -> results/pnp/bc/demos_v1.npz)",
-   "step2": "policy inputs / outputs / architecture to be OK'd by the user before training"
+   "step2": "policy inputs / outputs / architecture to be OK'd by the user before training",
+   "design_ok": {
+    "date": "2026-11-20",
+    "input": "privileged state (sdata.state, 8 slots)",
+    "output": "16 commands (xyz target + gripper), first 8 executed, + done flag",
+    "model": "MLP chunk predictor; diffusion only if it fails the gate",
+    "data": "successful demos, all 10 layouts",
+    "gate": ">=70% policy-alone success on 50 gate episodes per layout (seeds 900000+)"
+   }
   },
   "e_diagnosis": {
    "date": "2026-11-20",
    "finding": "on the 55 E episodes failing only under C100 (no skip): C100 flags the lowering later (first imagination-confirmed flag at check 1-2 vs 0 for C10; Q/V at the first lowering check 0.966 vs 0.876, bar 0.9), and by then the trust region is stuck at 8 of 8 copies wrong in 33 of 51 (C10: 3 of 53); edited 17 vs 50. All 55 are neighbour topples.",
    "confound": "the sweep held total training episodes fixed: per-layout episodes 200 / 67 / 20 for N = 10 / 30 / 100"
+  },
+  "c100_per_layout_data": {
+   "registered": "2026-11-20",
+   "request": "user: retrain the 100-layout critic with more episodes per layout",
+   "change": "N=100 critic with N=10's per-layout data: 200 generic-play v2 episodes per layout (playg2_c100e, seeds 110000+) and 26 training envs per layout (sweep: 20 and 3); same 20k updates; fallback on GPU out-of-memory: 13 envs x 40k updates",
+   "test": "A-E and clutter t0-t4, 1000 episodes each (seeds 140000+), default filter (no skip-when-lost); paired vs C100b no-skip (A-E 170, clutter 110) and vs C10b no-skip (running)",
+   "reading": "if E failures drop toward the N=10 level (33) and the lowering flag comes earlier, per-layout data was the cause of the E miss; if not, the critic's capacity / input is the next suspect"
   }
  }
 }
