@@ -4834,8 +4834,23 @@
     "change": "from _C100f: 10x updates (200k) and 10x replay buffer (4M, new JF_BUFFER option, default unchanged), so each layout gets the 10-layout critic's transitions, buffer share and gradient steps; start states playg2_c100e (200 per layout); 3 envs per layout (GPU limit)",
     "note": "gamma schedule reaches its end by ~20k either way; alpha is auto-tuned (unchanged); checkpoints at 20k / 50k / 100k saved",
     "test": "default filter (no skip), A-E and clutter fresh seeds, paired vs vary_*_C100f and vary_*_C10b_nosl",
-    "reading": "E falls toward 32 -> per-layout data volume was the cause and the 100-layout critic needs ~N x the training; no change -> the cause is the layout mix itself, not data volume"
+    "reading": "E falls toward 32 -> per-layout data volume was the cause and the 100-layout critic needs ~N x the training; no change -> the cause is the layout mix itself, not data volume",
+    "result": {
+     "date": "2026-11-22",
+     "A-E": "64 / 979 (vs _C100f 156: 113 fixed, 21 caused, p 2e-16; vs 10 layouts 96: 64 / 32, p 0.001; vs policy 268: 213 / 9)",
+     "E": "70 -> 17 (10 layouts 32)",
+     "clutter": "79 / 953 (vs _C100f 91, p 0.2; vs 10 layouts 114: 70 / 35, p 8e-4; vs policy 262: 183 / 0)",
+     "vs_default_A-E_critic": "64 vs 29 (D 2 -> 32 is most of the gap)",
+     "reading": "per-layout training volume was the cause of the E miss; trained proportionally, 100 layouts beats 10 on both sets",
+     "caveat": "the 10-layout critic had 20k updates; more training alone may help it too -> a matched-compute 10-layout control (200k updates) is needed before claiming more layouts beat fewer",
+     "training": "24 non-finite transitions dropped of ~10M (guard), 10.4 h"
+    }
    }
+  },
+  "c100g_followups": {
+   "registered": "2026-11-22",
+   "eval_only": "(1) BC + filter with _C100g on the fresh seeds (A-E, clutter), paired vs BC alone and vs _C100b; (2) training-length curve: _C100g checkpoints at 20k / 50k / 100k updates on A-E",
+   "script": "scripts/run_c100g_followups.sh"
   }
  }
 }
