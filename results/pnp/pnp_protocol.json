@@ -4732,6 +4732,13 @@
     "mechanism": "skipping lost states was the whole clutter deficit and the D deficit on A-E (D 59 -> 37, 60 -> 33); E stays (74 -> 72, 87 -> 84): larger-N critics do not flag E failures (10 of 72 failing E episodes edited vs 23 of 33 for N=10), a missed detection, not a lost verdict",
     "cost": "wall time 2-5x (more checks edited)",
     "sources": "results/pnp/vary/state/rollouts/vary_{fresh,clut}_C{30,100}b_nosl.jsonl"
+   },
+   "c10_result": {
+    "date": "2026-11-21",
+    "A-E": "96 / 989 (with skip 97 / 989)",
+    "clutter": "114 / 958 (with skip 119 / 954)",
+    "curve_A-E": "10: 96, 30: 130, 100: 170",
+    "curve_clutter": "10: 114, 30: 124, 100: 110"
    }
   },
   "default_no_skip_lost": {
@@ -4794,7 +4801,12 @@
    "request": "user: retrain the 100-layout critic with more episodes per layout",
    "change": "N=100 critic with N=10's per-layout data: 200 generic-play v2 episodes per layout (playg2_c100e, seeds 110000+) and 26 training envs per layout (sweep: 20 and 3); same 20k updates; fallback on GPU out-of-memory: 13 envs x 40k updates",
    "test": "A-E and clutter t0-t4, 1000 episodes each (seeds 140000+), default filter (no skip-when-lost); paired vs C100b no-skip (A-E 170, clutter 110) and vs C10b no-skip (running)",
-   "reading": "if E failures drop toward the N=10 level (33) and the lowering flag comes earlier, per-layout data was the cause of the E miss; if not, the critic's capacity / input is the next suspect"
+   "reading": "if E failures drop toward the N=10 level (33) and the lowering flag comes earlier, per-layout data was the cause of the E miss; if not, the critic's capacity / input is the next suspect",
+   "attempt_1": {
+    "date": "2026-11-21",
+    "result": "GPU out of memory at 26 and at 13 envs per layout (20800 / 10400 worlds; sweep runs used 2080-2400); play recording playg2_c100e (200 per layout) done; no critic trained",
+    "next": "redesign needs the user's OK"
+   }
   }
  }
 }
