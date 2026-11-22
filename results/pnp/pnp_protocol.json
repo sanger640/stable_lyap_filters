@@ -4879,7 +4879,12 @@
    "user": "run the 10-layout control tonight",
    "change": "_C10b's recipe (10 layouts, 26 envs per layout, playg2_c10) with _C100g's training length: 200k updates, 4M buffer, checkpoints 20k / 50k / 100k -> _C10g",
    "test": "default filter (no skip), A-E and clutter fresh seeds, paired vs _C100g (64 / 79) and _C10b_nosl (96 / 114)",
-   "reading": "_C100g still better on both -> more layouts help at equal compute; tie or _C10g better -> the gain was training length, report scaling honestly"
+   "reading": "_C100g still better on both -> more layouts help at equal compute; tie or _C10g better -> the gain was training length, report scaling honestly",
+   "attempt_1_crash": {
+    "date": "2026-11-22",
+    "what": "training crashed at ~1k updates: CUDA illegal memory access in the simulator step (first ever), while a video render (pnp_ibe_vids, GPU) ran on the same GPU",
+    "action": "re-run unchanged, alone on the GPU, after the boundary-restart run and before the smooth-edit evaluations (scripts/run_resume_1122.sh)"
+   }
   },
   "boundary_restarts": {
    "registered": "2026-11-22",
