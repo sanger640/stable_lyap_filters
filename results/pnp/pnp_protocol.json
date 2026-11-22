@@ -4863,6 +4863,22 @@
    "change": "_C10b's recipe (10 layouts, 26 envs per layout, playg2_c10) with _C100g's training length: 200k updates, 4M buffer, checkpoints 20k / 50k / 100k -> _C10g",
    "test": "default filter (no skip), A-E and clutter fresh seeds, paired vs _C100g (64 / 79) and _C10b_nosl (96 / 114)",
    "reading": "_C100g still better on both -> more layouts help at equal compute; tie or _C10g better -> the gain was training length, report scaling honestly"
+  },
+  "boundary_restarts": {
+   "registered": "2026-11-22",
+   "user": "go with the in-training version (of boundary-seeking play)",
+   "idea": "user 2026-11-22: unsafe boundaries = the separatrix between basins (stable manifold of the saddle); children find them in play. States where the 8 noisy copies of a training step split (some but not all fail) lie next to it; found for free during training",
+   "change": "eval/warp_label/sac_sim2_bs.py (copy of sac_sim2.py; identical with both shares 0): JF_BS_RESTART=0.3 (30% of rollout starts restart from a stored split state of the same slot, archive 64 per slot) and JF_BS_REPLAY=0.3 (30% of each SAC batch from replay rows whose step split the copies)",
+   "run": "_C100bs: otherwise exactly _C100f (100 clutter layouts, playg2_c100e starts, 3 envs per layout, 20k updates, 400k buffer)",
+   "test": "default filter (no skip), A-E and clutter fresh seeds, paired vs _C100f (156 / 91) and _C100g (64 / 79, 200k updates); plus Fig. A (eval/sep_phase.py): mean |domega| of V = 0 vs the separatrix (_C100g 1.06 rad/s) and share of back-topple cells flagged (_C100g 1 %)",
+   "reading": "beats _C100f on both sets -> boundary restarts help at equal compute; near _C100g -> they replace most of the 10x training (adopt for future runs); no gain -> try the play-time recorder or drop",
+   "order": "after the 10-layout control (_C10g)",
+   "smoke": {
+    "date": "2026-11-22",
+    "run": "10 layouts, 3 envs per layout, 2k updates (results/pnp/bs/smoke.log)",
+    "result": "runs; split steps are rare: 0.3-0.5% of steps (vs 32% of steps with any failure, mostly all 8 copies); 62 split rows in the buffer at 2k updates; restart share 10-15% (limited by slots with a non-empty archive)",
+    "risk": "30% of each batch from ~1% of rows = ~30x oversampling of few rows; kept as registered, watch critic loss / split_rows_in_buffer"
+   }
   }
  }
 }
