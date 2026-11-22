@@ -4932,6 +4932,28 @@
     "reproduction": "no flags: E 140015, D 140003, B 140001 identical to vary_fresh_C100g (outcome and total edit mm)",
     "A+B_3_episodes": "max command jump E 25 -> 13 mm, B 70 -> 18 mm, D 115 -> 213 mm (D: more edits, but neighbour now safe); anecdotal only"
    }
+  },
+  "rss_batch": {
+   "registered": "2026-11-22",
+   "user": "go ahead with the RSS plan; use the cluster (approved ~20-25 H100-h equivalent; run on Nibi CPU nodes instead because the GPU queue start was ~32 h away)",
+   "code": "eval/pnp_rss.py (wrapper, pnp_ibe unchanged; no RSS_* = headline filter exactly), cluster/pnp_rss.sbatch",
+   "critic": "_C100g (headline, 200k updates); reference arm re-run on the cluster (paired comparisons only within the cluster batch: GPU vs CPU numerics differ slightly; local CPU check 5 / 5 episodes same outcomes and edits, one edit size differs)",
+   "episodes": "fresh seeds 140000-140199 x A-E (1000) and x clutter t0-t4 (1000), same as all v2 results",
+   "arms": {
+    "ref": "headline filter",
+    "imperfect_imagination": "only the 8 imagined copies are wrong: friction x0.5, x2; picked object + neighbour mass x0.5, x2; height x0.8, x1.2 (footprint unchanged: a size change would make flush neighbours overlap; deviation from 'size +-20%'); object xy noise sigma 1 cm, 2 cm per copy (draws making > 1 mm penetration rejected, up to 10 tries); timestep x4 (cheap simulator)",
+    "baselines": "critic only (check + Adam edit, no imagination); always simulate (critic gate removed); Sim2CBF-style shield (no critic; copies run candidate then retract to the start pose 2 cm / command, hold; blends beta 1 / .75 / .5 / .25 / 0, largest beta with no copy failing, beta 0 = retract)",
+    "aggregation": "edit trigger at the first check: any >= 1 of 8 (default), majority >= 4, split 1-7 (irreversible fragility only)",
+    "compute": "copies 2, 4, 16 (8 = ref); every check logs n_roll (copy rollouts) and roll_ms"
+   },
+   "tests": "paired v2 failures (fixed / caused, binomial) and successes vs ref on both sets; imperfect imagination: failures vs mismatch curve, vs policy alone (268 / 262) and critic only; compute: failures vs mean rollouts per episode",
+   "readings": {
+    "imperfect_imagination": "failures stay well below critic only under every mismatch -> rough imagination suffices (headline claim); a mismatch that pushes failures to critic-only level marks the limit",
+    "always_simulate": "same failures as ref with many more rollouts -> the critic's gate saves compute at no safety cost; fewer failures -> report the trade-off honestly",
+    "fallback": "expected safe but fewer successes (retract stops progress); if it beats ref on both, our edit-the-policy design is not justified",
+    "aggregation": "split worse than any -> the separatrix is an interpretation, not the decision rule; split equal -> fragility suffices",
+    "compute": "failures vs copies curve for the compute-safety figure"
+   }
   }
  }
 }
