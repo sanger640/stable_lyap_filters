@@ -4900,6 +4900,16 @@
     "run": "10 layouts, 3 envs per layout, 2k updates (results/pnp/bs/smoke.log)",
     "result": "runs; split steps are rare: 0.3-0.5% of steps (vs 32% of steps with any failure, mostly all 8 copies); 62 split rows in the buffer at 2k updates; restart share 10-15% (limited by slots with a non-empty archive)",
     "risk": "30% of each batch from ~1% of rows = ~30x oversampling of few rows; kept as registered, watch critic loss / split_rows_in_buffer"
+   },
+   "result": {
+    "date": "2026-11-22",
+    "A-E": "89 / 995 vs _C100f 156 / 973 (102 fixed, 35 caused, p 9e-9); vs _C100g 64 / 979 (42 / 67, p 0.02, worse); vs the same-length 4M-buffer checkpoint _C100g_u20000 54 (31 / 66, p 5e-4, worse); E 39 (C100f 70, C100g 17), D 28",
+    "clutter": "105 / 965 vs _C100f 91 / 960 (40 / 54, p 0.18, n.s. worse); vs _C100g 79 (36 / 62, p 0.01, worse); t3 43 -> 60",
+    "successes": "995 on A-E is the highest of any filter so far (policy alone 980)",
+    "fig_A": "_C100bs AUROC(-V) 0.72 (C100g 0.84); V = 0 line 2.36 rad/s above the separatrix (C100g 1.06), i.e. optimistic; flag TPR 0.34, FPR 0.00; back-topple side flagged 0 %",
+    "training": "split steps 0.4-0.45 % of steps, restart share reached 24 %, ~1.6-1.8k split rows in the 400k buffer; unsafe share of recent steps 0.46-0.52 (C100f 0.38)",
+    "reading": "registered rule 'beats _C100f on both sets' not met: clear gain on A-E, none on clutter; far from _C100g and worse than simply keeping all transitions (4M buffer) at the same 20k updates -> not adopted as is. Per the registration: try the play-time recorder or drop",
+    "caveat": "fair Fig. A comparator _C100f has no phase-portrait run (GPU busy); restarts were tested only with the small 400k buffer"
    }
   },
   "smooth_edits": {

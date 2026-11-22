@@ -25,7 +25,7 @@ COPIES, HOLD_CMDS = 8, 20
 SUB = 5
 D_THETA, D_OMEGA = 0.3, 0.05
 G = 9.81
-SUFFIXES = ["_C100g", "_C10b"]
+SUFFIXES = os.environ.get("SEP_SUFFIXES", "_C100g,_C10b").split(",")  # SEP_SUFFIXES (2026-11-22): add _C100bs etc.
 
 
 def _mods():
@@ -221,7 +221,7 @@ def plot():
     (OUT / "summary.json").write_text(json.dumps(summ, indent=1))
 
     cmap = LinearSegmentedColormap.from_list("blue_seq", ["#ffffff", "#cde2fb", "#86b6ef", "#3987e5", "#1c5cab", "#0d366b"])
-    critic_col, names = "#e8710a", {"_C100g": "100-layout critic (headline, _C100g)", "_C10b": "10-layout critic (_C10b)"}
+    critic_col, names = "#e8710a", {"_C100g": "100-layout critic (headline, _C100g)", "_C10b": "10-layout critic (_C10b)", "_C100bs": "100 layouts + boundary restarts, 20k (_C100bs)"}
     n = max(1, len(crits)); fig, axes = plt.subplots(1, n, figsize=(5.2 * n + 0.8, 4.6), sharey=True, squeeze=False)
     for ax, (s, C) in zip(axes[0], crits or [(None, None)]):
         dt, dw = THETA[1] - THETA[0], OMEGA[1] - OMEGA[0]
