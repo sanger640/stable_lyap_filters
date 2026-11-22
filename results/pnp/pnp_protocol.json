@@ -4759,7 +4759,12 @@
   "rss_headline_critic": {
    "decided": "2026-11-20",
    "by": "user",
-   "choice": "N=100 generic-play clutter critic (_C100b), default filter without skip-when-lost; report the 10 / 30 / 100 scaling curve and the E mechanism honestly"
+   "choice": "N=100 generic-play clutter critic (_C100b), default filter without skip-when-lost; report the 10 / 30 / 100 scaling curve and the E mechanism honestly",
+   "update_2026_11_22": {
+    "user": "yes (2026-11-22)",
+    "critic": "_C100g: 100 generated clutter layouts, generic play v2 (200 per layout), 200k updates, 4M buffer, no skip",
+    "replaces": "_C100b (20k updates)"
+   }
   },
   "bc_policy": {
    "registered": "2026-11-20",
@@ -4851,6 +4856,13 @@
    "registered": "2026-11-22",
    "eval_only": "(1) BC + filter with _C100g on the fresh seeds (A-E, clutter), paired vs BC alone and vs _C100b; (2) training-length curve: _C100g checkpoints at 20k / 50k / 100k updates on A-E",
    "script": "scripts/run_c100g_followups.sh"
+  },
+  "c10_matched_compute": {
+   "registered": "2026-11-22",
+   "user": "run the 10-layout control tonight",
+   "change": "_C10b's recipe (10 layouts, 26 envs per layout, playg2_c10) with _C100g's training length: 200k updates, 4M buffer, checkpoints 20k / 50k / 100k -> _C10g",
+   "test": "default filter (no skip), A-E and clutter fresh seeds, paired vs _C100g (64 / 79) and _C10b_nosl (96 / 114)",
+   "reading": "_C100g still better on both -> more layouts help at equal compute; tie or _C10g better -> the gain was training length, report scaling honestly"
   }
  }
 }
