@@ -4879,6 +4879,22 @@
     "result": "runs; split steps are rare: 0.3-0.5% of steps (vs 32% of steps with any failure, mostly all 8 copies); 62 split rows in the buffer at 2k updates; restart share 10-15% (limited by slots with a non-empty archive)",
     "risk": "30% of each batch from ~1% of rows = ~30x oversampling of few rows; kept as registered, watch critic loss / split_rows_in_buffer"
    }
+  },
+  "smooth_edits": {
+   "registered": "2026-11-22",
+   "user": "why are the filter edits so jerky? -> yes do measurement, queue A then B",
+   "diagnosis": "headline edits: clutter median 34 mm, p90 114 mm, max 211 mm (A-E 13 / 58 / 206) applied to the next 2 commands (0.2 s), then the policy's plan resumes (snap back); the trust region keeps the edit with the fewest copies wrong, growing the radius 8.5 -> 136 mm on plateaus",
+   "measurement": "eval/pnp_smooth.py (wraps pnp_ibe; identical outcomes with no flag, checked on 3 episodes): per episode max command jump (mm per 0.1 s), peak hand speed, peak hand acceleration, RMS jerk, path length; headline and policy alone, fresh seeds A-E + clutter",
+   "A": "JF_SMOOTH_A: the smallest tried edit whose imagined copies-wrong is <= max(best, 1)",
+   "B": "JF_SMOOTH_B on top of A: the last edited command's offset is carried through the rest of the chunk, fading linearly to zero",
+   "test": "paired vs the headline (sm_*_chunk) on failures (v2) and successes; smoothness: median and p90 of max command jump and RMS jerk",
+   "reading": "adopt a step if it cuts the p90 command jump / jerk clearly without causing significantly more failures (paired binomial p < 0.05) or losing > 1 pt successes",
+   "order": "after the boundary-restart run",
+   "smoke": {
+    "date": "2026-11-22",
+    "reproduction": "no flags: E 140015, D 140003, B 140001 identical to vary_fresh_C100g (outcome and total edit mm)",
+    "A+B_3_episodes": "max command jump E 25 -> 13 mm, B 70 -> 18 mm, D 115 -> 213 mm (D: more edits, but neighbour now safe); anecdotal only"
+   }
   }
  }
 }
