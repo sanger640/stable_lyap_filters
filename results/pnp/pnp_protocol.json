@@ -4855,7 +4855,24 @@
   "c100g_followups": {
    "registered": "2026-11-22",
    "eval_only": "(1) BC + filter with _C100g on the fresh seeds (A-E, clutter), paired vs BC alone and vs _C100b; (2) training-length curve: _C100g checkpoints at 20k / 50k / 100k updates on A-E",
-   "script": "scripts/run_c100g_followups.sh"
+   "script": "scripts/run_c100g_followups.sh",
+   "result": {
+    "date": "2026-11-22",
+    "bc_filter": {
+     "A-E": "BC alone 179 -> 20 with _C100g (166 fixed, 7 caused, p 1e-40), successes 990 -> 990; vs _C100b 91 -> 20 (82 / 11, p 1e-14), D 2 -> 7",
+     "clutter": "BC alone 250 -> 44 (208 / 2, p 3e-59), successes 936 -> 945; vs _C100b 96 -> 44 (62 / 10, p 3e-10); t0 19 -> 22 not helped",
+     "note": "failures are v2 recomputed from the rollouts (the log's fail field shows 20 / 40)"
+    },
+    "training_curve_A-E": {
+     "u20000": "54 / 977 (E 4, D 34)",
+     "u50000": "48 / 982 (E 3, D 37)",
+     "u100000": "26 / 982 (E 3, D 18)",
+     "u200000_final": "64 / 979 (E 17, D 32); vs u100000: 17 fixed, 55 caused, p 8e-6",
+     "vs_C100f": "_C100f (20k updates, 400k buffer, same play data and gamma schedule) 156 -> u20000 54 (120 / 18, p 1e-19)"
+    },
+    "reading": "(a) the full E test's gain came mostly from the 10x replay buffer, not the 10x updates: at the same 20k updates the 4M buffer already gives 54 vs 156. (b) training past 100k made E worse again (3 -> 17); the curve is not monotone. (c) BC + _C100g is the strongest policy-transfer result so far",
+    "caveat": "100k was picked after seeing these seeds -> any claim for it needs fresh seeds; checkpoint-to-checkpoint noise of one run is unknown; clutter not evaluated for checkpoints"
+   }
   },
   "c10_matched_compute": {
    "registered": "2026-11-22",
