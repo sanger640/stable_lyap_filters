@@ -4789,6 +4789,14 @@
     "primary": "filter fixes more BC failures than it causes (paired binomial) on A-E and on clutter, successes within 1 pt",
     "secondary": "compare to the same filter on the scripted expert (vary_fresh_C100b_nosl, vary_clut_C100b_nosl) as the zero-shot policy-transfer figure",
     "script": "scripts/run_bc_filter.sh (after scripts/run_resume_1121.sh)"
+   },
+   "step3_result": {
+    "date": "2026-11-21",
+    "A-E": "BC alone 179 / 990 -> filter 91 / 995 (89 fixed, 1 caused, p 1.5e-25)",
+    "clutter": "250 / 936 -> 96 / 959 (155 fixed, 1 caused, p 3e-45)",
+    "per_layout_v2": "A 8->3, B 38->17, C 11->3, D 25->2, E 97->66; t0 21->19, t1 21->7, t2 37->20, t3 163->48, t4 8->2",
+    "verdict": "PASS: fixes far more than it causes on both sets, successes up (+5, +23)",
+    "compare_expert": "same filter on the scripted expert, A-E 268 -> 170 (102 / 4)"
    }
   },
   "e_diagnosis": {
@@ -4806,6 +4814,13 @@
     "date": "2026-11-21",
     "result": "GPU out of memory at 26 and at 13 envs per layout (20800 / 10400 worlds; sweep runs used 2080-2400); play recording playg2_c100e (200 per layout) done; no critic trained",
     "next": "redesign needs the user's OK"
+   },
+   "attempt_2_cheap": {
+    "registered": "2026-11-21",
+    "user": "cheap first, full if needed",
+    "change": "ONLY the play data per layout: start states from playg2_c100e (200 play episodes per layout) instead of playg2_c100 (20); training otherwise identical to _C100b (SIM_ENVS 3, 20k updates, buffer 400k) -> _C100f",
+    "test": "default filter (no skip), A-E and clutter fresh seeds, paired vs vary_{fresh,clut}_C100b_nosl",
+    "reading": "E failures fall toward the 10-layout level (32) -> start-state diversity per layout was the cause; no change -> run the full test (3 envs per layout, 200k updates, 4M buffer, ~8-9 h overnight)"
    }
   }
  }
