@@ -333,7 +333,8 @@ def train():
                             v.zero_()
         G["g"] = g
     snip = torch.as_tensor(np.stack([la.noise_for(np.load(um.BENCH)["snippets"], j)[:LM] for j in range(64)]) * W.NOISE, dtype=torch.float32, device=dev)
-    cap, batch = 400_000, 512; buf = {k: torch.zeros(cap, J.SD.DIM, device=dev) for k in ("x", "x2")}
+    # JF_BUFFER (user 2026-11-21, full E test): replay size, default 400k as before
+    cap, batch = int(os.environ.get("JF_BUFFER", 400_000)), 512; buf = {k: torch.zeros(cap, J.SD.DIM, device=dev) for k in ("x", "x2")}
     buf.update(c=torch.zeros(cap, dtype=torch.long, device=dev), d=torch.zeros(cap, DD, device=dev), l=torch.zeros(cap, device=dev), done=torch.zeros(cap, dtype=torch.bool, device=dev))
     cvec = torch.as_tensor(np.concatenate([e.cvec_np if MULTI else np.full(ENVS, e.ci) for e in envs]), device=dev); n, ptr, upd, log = 0, 0, 0, []; t0 = time.time(); sim_s = 0.0; ev_hist = []
     while upd < J.UPDATES:

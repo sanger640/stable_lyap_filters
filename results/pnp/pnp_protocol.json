@@ -4820,7 +4820,21 @@
     "user": "cheap first, full if needed",
     "change": "ONLY the play data per layout: start states from playg2_c100e (200 play episodes per layout) instead of playg2_c100 (20); training otherwise identical to _C100b (SIM_ENVS 3, 20k updates, buffer 400k) -> _C100f",
     "test": "default filter (no skip), A-E and clutter fresh seeds, paired vs vary_{fresh,clut}_C100b_nosl",
-    "reading": "E failures fall toward the 10-layout level (32) -> start-state diversity per layout was the cause; no change -> run the full test (3 envs per layout, 200k updates, 4M buffer, ~8-9 h overnight)"
+    "reading": "E failures fall toward the 10-layout level (32) -> start-state diversity per layout was the cause; no change -> run the full test (3 envs per layout, 200k updates, 4M buffer, ~8-9 h overnight)",
+    "result": {
+     "date": "2026-11-21",
+     "A-E": "170 -> 156 (51 fixed, 37 caused, p 0.17), successes 973 -> 973; E 84 -> 70, D 33 -> 40",
+     "clutter": "110 -> 91 (48 / 29, p 0.04), successes 959 -> 960; vs 10 layouts 114 -> 91 (p 0.02)",
+     "reading": "E moves a little, far from 32 -> run the full test (pre-registered)"
+    }
+   },
+   "attempt_3_full": {
+    "registered": "2026-11-21",
+    "user": "cheap first, full if needed (approved)",
+    "change": "from _C100f: 10x updates (200k) and 10x replay buffer (4M, new JF_BUFFER option, default unchanged), so each layout gets the 10-layout critic's transitions, buffer share and gradient steps; start states playg2_c100e (200 per layout); 3 envs per layout (GPU limit)",
+    "note": "gamma schedule reaches its end by ~20k either way; alpha is auto-tuned (unchanged); checkpoints at 20k / 50k / 100k saved",
+    "test": "default filter (no skip), A-E and clutter fresh seeds, paired vs vary_*_C100f and vary_*_C10b_nosl",
+    "reading": "E falls toward 32 -> per-layout data volume was the cause and the 100-layout critic needs ~N x the training; no change -> the cause is the layout mix itself, not data volume"
    }
   }
  }
