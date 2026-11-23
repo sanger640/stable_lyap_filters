@@ -5152,7 +5152,19 @@
    "unchanged": "discounted reachability target y = gamma min(l, V(next)) + (1 - gamma) l; the copy the target critic rates worst continues; filter (gate Q > 0.9 V, imagination, trust region)",
    "recipe": "_C10g's (10 clutter layouts c000-c009, playg2_c10, 26 envs per layout, 4M buffer) with 100k updates (C10g plateaus from 50k), checkpoint 50k -> _C10fr",
    "tests": "A-E and clutter fresh seeds 140000+ and the 50 held-out layouts (20 seeds), Nibi CPU, paired vs the cluster _C10g runs (rss_*_c10g, ho_C10g); Fig. A error map for _C10fr",
-   "rule": "adopt if fewer v2 failures on at least one set and no worse on the others (paired p < 0.05) without losing > 1 pt successes"
+   "rule": "adopt if fewer v2 failures on at least one set and no worse on the others (paired p < 0.05) without losing > 1 pt successes",
+   "result": {
+    "date": "2026-11-23",
+    "fail_v2 / success (C10fr vs C10g, paired, 1000 each)": {
+     "A-E": "36 / 994 vs 39 / 989 (31 fixed, 28 caused, p 0.79)",
+     "clutter": "79 / 972 vs 84 / 974 (36 / 31, p 0.63)",
+     "held-out": "49 / 967 vs 58 / 955 (20 / 11, p 0.15)"
+    },
+    "verdict": "not adopted: no set significantly better (rule needs p < 0.05 on at least one)",
+    "mechanism": "the graded label makes the critic more optimistic: it flags fewer checks (A-E 16% vs 18%, clutter 18% vs 26%, held-out 13% vs 16%), so 30-40% fewer copy rollouts (108 / 116 / 77 vs 157 / 174 / 131 per episode) and fewer edits; the dropped flags were mostly moves imagination would clear, so failures do not change. Fig. A: catches 28% of the single-block topples vs 48% for C10g (forward side 40% vs 68%), no false alarms: the flagged region shrank instead of moving to the separatrix",
+    "note": "the held-out job ran out of memory with 32 workers; 45 lost episodes re-run with 16 workers, same seeds",
+    "file": "results/pnp/frac_label_c.json; results/pnp/sep_phase/sep_c10fr.png; rollouts results/pnp/rss_cluster/*c10fr*.jsonl, ho_C10fr.jsonl"
+   }
   }
  }
 }
