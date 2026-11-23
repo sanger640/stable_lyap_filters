@@ -4953,7 +4953,34 @@
     "fallback": "expected safe but fewer successes (retract stops progress); if it beats ref on both, our edit-the-policy design is not justified",
     "aggregation": "split worse than any -> the separatrix is an interpretation, not the decision rule; split equal -> fragility suffices",
     "compute": "failures vs copies curve for the compute-safety figure"
+   },
+   "result": {
+    "date": "2026-11-23",
+    "source": "results/pnp/rss_batch.json (eval/rss_analyze.py on results/pnp/rss_cluster/)",
+    "summary": "see docs/FINDINGS.md 'RSS batch on the cluster'; copies16 timed out at 525 / 925 episodes (paired on the subset); position-noise arms suspected artifact (held object shifted), to check",
+    "failure_sources": "reference A-E 65 = 37 edited still >= 1 of 8, 16 no better edit, 11 cleared then failed, 1 edited to 0; clutter 90 = 34, 9, 32, 1, plus 14 never flagged"
    }
+  },
+  "margin_b": {
+   "registered": "2026-11-22",
+   "user": "split robustness ideas a, b, c: 'lets start with b first then a, c let me think about it'",
+   "idea": "margin from noise size: a move counts as safe only if the same 8 imagined copies stay safe with their random errors scaled x3 (execution-error snippets and the policy's perception error); edits ranked by copies wrong at 1x, then at 3x, and the trust region keeps searching until both are 0",
+   "code": "eval/pnp_margin.py (wraps pnp_rss / pnp_ibe, neither edited; RSS_MARGIN=3), cluster/pnp_rss.sbatch SCRIPT=pnp_margin.py",
+   "critic": "_C100g (200k), the cluster reference arms rss_{fresh,clut}_ref are the pairing baseline",
+   "episodes": "seeds 140000-140199 x A-E and x clutter (same as rss_batch; development comparison, not a fresh-seed claim)",
+   "arms": {
+    "margin3": "perfect imagination",
+    "margin3_fric0.5": "with friction x0.5 in the copies (vs rss_*_fric0.5)",
+    "margin3_mass2": "with mass x2 in the copies (vs rss_*_mass2)"
+   },
+   "pre_diagnosis": "where the reference's failures come from (2 chunks before the failure appears): A-E 65 = 37 edited but still >= 1 of 8 + 16 flagged with no better edit found + 11 cleared 0 of 8 + 1 edited to 0 of 8; clutter 90 = 34 no better edit + 32 cleared + 14 critic never flagged + 9 still >= 1 + 1 edited to 0; friction x0.5 A-E 210 = 102 + 55 + 23 cleared + 29 edited to 0; mass x2 A-E 199 = 95 + 65 + 21 cleared + 18 edited to 0. The margin can only act on 'cleared' and 'edited to 0' (A-E 12 / 65, clutter 33 / 90, fric0.5 52 / 210, mass2 39 / 199)",
+   "tests": "v2 failures and successes, paired McNemar vs the matching cluster arm; edits / episode; rollouts / episode; share of first checks that 3x newly flags",
+   "readings": {
+    "works": "fewer failures at no success cost, mostly in the mismatch arms (that is where 'edited to 0 of 8 but failed' is common)",
+    "too_strict": "3x flags most moves, edits rise and failures rise (edits themselves cause failures, critic only 509); then try x2",
+    "no_effect": "the margin's target categories are small under perfect imagination; expect at most ~-12 (A-E) / -33 (clutter)"
+   },
+   "smoke": "10 episodes (A-E x 2 seeds) end to end before the 6 arms"
   }
  }
 }

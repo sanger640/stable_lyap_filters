@@ -4,7 +4,7 @@
 cd "${SLF_ROOT:-$HOME/projects/def-soojeon/ali313/slf/repo}"
 sub() {  # tag extra suffix seed0 [cpus]
   for set in fresh clut; do
-    L=""; [ $set = clut ] && L=t0,t1,t2,t3,t4
+    L=""; [ $set = clut ] && L="t0;t1;t2;t3;t4"
     sbatch --job-name=rss_${set}_$1 --cpus-per-task=${5:-48} --export=ALL,TAG=rss_${set}_$1,SEED0=$4,NSEED=200,SUFFIX=$3,LAYOUTS=$L,EXTRA="$2" cluster/pnp_rss.sbatch
   done
 }
