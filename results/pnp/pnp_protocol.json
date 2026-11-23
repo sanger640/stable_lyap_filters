@@ -5047,6 +5047,31 @@
     "reading": "too_strict on A-E and the perfect arm (pre-registered reading); clutter under wrong friction / height is helped. Net: not adopted as default",
     "data": "results/pnp/randphys_a.json, results/pnp/rss_cluster/rss_*_rand*.jsonl"
    }
+  },
+  "c10g_curve": {
+   "registered": "2026-11-23",
+   "user": "has C10g plateaued, or would more updates / buffer help? -> yes go ahead",
+   "arms": "_C10g checkpoints 20k, 50k, 100k and the final 200k, all re-run on the cluster (Nibi CPU) so the comparison is within one machine type",
+   "episodes": "fresh seeds 140000-140199 x A-E and x clutter t0-t4 (1000 each), default filter (no skip)",
+   "tests": "v2 failures / successes per checkpoint; paired 100k vs 200k (binomial)",
+   "readings": {
+    "still_improving": "200k significantly better than 100k on either set -> train to 400k (local GPU, ~17 h) before any buffer change",
+    "plateau": "100k ~ 200k -> no more updates; buffer change not tested",
+    "past_peak": "100k significantly better than 200k (as for _C100g) -> report; choose the checkpoint on held-out layouts, not on these sets"
+   }
+  },
+  "heldout_layouts": {
+   "registered": "2026-11-23",
+   "user": "keep C10g the headline? choose based on held-out generated layouts -> yes go ahead",
+   "layouts": "50 new clutter layouts h00-h49 from eval/gen_clutter.py's generator (training distribution: 1-7 neighbours, box 70% / cylinder object), new seed 20261123, hand's approach side kept clear and the fair-test gate of the clutter test set (policy alone >= 70% success on 50 gate episodes, seeds 900000+); no critic has seen them (training layouts c000-c099, test t0-t4)",
+   "episodes": "20 per layout (seeds 140000-140019) = 1000, default filter (no skip), Nibi CPU",
+   "arms": {
+    "C10g": "10 layouts, 200k updates",
+    "C100g": "100 layouts, 200k updates",
+    "C100g_u100k": "100 layouts, 100k checkpoint"
+   },
+   "rule": "headline = fewest v2 failures, paired binomial p < 0.05, without losing > 1 pt successes; if no arm is significantly better than _C10g, _C10g stays the headline (cheaper to train, best on A-E)",
+   "note": "with 1-7 neighbours many layouts will rarely fail; the policy-alone arm is run too so the room to improve is known"
   }
  }
 }
