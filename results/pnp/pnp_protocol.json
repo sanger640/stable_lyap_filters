@@ -5080,6 +5080,25 @@
    },
    "rule": "headline = fewest v2 failures, paired binomial p < 0.05, without losing > 1 pt successes; if no arm is significantly better than _C10g, _C10g stays the headline (cheaper to train, best on A-E)",
    "note": "with 1-7 neighbours many layouts will rarely fail; the policy-alone arm is run too so the room to improve is known"
+  },
+  "jars_bottles": {
+   "registered": "2026-11-23",
+   "user": "test C100g vs C10g on something with complex geometry (spice jar ...) -> 'build it as proposed'",
+   "scene": "eval/pnp_jars.py: 9 scanned Google Scanned Objects containers (6 jars, 3 bottles; ~32 convex pieces each), x0.8, 50 g, narrow side across the fingers; clutter task (pick one, place among 4-7 containers); critic sees bounding cylinders; imagination uses the true shapes",
+   "deviation": "gripper opens to 2 x 40 mm in jar scenes (was 2 x 17 mm: 4-6 cm jars did not fit, policy alone failed 100%); grasp height kept at the approved 40%",
+   "layouts": "20 (j00-j19), seed 20261124, gate policy alone >= 70% success (50 episodes): 20 kept of 49 tries (24 scene checks failed, 5 gate rejections: coffee jar and the tall lotion bottle as the picked object); mean gate policy failure 24%; picked objects 5 jar types + the sauce bottle",
+   "episodes": "50 seeds per layout (140000-140049) = 1000, default filter (no skip), Nibi CPU",
+   "arms": {
+    "policy": "policy alone",
+    "C10g": "10 layouts, 200k",
+    "C100g": "100 layouts, 200k"
+   },
+   "tests": "v2 failures / successes; paired C10g vs C100g and each vs policy (binomial); per object type; rollouts per episode",
+   "readings": {
+    "both_protect": "both well below the policy -> the filter transfers to scanned real-object geometry it never trained on (critic sees only bounding cylinders)",
+    "C100g_better": "the 100-layout critic generalises better to new shapes -> report against the held-out result",
+    "neither": "near policy level -> the critic's gate misses (it never flags) or imagination fails on meshes: check the failure sources"
+   }
   }
  }
 }
