@@ -4937,6 +4937,15 @@
     "date": "2026-11-22",
     "reproduction": "no flags: E 140015, D 140003, B 140001 identical to vary_fresh_C100g (outcome and total edit mm)",
     "A+B_3_episodes": "max command jump E 25 -> 13 mm, B 70 -> 18 mm, D 115 -> 213 mm (D: more edits, but neighbour now safe); anecdotal only"
+   },
+   "result": {
+    "date": "2026-11-23",
+    "measurement": "max command jump per episode, median / p90 (mm): policy 12.8 / 14.4 (A-E), 12.9 / 14.5 (clutter); headline 14.3 / 71.7, 13.5 / 147.7. RMS jerk p90 (m/s^3): policy 2.9 / 2.9, headline 10.8 / 23.2. Peak hand speed p90 0.17 -> 0.27 / 0.58 m/s",
+    "A": "p90 jump 71.7 -> 65.8 (A-E), 147.7 -> 133.6 (clutter); failures 64 -> 64 (12 / 12), 79 -> 82 (15 / 18, p 0.73); successes 979 -> 981, 953 -> 954. Picks a smaller edit in only 11% / 10% of edits; clutter edit size unchanged (median 34, p90 114 mm)",
+    "AB": "p90 jump 54.7 (A-E), 135.1 (clutter); failures 62 (39 / 37, p 0.91), 108 (25 / 54, p 0.0015); successes 955 (-24), 937 (-16)",
+    "mechanism": "the jumps come from the edit size itself, not the snap back: in clutter the trust region only finds a move with fewer copies wrong 3-11 cm away, and a smaller edit that is as good rarely exists; carrying the offset (B) keeps the hand off the policy's plan longer, which costs clutter failures and successes",
+    "decision": "neither adopted (A: no clear cut; A+B: significantly more clutter failures and > 1 pt fewer successes)",
+    "data": "results/pnp/smooth_edits.json, results/pnp/vary/state/rollouts/sm*_*.jsonl"
    }
   },
   "rss_batch": {
