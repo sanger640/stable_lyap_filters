@@ -4965,6 +4965,11 @@
     "source": "results/pnp/rss_batch.json (eval/rss_analyze.py on results/pnp/rss_cluster/)",
     "summary": "see docs/FINDINGS.md 'RSS batch on the cluster'; copies16 timed out at 525 / 925 episodes (paired on the subset); position-noise arms suspected artifact (held object shifted), to check",
     "failure_sources": "reference A-E 65 = 37 edited still >= 1 of 8, 16 no better edit, 11 cleared then failed, 1 edited to 0; clutter 90 = 34, 9, 32, 1, plus 14 never flagged"
+   },
+   "bug_height0.8": {
+    "found": "2026-11-23 while building idea (a)",
+    "what": "eval/pnp_rss.py kept the height offset as max(0, dh): blocks shrunk to x0.8 were never lowered, so in the height0.8 arms every imagined copy started with the picked object and neighbours 3-10 mm in the air and dropped; x1.2 (positive offset) was correct",
+    "fix": "signed offset (largest |dh| per body); arms rerun as rss_{fresh,clut}_height0.8fix; the old height0.8 numbers (159 / 230) are void"
    }
   },
   "margin_b": {
@@ -4986,7 +4991,38 @@
     "too_strict": "3x flags most moves, edits rise and failures rise (edits themselves cause failures, critic only 509); then try x2",
     "no_effect": "the margin's target categories are small under perfect imagination; expect at most ~-12 (A-E) / -33 (clutter)"
    },
-   "smoke": "10 episodes (A-E x 2 seeds) end to end before the 6 arms"
+   "smoke": "10 episodes (A-E x 2 seeds) end to end before the 6 arms",
+   "result": {
+    "date": "2026-11-23",
+    "source": "results/pnp/rss_cluster/rss_*_margin3*.jsonl",
+    "perfect": "A-E 65 -> 79 (41 fixed, 55 caused, p 0.18), clutter 90 -> 74 (51 / 35, p 0.11); successes 969 -> 969, 948 -> 943",
+    "fric0.5": "A-E 210 -> 216 (87 / 93, p 0.71), clutter 248 -> 268 (111 / 131, p 0.22); successes +11, -39",
+    "mass2": "A-E 199 -> 179 (104 / 84, p 0.17), clutter 242 -> 193 (132 / 83, p 0.001); successes -19, +24",
+    "cost": "edited checks / episode about 2x (A-E 2.6 -> 5.4), rollouts 3-4x, filter compute 3-6x",
+    "mechanism": "it removes its target ('edited to 0 of 8, then failed': mass2 A-E 18 -> 3), but 3x flags ~4 extra checks per episode; the extra edits cause about as many new failures, mostly 'edited, still >= 1 of 8' (edits are themselves a risk); under a wrong nominal 'cleared at 1x and 3x, then failed' stays (clutter mass2 110): the margin cannot fix a wrong belief",
+    "decision": "not adopted (one significant gain, clutter mass x2; otherwise churn at 3-4x compute); not tried at 2x"
+   }
+  },
+  "randphys_a": {
+   "registered": "2026-11-23",
+   "user": "split robustness ideas: 'start with b first then a'",
+   "idea": "each of the 8 imagined copies draws its own physics: friction x f and mass x m (log-uniform in [1/2, 2]), height x h (uniform [0.8, 1.2]); multiplies the imagination's nominal (possibly wrong) values; copy k's draw is fixed per check (common random numbers across the trust region's candidates)",
+   "code": "eval/pnp_randphys.py (wraps pnp_rss; RSS_RAND=1), cluster/pnp_rss.sbatch SCRIPT=pnp_randphys.py",
+   "critic": "_C100g; pairing baselines = the cluster arms (ref, fric0.5, mass2, height0.8fix)",
+   "episodes": "seeds 140000-140199 x A-E and x clutter (development comparison)",
+   "arms": {
+    "rand": "perfect nominal",
+    "rand_fric0.5": "nominal friction x0.5",
+    "rand_mass2": "nominal mass x2",
+    "rand_height0.8": "nominal height x0.8 (with the fixed offset)"
+   },
+   "tests": "v2 failures / successes, paired McNemar vs the matching arm; edits / episode; rollouts / episode; failure sources as in margin_b",
+   "readings": {
+    "works": "the wrong-nominal arms recover protection (failures down vs their static arm) without hurting the perfect arm much",
+    "too_strict": "randomised copies fail more often, edits rise and caused failures rise (as with the margin)",
+    "no_effect": "failures dominated by 'no edit reaches 0 of 8' regardless"
+   },
+   "smoke": "10 episodes (A-E x 2) before the 8 arms; with it, the height0.8fix static arms (2 jobs)"
   }
  }
 }

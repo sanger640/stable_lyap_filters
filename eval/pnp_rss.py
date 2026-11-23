@@ -68,7 +68,7 @@ def _perturb_model(s):
                 ax = 2 if m.geom_type[g] == s.mj.mjtGeom.mjGEOM_BOX else 1 if m.geom_type[g] == s.mj.mjtGeom.mjGEOM_CYLINDER else None
                 if ax is None:
                     continue
-                h0 = float(m.geom_size[g, ax]); m.geom_size[g, ax] = h0 * HEIGHT; s._rss_dh[b] = max(s._rss_dh.get(b, 0.0), h0 * (HEIGHT - 1))
+                h0 = float(m.geom_size[g, ax]); m.geom_size[g, ax] = h0 * HEIGHT; s._rss_dh[b] = max(s._rss_dh.get(b, h0 * (HEIGHT - 1)), h0 * (HEIGHT - 1), key=abs)
                 sz = m.geom_size[g]
                 m.geom_rbound[g] = float(np.linalg.norm(sz)) if ax == 2 else float(np.hypot(sz[0], sz[1]))
                 m.geom_aabb[g, 3:] = sz if ax == 2 else (sz[0], sz[0], sz[1])
