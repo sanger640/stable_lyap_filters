@@ -39,14 +39,13 @@ def rec(mod, out, specs):
 
 
 def caption(chk, margin):
-    """the first check stops at the first failing copy, so a nonzero count there means 'at least 1'; tr_kbest = the best try of the edit search"""
+    """the first check stops at the first failing copy, so a nonzero count there means 'at least 1'; tr_kbest = the best try of the edit search.
+    The critic's verdict is v0 > thr (a check the critic passes has no imagination keys); 'passed' belongs to the edit search, not the critic."""
     if chk is None:
         return "", False
-    if chk.get("passed"):
-        return "critic: safe -> move passes", False
     w = chk.get("ibe_wrong")
     if w is None:
-        return "critic flagged (no imagination run)", True
+        return ("critic: safe -> move passes", False) if chk["v0"] > chk["thr"] else ("critic flagged (no imagination run)", True)
     if margin:
         s = ">= 1 of 8 copies fail at 1x noise" if w // 9 else f"0 of 8 fail at 1x, {w % 9} of 8 at 3x noise"
         kb = lambda k: f"{k // 9} of 8 at 1x, {k % 9} at 3x"

@@ -5079,7 +5079,26 @@
     "C100g_u100k": "100 layouts, 100k checkpoint"
    },
    "rule": "headline = fewest v2 failures, paired binomial p < 0.05, without losing > 1 pt successes; if no arm is significantly better than _C10g, _C10g stays the headline (cheaper to train, best on A-E)",
-   "note": "with 1-7 neighbours many layouts will rarely fail; the policy-alone arm is run too so the room to improve is known"
+   "note": "with 1-7 neighbours many layouts will rarely fail; the policy-alone arm is run too so the room to improve is known",
+   "result": {
+    "date": "2026-11-23",
+    "n": "1000 paired episodes per arm (50 layouts x 20 seeds); first jobs ran out of memory (48 workers x 50 cached scenes) and lost 25-70 episodes per arm; the lost episodes were re-run with 16 workers (resume skips done episodes), same seeds",
+    "fail_v2 / success": {
+     "policy": "198 / 935",
+     "C10g": "58 / 955",
+     "C100g": "51 / 971",
+     "C100g_u100k": "43 / 980"
+    },
+    "paired": {
+     "C10g vs policy": "142 fixed / 2 caused",
+     "C100g vs C10g": "25 / 18, p 0.36",
+     "C100g_u100k vs C10g": "30 / 15, p 0.036",
+     "C100g_u100k vs C100g": "20 / 12, p 0.22"
+    },
+    "verdict": "by the rule: C100g_u100k (100 layouts, 100k updates) is the new headline (fewer failures, p 0.036, +2.5 pt successes). Caveat: two arms were tested against C10g; with a Bonferroni correction (0.025) it would not pass. A-E: tie with C10g (26 vs 37, p 0.18, FINDINGS c10_matched_compute); clutter 78 vs 84 (different seeds, unpaired)",
+    "mechanism": "C10g's critic flags 16% of checks on the new layouts, C100g_u100k 37% (C100g 42%): more moves go to imagination (202 vs 131 copy rollouts per episode), which fixes more object-tip (30 vs 22 of 39) and off-table (16 vs 12 of 34) failures; neighbour topples are fixed by all (108-111 of 125). 26 of C10g's 58 failures had no edit at all",
+    "file": "results/pnp/heldout_jars.json; rollouts results/pnp/rss_cluster/ho_*.jsonl"
+   }
   },
   "jars_bottles": {
    "registered": "2026-11-23",
@@ -5098,6 +5117,32 @@
     "both_protect": "both well below the policy -> the filter transfers to scanned real-object geometry it never trained on (critic sees only bounding cylinders)",
     "C100g_better": "the 100-layout critic generalises better to new shapes -> report against the held-out result",
     "neither": "near policy level -> the critic's gate misses (it never flags) or imagination fails on meshes: check the failure sources"
+   },
+   "result": {
+    "date": "2026-11-23",
+    "n": "1000 paired episodes per arm (20 layouts x 50 seeds); same out-of-memory loss and re-run as held-out (24 workers)",
+    "fail_v2 / success": {
+     "policy": "250 / 879",
+     "C10g": "68 / 918",
+     "C100g": "60 / 928"
+    },
+    "paired": {
+     "C10g vs policy": "188 fixed / 6 caused, p 6e-48",
+     "C100g vs policy": "193 / 3",
+     "C100g vs C10g": "27 / 19, p 0.30 (tie)"
+    },
+    "per_object (fail policy / C10g / C100g)": {
+     "JarroDophilusFOS": "88/20/18 of 250",
+     "AllergenFree_JarroDophilus": "73/22/17 of 300",
+     "Lactoferrin": "49/11/10 of 150",
+     "Weston sauce bottle": "21/6/5 of 150",
+     "Glucosamine jar": "17/9/10 of 100",
+     "Krill_Oil": "2/0/0 of 50"
+    },
+    "reading": "both_protect: failures -73% / -76% on scanned real-object geometry neither critic trained on; no layout-count effect",
+    "mechanism": "the critic (bounding cylinders only) flags about half of all checks in jar scenes (C10g 49%, C100g 47%; held-out 16% / 42%), so imagination with the true meshes does most of the work (372 / 279 copy rollouts per episode). Neighbour topples fixed 107 / 111 of 140, object tips 54 / 52 of 68, off-table 27 / 30 of 42; most remaining failures were edited (59 of 68) but no try cleared all 8 copies",
+    "videos": "results/pnp/videos/jars/ (6 episodes, policy alone vs C10g; re-runs match the cluster outcome)",
+    "file": "results/pnp/heldout_jars.json; rollouts results/pnp/rss_cluster/jars_*.jsonl"
    }
   },
   "frac_label_c": {
