@@ -3,6 +3,7 @@ Inputs from eval/sep_phase.py (results/pnp/sep_phase/truth.npz, critic<suffix>.n
   sep_figA.{png,pdf}   (a) what the simulator says: the three outcomes of a tilted block, the separatrix through the saddle;
                        (b, c) error maps of the headline critic (final 200k) and its 100k checkpoint: caught / missed topples, false alarms
   sep_ckpt.{png,pdf}   error maps of the 20k / 50k / 100k / 200k checkpoints (why the 200k critic is worse)
+  sep_V_ckpt.{png,pdf} the critic's value V(s) itself over the same grid at 20k / 50k / 100k / 200k (diverging: red = V < 0, predicted failure)
 Colours: one sequential hue for the share of copies toppled; three categorical slots (validated all-pairs) for the error maps.
 usage: python eval/sep_fig.py"""
 from pathlib import Path
@@ -115,7 +116,33 @@ def main():
     fig.subplots_adjust(left=0.06, right=0.99, top=0.80, bottom=0.25, wspace=0.07); legend(fig, 0.0)
     for ext in ("png", "pdf"):
         fig.savefig(SP.OUT / f"sep_ckpt.{ext}", dpi=170)
+    v_evolution(plt, T, share)
     (SP.OUT / "figA_metrics.json").write_text(json.dumps(out, indent=1)); print(json.dumps(out, indent=1))
+
+
+def v_evolution(plt, T, share):
+    from matplotlib.colors import LinearSegmentedColormap, TwoSlopeNorm
+    from matplotlib.lines import Line2D
+    cm = LinearSegmentedColormap.from_list("div", ["#8f2524", "#e34948", "#f4b9b8", "#f0efec", "#b9d2f2", "#2a78d6", "#1b4f8f"])
+    fig, ax = plt.subplots(1, 4, figsize=(19, 5.6), sharey=True); norm = TwoSlopeNorm(vmin=-1, vcenter=0, vmax=1)
+    for i, (suf, name) in enumerate(CKPT):
+        V = np.load(SP.OUT / f"critic{suf}.npz")["V"]
+        im = ax[i].pcolormesh(SP.THETA, SP.OMEGA, V.T, cmap=cm, norm=norm, shading="gouraud", rasterized=True)
+        ax[i].contour(SP.THETA, SP.OMEGA, share.T, levels=[0.5], colors=INK, linewidths=1.0, linestyles="solid")
+        ax[i].contour(SP.THETA, SP.OMEGA, V.T, levels=[0.0], colors="white", linewidths=3.2)
+        ax[i].contour(SP.THETA, SP.OMEGA, V.T, levels=[0.0], colors="#8f2524", linewidths=1.6)
+        axes_common(ax[i], tuple(T["half"]), show_y=(i == 0))
+        neg = (V < 0).mean(); ax[i].set_title(name, loc="left", pad=17)
+        ax[i].text(0, 1.012, f"V range {V.min():+.2f} to {V.max():+.2f} · {100 * neg:.0f}% of states V < 0", transform=ax[i].transAxes, fontsize=8.3, color=INK2, va="bottom")
+    fig.suptitle("The critic's value V(s) for the tilted block as training goes on (red = predicts failure, blue = predicts safe)", fontsize=12.5, color=INK, x=0.06, ha="left", y=0.985)
+    fig.subplots_adjust(left=0.06, right=0.92, top=0.80, bottom=0.25, wspace=0.07)
+    cax = fig.add_axes([0.935, 0.25, 0.01, 0.55]); cb = fig.colorbar(im, cax=cax); cb.set_label("critic value V(s)", color=INK2); cb.outline.set_edgecolor(GRID)
+    h = [Line2D([], [], color="#8f2524", lw=1.8, label="critic's V = 0 line (its predicted boundary)"), Line2D([], [], color=INK, lw=1.0, label="true boundary (simulator, 50% of copies topple)"),
+         Line2D([], [], color=INK, ls=(0, (5, 3)), lw=1.4, label="separatrix (energy theory)"), Line2D([], [], marker="o", ls="", mfc="white", mec=INK, label="saddle")]
+    fig.legend(handles=h, loc="lower center", ncol=4, frameon=False, bbox_to_anchor=(0.5, 0.02), fontsize=9.5)
+    for ext in ("png", "pdf"):
+        fig.savefig(SP.OUT / f"sep_V_ckpt.{ext}", dpi=170)
+    plt.close(fig)
 
 
 if __name__ == "__main__":
