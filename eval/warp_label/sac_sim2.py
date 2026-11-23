@@ -24,6 +24,7 @@ J, P, W, WS, SF = S0.J, S0.P, S0.W, S0.WS, S0.SF
 COPIES, ENVS = S0.COPIES, S0.ENVS
 FAILV2 = "JF_FAILV2" in os.environ                      # option A (user 2026-11-16): train on the scoring definition (failure v2), no drop rule
 FRAG, SETTLE = "JF_FRAG" in os.environ, int(os.environ.get("SIM_SETTLE", 10))
+FRACLABEL = "JF_FRACLABEL" in os.environ                # split idea (c) (user 2026-11-23): margin = 1 - 2 x share of copies unsafe (default: -1 if any)
 UTD = int(os.environ.get("JF_UTD", 4))                 # SAC updates per simulated step (default 4 as before; user 2026-11-17: try 8 to halve simulation per update)
 CKPTS = {int(u) for u in os.environ.get("JF_CKPT", "").split(",") if u}   # also save the critic at these update counts (as <file>_u<count>.pt)
 MULTI = "JF_MULTI" in os.environ                       # user 2026-11-17: layouts with the same object shape share ONE GPU model (warp_sim.WarpPnpMulti)
@@ -353,7 +354,12 @@ def train():
                     for e in envs:
                         e.pre = e.fields_gpu()
                 X2, EV = step_all(envs, cm)
-                l = frag_label(envs, cm) if FRAG else torch.where(EV.any(2).any(1), -1.0, 1.0)
+                if FRAG:
+                    l = frag_label(envs, cm)
+                elif FRACLABEL:                                 # split idea (c): l = 1 - 2 x (share of the 8 copies with an unsafe event)
+                    l = 1.0 - 2.0 * EV.any(2).float().mean(1)
+                else:
+                    l = torch.where(EV.any(2).any(1), -1.0, 1.0)
                 sim_s += time.time() - ts; ev_hist.append(float((l < 0).float().mean()))
                 xx = perc(X2.flatten(0, 1)); cc = cvec.repeat_interleave(COPIES); da = torch.tanh(a_dist(xx, cc)[0])
                 w = torch.minimum(Q(q1t, xx, cc, da), Q(q2t, xx, cc, da)).view(E, COPIES).argmin(1); x2 = X2[torch.arange(E, device=dev), w]

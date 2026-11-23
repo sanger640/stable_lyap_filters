@@ -5099,6 +5099,15 @@
     "C100g_better": "the 100-layout critic generalises better to new shapes -> report against the held-out result",
     "neither": "near policy level -> the critic's gate misses (it never flags) or imagination fails on meshes: check the failure sources"
    }
+  },
+  "frac_label_c": {
+   "registered": "2026-11-23",
+   "user": "split idea (c): 'yes go ahead with c as proposed'",
+   "change": "critic training margin l = 1 - 2 x (share of the 8 noisy copies with an unsafe event during the move) instead of -1 if any copy has one, +1 otherwise (eval/warp_label/sac_sim2.py JF_FRACLABEL)",
+   "unchanged": "discounted reachability target y = gamma min(l, V(next)) + (1 - gamma) l; the copy the target critic rates worst continues; filter (gate Q > 0.9 V, imagination, trust region)",
+   "recipe": "_C10g's (10 clutter layouts c000-c009, playg2_c10, 26 envs per layout, 4M buffer) with 100k updates (C10g plateaus from 50k), checkpoint 50k -> _C10fr",
+   "tests": "A-E and clutter fresh seeds 140000+ and the 50 held-out layouts (20 seeds), Nibi CPU, paired vs the cluster _C10g runs (rss_*_c10g, ho_C10g); Fig. A error map for _C10fr",
+   "rule": "adopt if fewer v2 failures on at least one set and no worse on the others (paired p < 0.05) without losing > 1 pt successes"
   }
  }
 }
