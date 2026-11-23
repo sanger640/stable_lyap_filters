@@ -35,6 +35,7 @@ NAMES = register()
 if NAMES and len(sys.argv) > 1 and sys.argv[1] == "run" or os.environ.get("HELDOUT_RUN"):
     os.environ["HELDOUT_RUN"] = "1"                       # spawn workers re-import this file as __mp_main__ without argv
     P.CONFIGS = P._Layouts(NAMES)
+    import pnp_rss  # noqa: E402,F401  (after the layouts are registered: the filter's patches must also load in every spawn worker)
 
 
 def gen():

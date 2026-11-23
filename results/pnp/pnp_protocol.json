@@ -5058,6 +5058,14 @@
     "still_improving": "200k significantly better than 100k on either set -> train to 400k (local GPU, ~17 h) before any buffer change",
     "plateau": "100k ~ 200k -> no more updates; buffer change not tested",
     "past_peak": "100k significantly better than 200k (as for _C100g) -> report; choose the checkpoint on held-out layouts, not on these sets"
+   },
+   "result": {
+    "date": "2026-11-23",
+    "failures_successes": "A-E | clutter (Nibi CPU, paired vs the 200k re-run): 20k 83 / 985 | 105 / 962; 50k 32 / 992 | 91 / 971; 100k 54 / 995 | 75 / 975; 200k 39 / 989 | 84 / 974",
+    "tests": "vs 200k: 20k worse on both (A-E 21 fixed / 65 caused, p 2e-6; clutter p 0.02); 50k p 0.38 | 0.46; 100k p 0.09 | 0.34",
+    "reading": "plateau: from 50k on every checkpoint ties 200k on both sets -> no longer training, buffer not tested (pre-registered)",
+    "also": "cluster 200k vs the cluster C100g reference: A-E 39 vs 65 (54 fixed, 28 caused, p 0.005), clutter 84 vs 90 (p 0.59); matches the local GPU run (37 / 75)",
+    "data": "results/pnp/c10g_curve.json, results/pnp/rss_cluster/rss_*_c10g*.jsonl"
    }
   },
   "heldout_layouts": {
