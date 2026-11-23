@@ -4970,6 +4970,12 @@
     "found": "2026-11-23 while building idea (a)",
     "what": "eval/pnp_rss.py kept the height offset as max(0, dh): blocks shrunk to x0.8 were never lowered, so in the height0.8 arms every imagined copy started with the picked object and neighbours 3-10 mm in the air and dropped; x1.2 (positive offset) was correct",
     "fix": "signed offset (largest |dh| per body); arms rerun as rss_{fresh,clut}_height0.8fix; the old height0.8 numbers (159 / 230) are void"
+   },
+   "result_height0.8fix": {
+    "date": "2026-11-23",
+    "failures_successes": "A-E 177 / 934 (vs ref 65: 21 fixed, 133 caused, p 4e-21) | clutter 233 / 959 (3 / 146, p 2e-39)",
+    "protection_kept": "(policy - arm) / (policy - ref): A-E 45%, clutter 17%",
+    "mechanism": "shorter imagined blocks are harder to topple, so imagination flags less: clutter flagged checks 2.73 -> 0.87 per episode, edited chunks 0.88 -> 0.19"
    }
   },
   "margin_b": {
@@ -5022,7 +5028,16 @@
     "too_strict": "randomised copies fail more often, edits rise and caused failures rise (as with the margin)",
     "no_effect": "failures dominated by 'no edit reaches 0 of 8' regardless"
    },
-   "smoke": "10 episodes (A-E x 2) before the 8 arms; with it, the height0.8fix static arms (2 jobs)"
+   "smoke": "10 episodes (A-E x 2) before the 8 arms; with it, the height0.8fix static arms (2 jobs)",
+   "result": {
+    "date": "2026-11-23",
+    "failures_v2_paired": "A-E | clutter. perfect nominal: ref 65 -> rand 157 (28 fixed, 120 caused, p 9e-15) | 90 -> 126 (38 / 74, p 9e-4). friction x0.5: 210 -> 242 (91 / 123, p 0.03) | 248 -> 202 (156 / 110, p 0.006). mass x2: 199 -> 219 (96 / 116, p 0.19) | 242 -> 219 (143 / 120, p 0.17). height x0.8: 177 -> 209 (78 / 110, p 0.02) | 233 -> 197 (102 / 66, p 0.007)",
+    "successes": "A-E ref 969 -> 918, fric0.5 920 -> 856, mass2 923 -> 855, height0.8 934 -> 896; clutter 948 -> 904, 723 -> 755, 737 -> 696, 959 -> 875",
+    "cost": "rollouts per episode 2.5-4x (A-E 363 -> 1015; clutter 398 -> 942), edited chunks per episode 2-3x",
+    "mechanism": "the physics spread makes some copies fail for almost any move: flagged checks per episode 3.6 -> 11.5 (A-E) and 2.7 -> 10.3 (clutter) under perfect nominal; fewer edits reach 0 of 8 (A-E 48 -> 34%); failures from 'edited, still >= 1 of 8' and 'no better edit' rise (A-E 53 -> 143). Its target shrinks as with the margin ('edited to 0 of 8, then failed' 18-29 -> 3-4 on A-E wrong-nominal arms; clutter 'cleared then failed' fric0.5 157 -> 95), which is why it helps clutter under a wrong nominal",
+    "reading": "too_strict on A-E and the perfect arm (pre-registered reading); clutter under wrong friction / height is helped. Net: not adopted as default",
+    "data": "results/pnp/randphys_a.json, results/pnp/rss_cluster/rss_*_rand*.jsonl"
+   }
   }
  }
 }
