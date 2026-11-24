@@ -5188,6 +5188,15 @@
    "arms": "cluster/submit_rss_c10g.sh: fric0.5, fric2, mass0.5, mass2, height0.8, height1.2, dt4, criticonly, always, aggmaj, aggsplit, copies2, copies4, copies16 with _C10g on A-E and clutter (seeds 140000-140199, Nibi CPU); fallback not re-run (no critic, identical); position noise = pos_noise_check (neighbours only)",
    "reference": "rss_{fresh,clut}_c10g (39 / 989, 84 / 974); tests as rss_batch: paired fixed / caused vs the reference, protection kept = (policy - arm) / (policy - reference)",
    "bc": "BC policy alone and with _C10g through eval/pnp_bc_rss.py on the cluster (bc_{fresh,clut}_{policy,C10g}), paired; pass = fewer failures than BC alone (p < 0.05) without losing > 1 pt successes"
+  },
+  "adapter_observability": {
+   "date": "2026-11-23",
+   "user": "what next item 3 (approved): offline check whether wrong physics can be identified from recent motion before building an adapter",
+   "type": "exploratory, offline",
+   "design": "eval/adapter_obs.py: truth worlds friction x0.5 / x2, mass x0.5 / x2 (all objects), nominal; scripted policy alone with execution noise, A-E x 4 seeds (150000+), 100 episodes; every 0.5 s window replayed from the true start state under 9 candidates (friction x mass in {0.5,1,2}^2), scored by mean 3-D object position error vs observed + perception noise (1.8 mm); running estimate = sum of squared errors so far",
+   "result": "identified (both parameters right; chance 0.11) at the end of approach / grasp / carry / lowering: friction x0.5 0.20 / 1.00 / 1.00 / 1.00; mass x2 0.20 / 0.95 / 0.95 / 0.95; friction x2 0.35 / 0.55 / 0.95 / 1.00; nominal 0.05 / 0.40 / 0.65 / 0.75; mass x0.5 0.20 / 0.25 / 0.30 / 0.50",
+   "reading": "the two errors that cost the filter most (friction x0.5, mass x2) are identified by the end of the grasp, before the carry and lowering where most failures happen; nothing is identifiable before contact; a lighter object (mass x0.5) is hard to tell from nominal. Optimistic: exact start state, one shared parameter for all objects (untouched neighbours with their own parameters would stay unknown), candidates on the true grid",
+   "file": "results/pnp/adapter_obs.json, results/pnp/adapter_obs.jsonl"
   }
  }
 }
