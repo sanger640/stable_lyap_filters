@@ -16,7 +16,7 @@ import sep_phase as SP  # noqa: E402
 
 INK, INK2, GRID, SURF = "#0b0b0b", "#52514e", "#d9d8d4", "#fcfcfb"
 CAUGHT, MISSED, FALSE = "#2a78d6", "#eb6834", "#1baf7a"
-CKPT = [("_C100g_u20000", "20k updates"), ("_C100g_u50000", "50k updates"), ("_C100g_u100000", "100k updates"), ("_C100g", "200k updates (final, current headline)")]
+CKPT = [("_C10g_u20000", "20k updates"), ("_C10g_u50000", "50k updates"), ("_C10g_u100000", "100k updates"), ("_C10g", "200k updates (final, headline)")]   # headline _C10g (user 2026-11-23; was _C100g)
 
 
 def style(plt):
@@ -98,8 +98,8 @@ def main():
     style(plt); T, share, maj, back = load(); out = {}
     fig, ax = plt.subplots(1, 3, figsize=(15.5, 5.4), sharey=True)
     cm = panel_truth(ax[0], plt, T, share)
-    out["200k"] = panel_err(ax[1], plt, T, maj, back, "_C100g", "(b) Headline critic, 200k updates (final)")
-    out["100k"] = panel_err(ax[2], plt, T, maj, back, "_C100g_u100000", "(c) Same critic at 100k updates")
+    out["C10g"] = panel_err(ax[1], plt, T, maj, back, "_C10g", "(b) Headline critic C10g (10 layouts, 200k)")
+    out["C100g_100k"] = panel_err(ax[2], plt, T, maj, back, "_C100g_u100000", "(c) 100-layout critic, 100k updates")
     fig.suptitle("A tall block tilted on its bottom edge and let go: does it topple, and does the critic see it coming?", fontsize=12.5, color=INK, x=0.07, ha="left", y=0.985)
     fig.subplots_adjust(left=0.07, right=0.985, top=0.82, bottom=0.29, wspace=0.08)
     pos = ax[0].get_position(); cax = fig.add_axes([pos.x0, 0.115, pos.width * 0.9, 0.026])
@@ -112,7 +112,7 @@ def main():
     fig, ax = plt.subplots(1, 4, figsize=(19, 5.6), sharey=True)
     for i, (suf, name) in enumerate(CKPT):
         out[name] = panel_err(ax[i], plt, T, maj, back, suf, name, show_y=(i == 0), short=True)
-    fig.suptitle("The headline critic during training: the flagged region grows toward the separatrix, then at 200k spills into the upright basin", fontsize=12.5, color=INK, x=0.06, ha="left", y=0.985)
+    fig.suptitle("The headline critic (C10g) during training: error maps at 20k, 50k, 100k and 200k updates", fontsize=12.5, color=INK, x=0.06, ha="left", y=0.985)
     fig.subplots_adjust(left=0.06, right=0.99, top=0.80, bottom=0.25, wspace=0.07); legend(fig, 0.0)
     for ext in ("png", "pdf"):
         fig.savefig(SP.OUT / f"sep_ckpt.{ext}", dpi=170)
@@ -134,7 +134,7 @@ def v_evolution(plt, T, share):
         axes_common(ax[i], tuple(T["half"]), show_y=(i == 0))
         neg = (V < 0).mean(); ax[i].set_title(name, loc="left", pad=17)
         ax[i].text(0, 1.012, f"V range {V.min():+.2f} to {V.max():+.2f} · {100 * neg:.0f}% of states V < 0", transform=ax[i].transAxes, fontsize=8.3, color=INK2, va="bottom")
-    fig.suptitle("The critic's value V(s) for the tilted block as training goes on (red = predicts failure, blue = predicts safe)", fontsize=12.5, color=INK, x=0.06, ha="left", y=0.985)
+    fig.suptitle("The headline critic's (C10g) value V(s) for the tilted block as training goes on (red = predicts failure, blue = predicts safe)", fontsize=12.5, color=INK, x=0.06, ha="left", y=0.985)
     fig.subplots_adjust(left=0.06, right=0.92, top=0.80, bottom=0.25, wspace=0.07)
     cax = fig.add_axes([0.935, 0.25, 0.01, 0.55]); cb = fig.colorbar(im, cax=cax); cb.set_label("critic value V(s)", color=INK2); cb.outline.set_edgecolor(GRID)
     h = [Line2D([], [], color="#8f2524", lw=1.8, label="critic's V = 0 line (its predicted boundary)"), Line2D([], [], color=INK, lw=1.0, label="true boundary (simulator, 50% of copies topple)"),
