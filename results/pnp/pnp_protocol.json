@@ -5180,14 +5180,17 @@
    "readings": {
     "artifact": "failures fall close to the C10g reference -> the 381 / 485 were mostly the picked-object shift; report neighbour noise as the perception-error result",
     "real": "failures stay high -> the filter is sensitive to neighbour position error itself"
-   }
+   },
+   "amendment_2026-11-24": "run locally as rssl_{fresh,clut}_c10g_pos{1,2}cm_nb vs vary_*_C10g (see rss_batch_c10g amendment)"
   },
   "rss_batch_c10g": {
    "registered": "2026-11-23",
    "user": "use c10g as headline filter ... run unseen learned policy with c10g and imperfect imagination, baselines, compute",
    "arms": "cluster/submit_rss_c10g.sh: fric0.5, fric2, mass0.5, mass2, height0.8, height1.2, dt4, criticonly, always, aggmaj, aggsplit, copies2, copies4, copies16 with _C10g on A-E and clutter (seeds 140000-140199, Nibi CPU); fallback not re-run (no critic, identical); position noise = pos_noise_check (neighbours only)",
    "reference": "rss_{fresh,clut}_c10g (39 / 989, 84 / 974); tests as rss_batch: paired fixed / caused vs the reference, protection kept = (policy - arm) / (policy - reference)",
-   "bc": "BC policy alone and with _C10g through eval/pnp_bc_rss.py on the cluster (bc_{fresh,clut}_{policy,C10g}), paired; pass = fewer failures than BC alone (p < 0.05) without losing > 1 pt successes"
+   "bc": "BC policy alone and with _C10g through eval/pnp_bc_rss.py on the cluster (bc_{fresh,clut}_{policy,C10g}), paired; pass = fewer failures than BC alone (p < 0.05) without losing > 1 pt successes",
+   "amendment_2026-11-24": "Nibi planned outage (2026-11-24 08:00 to 11-25 16:00 EST) terminated the running jobs; results there are unreachable until it returns. The same arms are run locally (scripts/run_bc_c10g_local.sh, scripts/run_rss_c10g_local.sh; local GPU, tags bc_{fresh,clut}_C10g and rssl_*), paired with LOCAL references only: BC with bc_{fresh,clut}_policy (179 / 230 failures), the rest with vary_{fresh,clut}_C10g (37 / 75), policy alone vary_*_policy. Reason: local GPU and cluster CPU agree on ~98% of episode outcomes but share only 25 of 37 / 69 of 75 failures, so cross-machine pairing would add noise. When Nibi returns, its finished arms are analysed against rss_*_c10g as registered and reported as a replication.",
+   "amendment_2026-11-24_rorqual": "User 2026-11-24: 'id rather have results by afternoon' -> the batch also runs on Rorqual CPU (cluster/submit_rss_c10g_rorqual.sh, jobs 27521425-27521459, tags rq_*), same container and seeds, with its own C10g reference rq_{fresh,clut}_c10g (smoke: 5/5 outcomes match Nibi, edited chunks differ slightly on E, so no cross-cluster pairing). train.npz on Rorqual is a slim copy (actions + s0k only; the eval reads it only for the trust region's start radius, verified identical 8.49 mm). Rorqual results are the primary C10g batch; the local GPU run (rssl_*) and Nibi's arms are replications."
   },
   "adapter_observability": {
    "date": "2026-11-23",
@@ -5197,6 +5200,109 @@
    "result": "identified (both parameters right; chance 0.11) at the end of approach / grasp / carry / lowering: friction x0.5 0.20 / 1.00 / 1.00 / 1.00; mass x2 0.20 / 0.95 / 0.95 / 0.95; friction x2 0.35 / 0.55 / 0.95 / 1.00; nominal 0.05 / 0.40 / 0.65 / 0.75; mass x0.5 0.20 / 0.25 / 0.30 / 0.50",
    "reading": "the two errors that cost the filter most (friction x0.5, mass x2) are identified by the end of the grasp, before the carry and lowering where most failures happen; nothing is identifiable before contact; a lighter object (mass x0.5) is hard to tell from nominal. Optimistic: exact start state, one shared parameter for all objects (untouched neighbours with their own parameters would stay unknown), candidates on the true grid",
    "file": "results/pnp/adapter_obs.json, results/pnp/adapter_obs.jsonl"
+  },
+  "adapter_obs_force": {
+   "registered": "2026-11-24",
+   "user": "yea do the cheap test (does wrist force help the adapter identify friction / mass, ahead of a real Franka demo)",
+   "design": "eval/adapter_obs_force.py: adapter_observability's truths, 9 candidates, A-E x seeds 150000-150003, 0.5 s windows; evidence adds the net external force on hand + fingers (sum of contact forces, what a wrist sensor / Franka external-force estimate reports), mean per 0.1 s command, noise 0.1 N (wrist F/T sensor) or 1.0 N (Franka estimate; slow bias not modelled); scores = running Gaussian log-likelihood with positions only / force only / both",
+   "readings": {
+    "helps": "both > positions for mass x0.5 or earlier identification (by the end of the grasp) -> include force (and proprioception) in the Stage 2 adapter's history",
+    "no help at 1 N": "only a dedicated wrist sensor makes force useful; the objects weigh 0.49 N, so mass x0.5 differs by 0.25 N while held"
+   },
+   "note": "4 workers alongside the local C10g batch pool (small MuJoCo-only workers, free RAM checked)",
+   "result": {
+    "date": "2026-11-24",
+    "files": "results/pnp/adapter_obs_force.json / .npz / .log",
+    "identified_end_of_grasp_and_carry (positions | force 0.1 N | both 1.0 N)": {
+     "fric1.0_mass1.0": [
+      [
+       0.4,
+       0.7
+      ],
+      [
+       1.0,
+       1.0
+      ],
+      [
+       0.45,
+       0.85
+      ]
+     ],
+     "fric0.5_mass1.0": [
+      [
+       0.9,
+       1.0
+      ],
+      [
+       1.0,
+       1.0
+      ],
+      [
+       0.9,
+       1.0
+      ]
+     ],
+     "fric2.0_mass1.0": [
+      [
+       0.4,
+       0.85
+      ],
+      [
+       1.0,
+       1.0
+      ],
+      [
+       0.5,
+       0.8
+      ]
+     ],
+     "fric1.0_mass0.5": [
+      [
+       0.35,
+       0.5
+      ],
+      [
+       0.95,
+       0.95
+      ],
+      [
+       0.25,
+       0.55
+      ]
+     ],
+     "fric1.0_mass2.0": [
+      [
+       0.9,
+       0.9
+      ],
+      [
+       1.0,
+       1.0
+      ],
+      [
+       0.9,
+       0.9
+      ]
+     ]
+    },
+    "reading": "with a wrist force/torque sensor (0.1 N) force identifies every truth by the end of the grasp (mass x0.5 0.95, others 1.0), most already when the fingers first touch (end of approach 0.9-1.0), vs positions 0.35-0.9; at the Franka's estimate noise (1 N) force alone is weak (0.15-0.5 at grasp) and adds little to positions (mass x0.5 carry 0.50 -> 0.55; nominal 0.70 -> 0.85). Optimistic: the candidate set contains the exact truth simulator, so tiny force differences are informative; real model error would blur them",
+    "decision_input": "force is worth a channel in the Stage 2 adapter / latent only with a real wrist F/T sensor (or a well-calibrated estimate); the Franka's built-in estimate at ~1 N adds little for 50 g objects"
+   }
+  },
+  "adapter_loop": {
+   "registered": "2026-11-24",
+   "user": "yes set it up after the rorqual batch (the test: real world off-nominal; filter imagination nominal / oracle / adapter point / adapter posterior)",
+   "code": "eval/pnp_adapt.py (wraps pnp_randphys -> pnp_rss -> pnp_ibe, none edited); cluster/submit_adapt_rorqual.sh",
+   "adapter": "online version of adapter_observability: 9 candidates (friction, mass) x {0.5, 1, 2}; every completed 0.5 s window of the real episode replayed per candidate; positions + N(0, PERC_SIGMA); running Gaussian log-likelihood, uniform prior; point = best (ties -> nominal), posterior = copy k draws a candidate (common random numbers per check and copy)",
+   "truths": "friction x0.5, mass x2 (the two the filter loses most to; adapter_observability identifies both by the end of the grasp); plus nominal truth for point / posterior",
+   "arms": "per truth: policy alone, nominal, oracle (RSS_IMAG = truth), point, posterior; nominal truth: point, posterior vs rq_*_c10g; A-E and clutter, seeds 140000-140199, Rorqual CPU, C10g",
+   "measures": "v2 failures / successes; gap recovered = (nominal - arm) / (nominal - oracle); paired McNemar vs nominal and vs oracle",
+   "readings": {
+    "adapter works": "posterior (or point) recovers most of the nominal -> oracle gap, and costs nothing at nominal truth -> the Stage 2 adapter argument in sim",
+    "point vs posterior": "posterior better than point -> uncertainty before contact matters; equal -> the point estimate is enough",
+    "no gap": "nominal close to oracle -> wrong physics in this direction barely matters; report as robustness"
+   },
+   "smoke": "2 episodes (E, A at real friction x0.5, posterior): posterior near uniform before contact (best 0.14), best = (0.5, 1.0) at p > 0.99 after the grasp; ~25% slower per episode"
   }
  }
 }
