@@ -5181,7 +5181,12 @@
     "artifact": "failures fall close to the C10g reference -> the 381 / 485 were mostly the picked-object shift; report neighbour noise as the perception-error result",
     "real": "failures stay high -> the filter is sensitive to neighbour position error itself"
    },
-   "amendment_2026-11-24": "run locally as rssl_{fresh,clut}_c10g_pos{1,2}cm_nb vs vary_*_C10g (see rss_batch_c10g amendment)"
+   "amendment_2026-11-24": "run locally as rssl_{fresh,clut}_c10g_pos{1,2}cm_nb vs vary_*_C10g (see rss_batch_c10g amendment)",
+   "result_rorqual": {
+    "date": "2026-11-24",
+    "result": "neighbours-only position noise 1 cm: 145 | 165 (kept 54% | 54%); 2 cm: 197 | 213 (31% | 27%)",
+    "reading": "the loss is real, not the 'noise also moves the held object' artifact: the filter needs sub-centimetre neighbour positions"
+   }
   },
   "rss_batch_c10g": {
    "registered": "2026-11-23",
@@ -5190,7 +5195,25 @@
    "reference": "rss_{fresh,clut}_c10g (39 / 989, 84 / 974); tests as rss_batch: paired fixed / caused vs the reference, protection kept = (policy - arm) / (policy - reference)",
    "bc": "BC policy alone and with _C10g through eval/pnp_bc_rss.py on the cluster (bc_{fresh,clut}_{policy,C10g}), paired; pass = fewer failures than BC alone (p < 0.05) without losing > 1 pt successes",
    "amendment_2026-11-24": "Nibi planned outage (2026-11-24 08:00 to 11-25 16:00 EST) terminated the running jobs; results there are unreachable until it returns. The same arms are run locally (scripts/run_bc_c10g_local.sh, scripts/run_rss_c10g_local.sh; local GPU, tags bc_{fresh,clut}_C10g and rssl_*), paired with LOCAL references only: BC with bc_{fresh,clut}_policy (179 / 230 failures), the rest with vary_{fresh,clut}_C10g (37 / 75), policy alone vary_*_policy. Reason: local GPU and cluster CPU agree on ~98% of episode outcomes but share only 25 of 37 / 69 of 75 failures, so cross-machine pairing would add noise. When Nibi returns, its finished arms are analysed against rss_*_c10g as registered and reported as a replication.",
-   "amendment_2026-11-24_rorqual": "User 2026-11-24: 'id rather have results by afternoon' -> the batch also runs on Rorqual CPU (cluster/submit_rss_c10g_rorqual.sh, jobs 27521425-27521459, tags rq_*), same container and seeds, with its own C10g reference rq_{fresh,clut}_c10g (smoke: 5/5 outcomes match Nibi, edited chunks differ slightly on E, so no cross-cluster pairing). train.npz on Rorqual is a slim copy (actions + s0k only; the eval reads it only for the trust region's start radius, verified identical 8.49 mm). Rorqual results are the primary C10g batch; the local GPU run (rssl_*) and Nibi's arms are replications."
+   "amendment_2026-11-24_rorqual": "User 2026-11-24: 'id rather have results by afternoon' -> the batch also runs on Rorqual CPU (cluster/submit_rss_c10g_rorqual.sh, jobs 27521425-27521459, tags rq_*), same container and seeds, with its own C10g reference rq_{fresh,clut}_c10g (smoke: 5/5 outcomes match Nibi, edited chunks differ slightly on E, so no cross-cluster pairing). train.npz on Rorqual is a slim copy (actions + s0k only; the eval reads it only for the trust region's start radius, verified identical 8.49 mm). Rorqual results are the primary C10g batch; the local GPU run (rssl_*) and Nibi's arms are replications.",
+   "result_rorqual": {
+    "date": "2026-11-24",
+    "source": "results/pnp/rss_batch_c10g_rq.json (eval/rss_c10g_analyze.py rq; rollouts results/pnp/rss_rorqual/, not in git)",
+    "reference": "A-E 39 / 988, clutter 83 / 973 (policy 268 / 262)",
+    "protection_kept_AE_clutter": {
+     "fric0.5": "64% / 95%",
+     "fric2": "50% / 82%",
+     "mass0.5": "88% / 82%",
+     "mass2": "80% / 84%",
+     "height0.8": "56% / 11%",
+     "height1.2": "90% / 58%",
+     "dt4": "~100% / 98%"
+    },
+    "baselines": "critic only 299 | 234 (worse than the policy on A-E; ~16 edited chunks per episode where the policy alone succeeds); always imagine 34 | 60 (p 0.54 | 0.005) at 3.7x | 3.1x rollouts; aggregation majority 50 | 98, split 219 | 235",
+    "copies": "2: 61 | 98; 4: 44 | 79 (ties 8 at half the rollouts); 16: 19 of 765 | 72 of 980 (jobs hit the 250 GB memory limit and stalled; cancelled, partial; no better than 8)",
+    "incidents": "fric2 A-E timed out at 995 episodes; copies16 stalled at the memory limit from ~11:25 and was cancelled by job id",
+    "mechanism": "heights x0.8 on clutter: 118 of 140 caused failures are the filter staying silent (0 edits): shorter imagined neighbours leave clearance that does not exist, the copies clear the move (videos results/pnp/videos/rss_c10g/Imagined_objects_20_shorter_*). Critic only: the critic flags most lowering checks next to neighbours; the copies veto them in the full filter, without copies every flag becomes a ~14 mm edit that pushes the object into neighbours (videos Critic_only_vs_full_filter_*)."
+   }
   },
   "adapter_observability": {
    "date": "2026-11-23",
@@ -5302,7 +5325,34 @@
     "point vs posterior": "posterior better than point -> uncertainty before contact matters; equal -> the point estimate is enough",
     "no gap": "nominal close to oracle -> wrong physics in this direction barely matters; report as robustness"
    },
-   "smoke": "2 episodes (E, A at real friction x0.5, posterior): posterior near uniform before contact (best 0.14), best = (0.5, 1.0) at p > 0.99 after the grasp; ~25% slower per episode"
+   "smoke": "2 episodes (E, A at real friction x0.5, posterior): posterior near uniform before contact (best 0.14), best = (0.5, 1.0) at p > 0.99 after the grasp; ~25% slower per episode",
+   "result": {
+    "date": "2026-11-24",
+    "source": "results/pnp/adapt_loop.json (eval/adapt_analyze.py; rollouts results/pnp/adapt_rorqual/, not in git); 6 jobs hit 4 h at 970-995 episodes (paired on common episodes)",
+    "gap_recovered_posterior": "friction x0.5 A-E 80%, clutter 69%; mass x2 A-E 52%, clutter 75% (all p <= 3e-4 vs nominal)",
+    "gap_recovered_point": "82%, 68%, 34%, 59%",
+    "failures": "friction x0.5 A-E policy 549, nominal 379, oracle 305, point 316, posterior 312; clutter 485 / 394 / 262 / 304 / 303; mass x2 A-E 577 / 453 / 382 / 429 / 415; clutter 596 / 420 / 261 / 326 / 293",
+    "nominal_truth": "posterior A-E 55 vs C10g 39 (21 fixed, 37 caused, p 0.048), clutter 79 vs 83 (p 0.69); point A-E 65 vs 38 (p 4e-5), clutter 93 vs 83 (p 0.16)",
+    "reading": "adapter works (readings 'adapter works'); posterior >= point, clearly on mass x2 and at nominal truth: before contact nothing is identifiable and the point estimate commits to a wrong candidate; optimistic: the truth is on the candidate grid and the adapter shares the simulator"
+   }
+  },
+  "final_fresh_seeds": {
+   "registered": "2026-11-24 17:00 EST",
+   "user": "go with the RSS plan (2026-11-24): every headline number on fresh seeds",
+   "why": "seeds 140000-140199 have been used since 2026-11-16 to choose between filter versions and critics (C10g vs C100g), so they are no longer untouched",
+   "episodes": "seeds 180000-180199 (never used) x A-E (1000) and x clutter t0-t4 (1000); Rorqual CPU (cluster/pnp_rss.sbatch, SLF_ROOT=/scratch)",
+   "arms": "scripted policy alone; scripted policy + C10g (headline filter, no RSS_* switches); BC policy (results/pnp/bc/bc_v1.pt) alone; BC + C10g (eval/pnp_bc_rss.py)",
+   "report": "failures (v2) and successes per arm and set; paired McNemar of each filter arm vs its policy alone; these numbers replace the 140000-seed ones as the paper's headline, the 140000 results stay as development",
+   "prediction": "from the 140000 seeds: scripted A-E 268 -> ~39, clutter 262 -> ~83; BC A-E 179 -> ~22, clutter 250 -> ~57",
+   "tags": "ff_{fresh,clut}_{policy,c10g,bcpol,bcc10g}",
+   "result": {
+    "date": "2026-11-24",
+    "verdict": "replicates: every arm within a few failures of the prediction",
+    "A-E": "scripted 254 / 976 -> C10g 39 / 990 (218 fixed, 3 caused, p 1e-60); BC 171 / 987 -> 20 / 996 (151 / 0, p 7e-46)",
+    "clutter": "scripted 261 / 951 -> 85 / 968 (177 / 1, p 9e-52); BC 247 / 952 -> 61 / 964 (187 / 1, p 1e-54)",
+    "units": "failures (v2) / successes per 1000",
+    "source": "results/pnp/final_fresh.json, eval/final_fresh_analyze.py (rollouts results/pnp/final_fresh/, not in git)"
+   }
   }
  }
 }

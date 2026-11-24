@@ -45,7 +45,11 @@ def caption(chk, margin):
         return "", False
     w = chk.get("ibe_wrong")
     if w is None:
-        return ("critic: safe -> move passes", False) if chk["v0"] > chk["thr"] else ("critic flagged (no imagination run)", True)
+        if chk["v0"] > chk["thr"]:
+            return "critic: safe -> move passes", False
+        if chk.get("edited"):
+            return f"critic flagged; no imagined copies to check -> EDIT {chk.get('edit_mm', 0):.0f} mm", True
+        return "critic flagged (no imagination run)", True
     if margin:
         s = ">= 1 of 8 copies fail at 1x noise" if w // 9 else f"0 of 8 fail at 1x, {w % 9} of 8 at 3x noise"
         kb = lambda k: f"{k // 9} of 8 at 1x, {k % 9} at 3x"
