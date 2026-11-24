@@ -5165,6 +5165,29 @@
     "note": "the held-out job ran out of memory with 32 workers; 45 lost episodes re-run with 16 workers, same seeds",
     "file": "results/pnp/frac_label_c.json; results/pnp/sep_phase/sep_c10fr.png; rollouts results/pnp/rss_cluster/*c10fr*.jsonl, ho_C10fr.jsonl"
    }
+  },
+  "headline_choice": {
+   "date": "2026-11-23",
+   "user": "use c10g as headline filter",
+   "decision": "_C10g (10 clutter layouts, 200k updates, 4M buffer) is the headline critic for RSS; the held-out win of _C100g's 100k checkpoint (43 vs 58, p 0.036) is reported as not robust to the two-comparison correction and a tie on A-E"
+  },
+  "pos_noise_check": {
+   "registered": "2026-11-23",
+   "user": "do ... the position-noise artifact check (item 2 of 'what next', approved)",
+   "observation": "pos1cm / pos2cm arms (rss_batch) flag ~11-12 times per episode during the grasp (reference 0.01): the noise shifts the picked object, which the fingers are closing on, so imagination predicts a collision",
+   "change": "RSS_IMAG_POS_NB=1: the same noise on the neighbours only; the picked object stays where it is (the hand / policy has it)",
+   "arms": "pos1cm_nb, pos2cm_nb on A-E and clutter, fresh seeds 140000-140199, Nibi CPU, C10g critic (headline), paired vs rss_*_c10g; the old pos arms (C100g) are reference only",
+   "readings": {
+    "artifact": "failures fall close to the C10g reference -> the 381 / 485 were mostly the picked-object shift; report neighbour noise as the perception-error result",
+    "real": "failures stay high -> the filter is sensitive to neighbour position error itself"
+   }
+  },
+  "rss_batch_c10g": {
+   "registered": "2026-11-23",
+   "user": "use c10g as headline filter ... run unseen learned policy with c10g and imperfect imagination, baselines, compute",
+   "arms": "cluster/submit_rss_c10g.sh: fric0.5, fric2, mass0.5, mass2, height0.8, height1.2, dt4, criticonly, always, aggmaj, aggsplit, copies2, copies4, copies16 with _C10g on A-E and clutter (seeds 140000-140199, Nibi CPU); fallback not re-run (no critic, identical); position noise = pos_noise_check (neighbours only)",
+   "reference": "rss_{fresh,clut}_c10g (39 / 989, 84 / 974); tests as rss_batch: paired fixed / caused vs the reference, protection kept = (policy - arm) / (policy - reference)",
+   "bc": "BC policy alone and with _C10g through eval/pnp_bc_rss.py on the cluster (bc_{fresh,clut}_{policy,C10g}), paired; pass = fewer failures than BC alone (p < 0.05) without losing > 1 pt successes"
   }
  }
 }

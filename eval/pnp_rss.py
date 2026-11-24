@@ -8,6 +8,8 @@ Imperfect imagination: the real world is unchanged; only the imagined copies (th
                       each body is raised / lowered so its bottom stays where it was (upright approximation: dz = dh * |R_zz|)
   RSS_IMAG_POS=s      per copy, each object's xy shifted by N(0, s) metres; a draw is rejected (up to 10 tries, then the shallowest kept)
                       if it makes any object penetrate anything by more than 1 mm
+  RSS_IMAG_POS_NB=1   with RSS_IMAG_POS: shift the neighbours only, not the picked object (check of the 1-2 cm arms: shifting the object the
+                      fingers are closing on predicts a collision at almost every grasp check)
   RSS_IMAG_DT=k       physics timestep x k in the copies (substeps per 0.1 s command / k): a cheaper, coarser simulator
 Baselines:
   RSS_CRITIC_ONLY=1   the critic's check + Adam edit, no imagination (pnp_sjf2.Filter2 with the same settings)
@@ -42,6 +44,7 @@ if DEV == "cpu":
     torch.cuda.make_graphed_callables = lambda f, sample, **k: f
 FRIC, MASS, HEIGHT = (float(os.environ.get(k, 1)) for k in ("RSS_IMAG_FRIC", "RSS_IMAG_MASS", "RSS_IMAG_HEIGHT"))
 POS, DTK = float(os.environ.get("RSS_IMAG_POS", 0)), int(os.environ.get("RSS_IMAG_DT", 1))
+POS_NB = "RSS_IMAG_POS_NB" in os.environ                # position noise on the neighbours only (the picked object is where the hand / policy has it)
 AGG = os.environ.get("RSS_AGG", "any")
 ALWAYS, CRITIC_ONLY, FALLBACK = ("RSS_ALWAYS" in os.environ, "RSS_CRITIC_ONLY" in os.environ, "RSS_FALLBACK" in os.environ)
 MISMATCH = FRIC != 1 or MASS != 1 or HEIGHT != 1 or POS > 0 or DTK != 1
@@ -91,6 +94,8 @@ def _after_restore(s, rng=None):
         for _ in range(10):
             d.qpos[:] = base
             for b in s.bodies:
+                if POS_NB and b == s.obj:
+                    continue
                 a = P.adr(s, b); d.qpos[a:a + 2] += rng.normal(0, POS, 2)
             s.mj.mj_forward(m, d)
             body_of = m.geom_bodyid; tracked = set(s.bodies); pen = 0.0
