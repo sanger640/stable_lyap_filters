@@ -5353,6 +5353,132 @@
     "units": "failures (v2) / successes per 1000",
     "source": "results/pnp/final_fresh.json, eval/final_fresh_analyze.py (rollouts results/pnp/final_fresh/, not in git)"
    }
+  },
+  "wm_imagination": {
+   "registered": "2026-11-24",
+   "request": "user: one world-model run, safety filter on top, same scenarios; not in the RSS paper. Choices (user): state world model, generic-play data, single model",
+   "change": "one change vs C10g: the 8 imagined copies step a learned state world model instead of the scratch simulators. Everything else is C10g: critic gate Q > 0.9 V, perception + execution noise per copy, the task policy carrying on for 1 s (re-planning on the predicted state) then holding 1 s, worst copy, closed-loop trust-region edit, no fallback. Failure in a copy = definition v2 applied to the predicted state (a scratch simulator is used only as a state container, mj_forward, never stepped)",
+   "world_model": "the stack's own state world model architecture (pnp_sjf2 toknet + WM2: object tokens with object-relative waypoints, as wm_state_or since 2026-11-14), 8 object slots; one step = 2 commands (0.2 s); inherited recipe (AdamW 3e-4, cosine, batch 256, 4-step unroll, input noise, 20000 steps)",
+   "data": "generic play v2 (task-free primitives, ends at first failure) re-recorded with the state after every 0.1 s command, on C10g's 10 generated clutter layouts, seeds 110000+; no task policy, no demonstrations, no human failure labels",
+   "gate_W": "(reported, not blocking) open-loop error after 2 s on held-out play vs copying the start; agreement of the imagined verdict (>= 1 of 8 copies fail) with the simulator copies on the 60-episode trial",
+   "test": "A-E and clutter, development seeds 140000-140199 (1000 each), paired vs C10g with simulator copies (rq_*_c10g) and the policy alone",
+   "report": "failures and successes; protection kept = (policy - WM arm) / (policy - C10g); fixed / caused vs C10g (McNemar); imagination time per check",
+   "pass": "exploratory, no pass bar; reported like the imagination-error arms (fig_robust a)",
+   "order": "60-episode end-to-end trial first, then the 1000-episode runs",
+   "robot_in_imagination": "the scratch simulator executes each command for the ROBOT (its own controller and kinematics); after every pair of commands all tracked objects' poses and velocities are overwritten with the world model's prediction from the state at the start of the pair (eval/wm_imag.py)",
+   "amendment_2026-11-24": "trained on this machine's CPU (Rorqual GPU queue estimated start Nov 27; job cancelled by ID); first training start switched from pnp_sjf toknet to the stack's pnp_sjf2 variant before any result (the run-time import chain uses it)"
+  },
+  "no_play_starts": {
+   "registered": "2026-11-24, before any training or episode",
+   "request": "user 2026-11-24: 'sure queue it after the wm run' (ablation: are play start states needed for the critic?)",
+   "change": "ONE change vs _C10g: the critic's training rollouts start only from the 1800 settled initial scenes (the first state of each of the 1800 training play episodes, t = 1.0 s, gripper open; 180 per layout c000-c009) instead of all 18k recorded play states. Cache results/program_b/pnp_vary_state/sim_starts_c000-c009x10_playg2_c10s0.npz, filtered from the _playg2_c10 cache; no code change.",
+   "same_as_C10g": "SAC recipe, 10 layouts, 26 worlds per layout, 8 noisy copies, margin -1 if any copy fails, worst copy continues, 15-step (3 s) rollouts, gamma 0.85 -> 0.99, 200k updates, 4M buffer, checkpoints 20k / 50k / 100k; run-time filter unchanged (scripts/best_filter_env.sh)",
+   "critic": "JF_SUFFIX=_C10s0",
+   "test": "A-E (vary_fresh_C10s0) and clutter t0-t4 (vary_clut_C10s0), development seeds 140000-140199, 1000 episodes each, paired vs vary_*_C10g and the policy",
+   "prediction": "worse than C10g (the actor rarely reaches carrying / lowering-next-to-neighbour states in 3 s from the initial scene, so the critic does not flag them); a guess, untested",
+   "report": "failures (v2) / successes, paired fixed / caused vs C10g, McNemar; mechanism (flag rate during lowering, copy rollouts per episode, unsafe share during training) + one video",
+   "reading": "C10s0 significantly worse than C10g (p < 0.05) -> play start states are needed; tie -> the actor's own exploration suffices and play is optional (simplifies the method)",
+   "order": "local GPU, after the WM-imagination run and the queued Jenga policy-alone run (one GPU job at a time); training ~8 h, eval ~1 h",
+   "result": {
+    "time": "2026-11-25 18:18",
+    "fresh": {
+     "fail": 29,
+     "vs_C10g": 32,
+     "worse": 24,
+     "better": 27,
+     "p": 0.78
+    },
+    "clut": {
+     "fail": 60,
+     "vs_C10g": 62,
+     "worse": 26,
+     "better": 28,
+     "p": 0.89
+    },
+    "reading": "tie: play start states are optional"
+   }
+  },
+  "states_that_matter": {
+   "registered": "2026-11-25, before any data was recorded",
+   "scope": "side comparison, NOT part of the RSS submission (user 2026-11-25: 'just as a comparison not part of rss sub')",
+   "request": "user 2026-11-25: 'lets train the world model based on ur states that matter run proposal (also maybe do similar for critic and check Fig A)'; 'f the split test ... we can find the rare branch literally from ground truth'",
+   "why": "Fig. A real vs WM: the world model topples 14% of copies vs 83% real and freezes leaning blocks (results/pnp/sep_phase/wm_summary.json); the C10g critic catches 0% of fall-back topples, play has 92 fall-back vs 3071 forward topple examples",
+   "data": "eval/wm_stm.py record: generic play v2, training layouts c000-c009, training seeds 110000-110179; every 2nd decision forked into 8 copies (exact state, neighbours' xy shifted by a perception-error draw, the episode's next 20 nominal commands minus fresh execution noise, then 10 hold commands); ground truth per copy = a failure kind (definition v2) at the end not present at the start. No split test.",
+   "world_model": {
+    "change": "ONE change vs wm_c10g: the training data (play + copies) and the batch mix (half uniform, a quarter from copies of decisions with >= 1 wrong copy, a quarter from the ground-truth rare branch). Same architecture, loss, optimiser, 20000 steps, CPU.",
+    "model": "results/program_b/wm_stm/wm_stm.pt",
+    "checks_in_order": [
+     "Fig. A real vs WM (eval/sep_phase_wm.py, layout B never in training): topple share, copies frozen at 10-45 deg, cell agreement",
+     "gate (wm_imag.gate, same val windows)",
+     "60-episode trial (A-E dev seeds 140000-140011), paired vs wmi_trial_C10g and C10g",
+     "if the trial improves: the full 1000 + 1000"
+    ],
+    "reading": "descriptive; compare with wm_c10g on every check"
+   },
+   "critic": {
+    "change": "ONE change vs _C10g: the start-state cache playg2_c10m = C10g's play starts + an equal number of pre-failure states from the wrong copies (full simulator state every 2nd command before the failure onset), so half of the start draws are about-to-go-wrong states. Same SAC recipe, 200k updates, 4M buffer.",
+    "critic_suffix": "_C10m",
+    "checks_in_order": [
+     "Fig. A (eval/sep_phase.py critic with JF_SUFFIX=_C10m): forward and fall-back topples caught, false alarms",
+     "A-E + clutter dev seeds 140000, 1000 each, paired vs C10g"
+    ],
+    "order": "local GPU after the no-play ablation (_C10s0); one GPU job at a time"
+   },
+   "topple_direction": {
+    "what": "eval/topple_dir.py: policy alone re-run on A-E and clutter (dev seeds 140000-140199) with a tilt-direction recorder; share of first topples that fell back over the far edge",
+    "cross_check": "toppled episodes must match vary_{fresh,clut}_policy"
+   },
+   "devices": "everything that overlaps the critic training runs with RSS_DEVICE=cpu",
+   "result": {
+    "time": "2026-11-26 03:25",
+    "topple_direction": {
+     "fresh_first_topples_fell_back": "1/252",
+     "clut": "0/222"
+    },
+    "world_model": {
+     "gate_recall_precision": [
+      0.582,
+      0.776
+     ],
+     "was": 0.138,
+     "figA_toppled": 0.123,
+     "frozen_10_45": 7425,
+     "trial_fail": 13,
+     "trial_was": 15,
+     "full": "not run (trial did not improve)"
+    },
+    "wm_c10g_full": {
+     "fresh": 234,
+     "clut": 175,
+     "C10g": [
+      32,
+      62
+     ],
+     "policy": [
+      253,
+      210
+     ]
+    },
+    "critic_C10m": {
+     "fresh": 62,
+     "clut": 60,
+     "vs_C10g_fresh_p": 0.00064,
+     "vs_C10g_clut_p": 0.88,
+     "figA_tpr_forward_back": [
+      0.588,
+      0.0
+     ],
+     "C10g": [
+      0.678,
+      0.0
+     ],
+     "copy_starts_tipping_vs_falling_back": [
+      1730,
+      111
+     ]
+    },
+    "reading": "neither improves; fall-back topples are almost absent from real failures and from the added states"
+   }
   }
  }
 }

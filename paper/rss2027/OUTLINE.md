@@ -61,7 +61,8 @@ these 600 episodes (a cheap local run would add it).
 Optional if time allows: task transfer (push-to-goal, stack-on-neighbour); layout scaling curve with the 200k-update critics.
 
 ## Figures
-- Fig. 1: pipeline + the boundary in a real scene (sep_figB, C10g).
+- Fig. 1 (done 2026-11-26, eval/paper_fig1.py): (a) layout E seed 140018, policy alone vs filter frames; (b) pipeline; (c) the decision map at the flagged lowering move (sep_figB hz plane).
+- Fig. A (one column, eval/paper_figA.py, added 2026-11-26): simulator outcome map + C10g's flags (68% forward, 0% fall-back, 0 false alarms).
 - Fig. 2: results/pnp/paper_figs/fig_robust.pdf (H3 + H4).
 - Fig. 3: results/pnp/paper_figs/fig_compute.pdf (H2).
 - Table 1: H1 on fresh seeds (results/pnp/final_fresh.json), with successes.
@@ -69,5 +70,10 @@ Optional if time allows: task transfer (push-to-goal, stack-on-neighbour); layou
 ## To do
 - [x] Fresh-seed headline (Rorqual ff_*) -> Table 1: replicates.
 - [x] Adapter final numbers -> Fig. 2 regenerated.
-- [ ] Decide: policy-alone run on the LCBFJ1 Jenga episodes (local, cheap).
-- [ ] Draft sections 1-6 (Nov 30 - Dec 4).
+- [x] Policy-alone run on the LCBFJ1 Jenga episodes.
+- [x] First full draft (paper/rss2027/main.tex), related work pending the literature search.
+- [x] Jenga policy-alone numbers: 110 topples / 448 v4 at 2x (outcome_audit_pa_2x.json); in section 5.
+- [x] No-play-starts ablation (C10s0) ties C10g: one sentence in Method.
+- [x] 'What the critic learns from play' paragraph (Fig. A numbers + topple direction 1 of 474). Fig. A added on the user's OK.
+- [ ] After submission: orientation step 1 (policy rotates wrist yaw, filter edits xyz only).
+- [x] Read-through 2026-11-26: abstract no longer calls held-out / jars 'fresh seeds'; critic-only claim limited to A-E; Battaglia + ManiDreams cited before 'intuitive physics engine', Hamrick for when to simulate; V = Q(s, mu(s)) and the worst-case-over-perception gate stated; 180 play episodes per layout (was 2000); 90-180 rollouts (was 150-180); C10m sentence removed (side comparison); critic blind-spot limitation; abbrvnat footnotesize refs (fits 5 + 1 pages).
