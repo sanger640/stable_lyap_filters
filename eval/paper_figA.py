@@ -29,6 +29,26 @@ def common(ax, half, show_y):
     return tc
 
 
+def cartoon(fig, rect):
+    """a tall block resting on its edge: tilt theta about the bottom edge, tipping over (rate > 0) or falling back (rate < 0)"""
+    import matplotlib.patches as mp
+    from matplotlib.transforms import Affine2D
+    ax = fig.add_axes(rect); ax.set_xlim(-1.25, 1.35); ax.set_ylim(-0.12, 1.42); ax.set_aspect("equal"); ax.axis("off")
+    ax.plot([-1.2, 1.3], [0, 0], color=F.INK2, lw=0.8)
+    w, h, th = 0.32, 1.0, 16.0
+    ax.add_patch(mp.Rectangle((-w, 0), w, h, fc="none", ec=F.GRID, lw=0.7, ls=(0, (2, 1.5))))
+    blk = mp.Rectangle((-w, 0), w, h, fc="#b9895a", ec=F.INK, lw=0.6)
+    blk.set_transform(Affine2D().rotate_deg(-th) + ax.transData); ax.add_patch(blk)
+    ax.plot([0], [0], "o", ms=2.2, color=F.INK)
+    a = np.radians(np.linspace(90, 90 - th, 20)); ax.plot(1.12 * np.cos(a), 1.12 * np.sin(a), color=F.INK, lw=0.6)
+    ax.text(0.17, 1.2, "$\\theta$", fontsize=6.0, color=F.INK, ha="center", va="bottom")
+    tip = np.array([-w * np.cos(np.radians(th)) + h * np.sin(np.radians(th)), w * np.sin(np.radians(th)) + h * np.cos(np.radians(th))])
+    ax.annotate("", xy=tip + [0.42, -0.10], xytext=tip + [0.02, 0.06], arrowprops=dict(arrowstyle="-|>", color="#2a78d6", lw=0.9, mutation_scale=6, connectionstyle="arc3,rad=-0.3"))
+    ax.annotate("", xy=tip + [-0.62, -0.02], xytext=tip + [-0.12, 0.08], arrowprops=dict(arrowstyle="-|>", color="#eb6834", lw=0.9, mutation_scale=6, connectionstyle="arc3,rad=0.3"))
+    ax.text(tip[0] + 0.48, tip[1] + 0.06, "tips over\n$\\dot\\theta>0$", fontsize=5.0, color="#2a78d6", va="center", ha="left", linespacing=1.0)
+    ax.text(tip[0] - 0.68, tip[1] + 0.06, "falls back\n$\\dot\\theta<0$", fontsize=5.0, color="#eb6834", va="center", ha="right", linespacing=1.0)
+
+
 def main():
     import matplotlib
     matplotlib.use("Agg")
@@ -38,8 +58,8 @@ def main():
     from matplotlib.patches import Patch
     plt.rcParams.update({"font.family": "DejaVu Sans", "pdf.fonttype": 42})
     T, share, maj, back = F.load(); half = tuple(T["half"])
-    fig, ax = plt.subplots(1, 2, figsize=(3.45, 1.95))
-    fig.subplots_adjust(left=0.135, right=0.99, top=0.88, bottom=0.30, wspace=0.07)
+    fig, ax = plt.subplots(1, 2, figsize=(3.45, 2.12))
+    fig.subplots_adjust(left=0.135, right=0.99, top=0.89, bottom=0.355, wspace=0.07)
     cm = LinearSegmentedColormap.from_list("seq", ["#ffffff", "#cfe0f6", "#7fb0ea", "#2a78d6", "#1b4f8f"])
     ax[0].pcolormesh(SP.THETA, SP.OMEGA, share.T, cmap=cm, vmin=0, vmax=1, shading="nearest", rasterized=True)
     tc = common(ax[0], half, True)
@@ -59,7 +79,8 @@ def main():
     ax[1].text(9.0, -2.8, f"falling back:\n{100 * tpr_b:.0f}% caught", ha="center", va="center", fontsize=5.6, color="white")
     h = [Patch(fc=F.CAUGHT, label="topple, flagged"), Patch(fc=F.MISSED, label="topple, missed"),
          Patch(fc=F.FALSE, label=f"false alarm ({100 * fpr:.0f}%)"), Line2D([], [], color=F.INK, lw=0.9, ls=(0, (4, 2.5)), label="separatrix (energy)")]
-    fig.legend(handles=h, loc="lower center", ncol=2, frameon=False, bbox_to_anchor=(0.56, -0.02), fontsize=5.6, handlelength=1.3,
+    cartoon(fig, [0.04, 0.0, 0.42, 0.245])
+    fig.legend(handles=h, loc="lower right", ncol=1, frameon=False, bbox_to_anchor=(1.0, -0.015), fontsize=5.5, handlelength=1.3,
                columnspacing=1.0, handletextpad=0.4, labelspacing=0.3)
     OUT.mkdir(parents=True, exist_ok=True)
     for ext in ("pdf", "png"):

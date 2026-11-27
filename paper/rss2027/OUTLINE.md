@@ -61,8 +61,9 @@ these 600 episodes (a cheap local run would add it).
 Optional if time allows: task transfer (push-to-goal, stack-on-neighbour); layout scaling curve with the 200k-update critics.
 
 ## Figures
-- Fig. 1 (done 2026-11-26, eval/paper_fig1.py): (a) layout E seed 140018, policy alone vs filter frames; (b) pipeline; (c) the decision map at the flagged lowering move (sep_figB hz plane).
-- Fig. A (one column, eval/paper_figA.py, added 2026-11-26): simulator outcome map + C10g's flags (68% forward, 0% fall-back, 0 false alarms).
+- Fig. 1 v2 (2026-11-27, eval/paper_fig1v2.py; clean renders via eval/paper_render.py): layout B seed 140002, side view (azimuth 90, no occlusion). (a) policy alone vs filter at 6.2 s and the end; (b) two lanes, short labels, orthogonal arrows: 1 when to imagine (now -> critic -> "Q(s,a_pi) > 0.9 V(s) ?" -> yes: robot); 2 what is safe (no: imagine -> copies of a_pi, 7 of 8 fail -> "edit the move": to-scale side-view schematic of the held block now / after a_pi (into the neighbour's base) / after the edit (clear) -> copies of the edit, 0 of 8 -> send the edit). Copies: eval/paper_copies.py (copies_B_140002.*). Fig. 2 (robust) one column since 2026-11-27.
+- Task strip (2026-11-27, eval/paper_tasks.py, Fig. tasks at the top of Experiments; labels "Clutter scenes" / "Dense clutter", no A-E per user): generic play (c004) | A-E (E) | clutter (t3) | held-out (h17) | scanned containers (j00) | block extraction (latent preview); states in results/pnp/paper_figs/task_states.npz.
+- Fig. A (one column, eval/paper_figA.py, added 2026-11-26; block cartoon inset 2026-11-27): simulator outcome map + C10g's flags (68% forward, 0% fall-back, 0 false alarms).
 - Fig. 2: results/pnp/paper_figs/fig_robust.pdf (H3 + H4).
 - Fig. 3: results/pnp/paper_figs/fig_compute.pdf (H2).
 - Table 1: H1 on fresh seeds (results/pnp/final_fresh.json), with successes.

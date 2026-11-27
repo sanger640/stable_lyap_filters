@@ -44,15 +44,14 @@ to wrong physics. We outline the Stage~2 plan: the same filter in a learned late
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{figs/fig1.pdf}
-\caption{\textbf{(a)} Lowering the red block between two tall neighbours (layout E, same seed): the policy alone topples a
-neighbour; with the filter the episode succeeds. \textbf{(b)} The filter checks the policy's next two commands $a_\pi$ every
-0.2\,s. The critic, learned once from task-free play, passes most moves. A flagged move is imagined in eight copies of the
-scene, each with its own perception and execution error; if any copy ends in irreversible damage, a trust region edits
-$a_\pi$, judged by the same copies with the filter acting inside them. There is no fallback controller. \textbf{(c)} The flagged
-lowering move of this episode (re-run with the map recorded). Each cell offsets the policy's next two commands; colour is the
-share of the eight copies that fail, the black line half of them. The policy's move fails in all eight. The critic's safe side
-(hatched) covers only part of the thin safe band, so the critic alone cannot place the edit; the filter steps along the critic's
-gradient and the copies decide: its 17\,mm edit leaves none failing.}
+\caption{\textbf{(a)} Placing a tall red block beside a tall neighbour (layout B, same seed): the policy alone topples the
+neighbour; with the filter the episode succeeds. \textbf{(b)} Every 0.2\,s the filter checks the policy's next two commands
+$a_\pi$. \emph{1:} the critic, trained once on task-free play, passes the move if $Q(s,a_\pi) > 0.9\,V(s)$; here it flags
+($Q = -0.44$, $0.9\,V = 0.54$). \emph{2:} the move is imagined in eight copies of the scene, each with its own perception and
+execution error, for 2\,s (the move, 1\,s of the policy, 1\,s holding still); shown are their end states, red if a neighbour
+toppled or an object left the table. Seven of eight fail. A trust region edits $a_\pi$, judged by the same copies with the
+filter acting inside them; the edit (centre: side view to scale, the held block now and after each move) keeps the block clear of
+the neighbour, and no copy fails. There is no fallback controller. Decision re-run with the copies recorded.}
 \label{fig:pipeline}
 \end{figure*}
 
@@ -126,14 +125,14 @@ inference online, inside the filter, from the robot's own recent motion.
 \section{Method}
 \label{sec:method}
 
-\begin{figure*}[t]
+\begin{figure}[t]
 \centering
-\includegraphics[width=0.9\textwidth]{figs/fig_robust.pdf}
+\includegraphics[width=\columnwidth]{figs/fig_robust.pdf}
 \caption{\textbf{H3, H4.} \textbf{(a)} Imagination wrong, world right: share of the filter's protection kept, (policy $-$ arm) /
 (policy $-$ filter), per imagination error, A--E and clutter. \textbf{(b)} World wrong, filter not told: failures with nominal
 imagination, with the adapter's posterior, and with the true physics (oracle).}
 \label{fig:robust}
-\end{figure*}
+\end{figure}
 
 \textbf{Setting.} A policy $\pi$ sends Cartesian hand targets and gripper commands every 0.1\,s, in chunks of eight commands
 re-planned every 0.8\,s. The filter sees the privileged state $s$ (poses and velocities of up to eight objects, hand target,
@@ -176,8 +175,18 @@ under perception noise. Each imagined copy draws its physics from the posterior.
 % ------------------------------------------------------------------------------------------------
 \section{Experiments}
 
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figs/tasks.pdf}
+\caption{\textbf{Training and test scenes.} The critic is trained once, on generic play in 10 generated clutter layouts
+(task-free place, push and hover primitives; here a push knocks a block over, which play may do). Without retraining, the
+filter is tested with two policies it never saw on clutter scenes (A--E, then dense t0--t4), 50 held-out generated layouts and
+scanned household containers. Right: the three-block extraction task of the latent filter (Sec.~\ref{sec:latent}).}
+\label{fig:tasks}
+\end{figure*}
+
 \textbf{Setup.} A simulated Franka Panda~\cite{todorov2012mujoco} picks one object and places it at a target among fragile neighbours.
-Scenes: five hand-designed layouts A--E (a box into a gap, a tall block by a tall neighbour, a cylinder into a corner, a box near
+Scenes (Fig.~\ref{fig:tasks}): five hand-designed layouts A--E (a box into a gap, a tall block by a tall neighbour, a cylinder into a corner, a box near
 the table edge, a flat block among three); five cluttered layouts t0--t4 with 5--7 neighbours; 50 held-out generated layouts; and
 20 scenes with nine scanned household jars and bottles~\cite{downs2022google}. Every episode draws random gaps, poses and noise.
 Policies: a scripted expert re-planning from noisy perception, and a behaviour-cloned MLP policy trained on expert
@@ -215,7 +224,7 @@ when the copies disagree (1--7 of 8) gives 219 / 235, because moves that fail in
 \caption{\textbf{What the critic learns from play.} A tall block from layout B (never seen in training) is tilted on its bottom
 edge and released with the hand still; eight perturbed copies per cell. \textbf{(a)} Share of copies that topple within 2\,s: the
 upright basin is a thin band, bounded above by the energy separatrix through the saddle (dashed) and below by blocks that fall
-back fast and rock over the far edge. \textbf{(b)} The critic flags 68\% of the forward topples, none of the fall-back ones, and
+back fast and rock over the far edge (inset: tilt $\theta$ and its rate). \textbf{(b)} The critic flags 68\% of the forward topples, none of the fall-back ones, and
 nothing that stays upright.}
 \label{fig:sep}
 \end{figure}
@@ -244,6 +253,7 @@ When nothing is wrong, the adapter costs little (55 vs 39 failures on A--E, 79 v
 
 % ------------------------------------------------------------------------------------------------
 \section{Preliminary Evidence in a Learned Latent}
+\label{sec:latent}
 The same principle already runs in a learned latent state on a different task. On a three-block extraction task, similar to the
 manipulation benchmark of~\cite{nakamura2025generalizing}, a filter checks a diffusion policy's move against a value of irreversible fragility
 learned in an image world model on frozen DINOv2 features~\cite{oquab2023dinov2,zhou2025dinowm}, without human failure labels, and edits

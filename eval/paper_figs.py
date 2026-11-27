@@ -37,9 +37,9 @@ def per1000(R, ks):
 
 def robust():
     plt = style()
-    fig, (a, b) = plt.subplots(1, 2, figsize=(7.2, 2.9), gridspec_kw={"width_ratios": [1.05, 1]})
-    arms = [("dt4", "4 ms sim step"), ("height1.2", "heights x1.2"), ("mass0.5", "mass x0.5"), ("mass2", "mass x2"), ("fric0.5", "friction x0.5"),
-            ("fric2", "friction x2"), ("height0.8", "heights x0.8"), ("pos1cm_nb", "neighbours 1 cm off"), ("pos2cm_nb", "neighbours 2 cm off")]
+    fig, (a, b) = plt.subplots(2, 1, figsize=(3.5, 4.5), gridspec_kw={"height_ratios": [1.95, 1]})   # one column (user 2026-11-27)
+    arms = [("dt4", "4 ms sim step"), ("height1.2", "heights ×1.2"), ("mass0.5", "mass ×0.5"), ("mass2", "mass ×2"), ("fric0.5", "friction ×0.5"),
+            ("fric2", "friction ×2"), ("height0.8", "heights ×0.8"), ("pos1cm_nb", "positions 1 cm off"), ("pos2cm_nb", "positions 2 cm off")]
     kept = {}
     for st in SETS:
         ref = load(RQ / f"rq_{st}_c10g.jsonl"); pol = load(LOC / f"vary_{st}_policy.jsonl")
@@ -53,7 +53,7 @@ def robust():
         a.scatter([kept[st, arm] for arm, _ in arms], y + (0.13 if st == "fresh" else -0.13), s=26, color=c, edgecolor="white", linewidth=0.8, zorder=3, label=lab)
     a.axvline(100, color=INK2, lw=0.8, ls=(0, (4, 3))); a.text(98, -0.45, "no loss", fontsize=7.5, color=INK2, va="center", ha="right")
     a.set_yticks(y, [lab for _, lab in arms]); a.set_xlim(0, 112); a.set_ylim(-0.7, len(arms) - 0.2)
-    a.set_xlabel("protection kept (%)"); a.set_title("(a) imagination wrong, world right")
+    a.set_xlabel("protection kept (%)", fontsize=8.5); a.set_title("(a) Imagination wrong, world right", x=-0.5, ha="left")
     a.legend(loc="upper left", fontsize=8, handletextpad=0.2, borderaxespad=0.2)
     cases = [("fric0.5", "fresh", "slippery, A-E"), ("fric0.5", "clut", "slippery, clutter"), ("mass2", "fresh", "heavy, A-E"), ("mass2", "clut", "heavy, clutter")]
     yb = np.arange(len(cases))[::-1]
@@ -66,10 +66,10 @@ def robust():
         b.scatter(v["posterior"], yb[i], s=34, color=BLUE, edgecolor="white", linewidth=0.8, zorder=4, label="adapter (posterior)" if i == 0 else None)
         g = 100 * (v["nominal"] - v["posterior"]) / (v["nominal"] - v["oracle"])
         b.text(v["nominal"] + 8, yb[i], f"{g:.0f}% of gap", fontsize=7.5, color=INK2, va="center")
-    b.set_yticks(yb, [c[2] for c in cases]); b.set_ylim(-0.7, len(cases) - 0.1); b.set_xlim(230, 510)
-    b.set_xlabel("failures per 1000 episodes"); b.set_title("(b) world wrong, filter adapts")
-    b.legend(loc="upper center", bbox_to_anchor=(0.45, -0.22), ncol=2, fontsize=7.5, handletextpad=0.1, columnspacing=0.8)
-    fig.tight_layout(w_pad=1.5)
+    b.set_yticks(yb, [c[2] for c in cases]); b.set_ylim(-0.7, len(cases) - 0.1); b.set_xlim(230, 560)
+    b.set_xlabel("failures per 1000 episodes", fontsize=8.5); b.set_title("(b) World wrong, filter not told", x=-0.5, ha="left")
+    b.legend(loc="upper center", bbox_to_anchor=(0.30, -0.48), ncol=2, fontsize=7.2, handletextpad=0.1, columnspacing=0.8)
+    fig.tight_layout(h_pad=1.2)
     save(fig, "fig_robust")
 
 
