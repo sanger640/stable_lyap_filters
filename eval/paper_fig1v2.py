@@ -23,12 +23,21 @@ INK, INK2, GRID = "#0b0b0b", "#52514e", "#d9d8d4"
 BLUE, GREEN, RED = "#2a78d6", "#1baf7a", "#d03b3b"
 # candidate episodes (FIG1_SCENE): recorded runs (scratch hl/<src>_{policy,chunk}.pkl), the frame shown mid-episode (0.1 s per frame),
 # cameras (azimuth, elevation, distance around the placement spot) for (a) and for the thumbnails
-SCENES = {"E": dict(spec="E:140018", src="fresh", fr=62, cam_a=(150.0, -20.0, 0.40), cam_c=(150.0, -20.0, 0.27)),
-          "h17": dict(spec="h17:140000", src="ho", fr=62, cam_a=(120.0, -35.0, 0.45), cam_c=(120.0, -35.0, 0.36)),
-          "B": dict(spec="B:140002", src="fresh", fr=62, cam_a=(90.0, -22.0, 0.40), cam_c=(90.0, -22.0, 0.30))}   # side view: block and neighbour side by side
+SCENES = {"E": dict(spec="E:140018", src="fresh", fr=62, p0=44, p1=90, cam_a=(150.0, -20.0, 0.40), cam_c=(150.0, -20.0, 0.27)),
+          "h17": dict(spec="h17:140000", src="ho", fr=62, p0=40, p1=90, cam_a=(120.0, -35.0, 0.45), cam_c=(120.0, -35.0, 0.36)),
+          "B": dict(spec="B:140002", src="fresh", fr=62, p0=48, p1=90, cam_a=(90.0, -22.0, 0.40), cam_c=(90.0, -22.0, 0.30))}   # side view: block and neighbour side by side
 SC = SCENES[os.environ.get("FIG1_SCENE", "B")]          # B chosen 2026-11-27 (user: in E the front block hides most of the view)
 SPEC, FR, CAM_A, CAM_C = SC["spec"], (SC["fr"], None), SC["cam_a"], SC["cam_c"]
 TAG = SPEC.replace(":", "_")
+
+
+def project(p, cam, W, H, fovy):
+    """world points (n, 3) -> pixel (n, 2) for a MuJoCo free camera"""
+    az, el = np.radians(cam.azimuth), np.radians(cam.elevation)
+    f = np.array([np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el)]); up = np.array([-np.cos(az) * np.sin(el), -np.sin(az) * np.sin(el), np.cos(el)])
+    r = np.cross(f, up); pos = np.asarray(cam.lookat) - cam.distance * f; d = np.asarray(p) - pos
+    x, y, z = d @ r, d @ up, d @ f; fl = (H / 2) / np.tan(np.radians(fovy) / 2)
+    return np.c_[W / 2 + fl * x / z, H / 2 - fl * y / z]
 
 
 def states(scratch):
@@ -62,8 +71,12 @@ def renders(S):
     import paper_tasks as T
     import pnp_task as P
     config, seed = SPEC.split(":"); sim = P.PnpSim(config); m = sim.model; d = mujoco.MjData(m); ob = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "obj")
-    A = 520; R = PR.Clean(m, A, A); camA = T.tile_cam(config, int(seed), *CAM_A, 0.0); out = {"a": {}}
+    A = 520; R = PR.Clean(m, A, A); camA = T.tile_cam(config, int(seed), *CAM_A, 0.0); out = {"a": {}, "path": {}}
     for k in ("pol", "flt"):
+        xs = []
+        for i in range(len(S[k])):                       # the held block's centre after every command, projected into (a)'s camera
+            d.qpos[:] = S[k][i]; mujoco.mj_forward(m, d); xs.append(d.xpos[ob].copy())
+        out["path"][k] = project(np.array(xs), camA, A, A, m.vis.global_.fovy)
         for f in FR:
             i = len(S[k]) - 1 if f is None else f; d.qpos[:] = S[k][i]; mujoco.mj_forward(m, d); out["a"][(k, f)] = R(d, camA)
     R.close()
@@ -85,6 +98,7 @@ def renders(S):
     out["side"] = {"obj": side("obj"), "nb": side("n0"), "table": (P.TABLE_Z - o[2]) * 1000,
                    "pol": (Z["a"][1, [0, 2]] - hand[[0, 2]]) * 1000, "edit": (Z["out"][1, [0, 2]] - hand[[0, 2]]) * 1000}
     out["move_mm"] = {k: [round(float(v) * 1000, 1) for v in Z[k][1, :3] - hand] for k in ("a", "out")}; sim.close()
+    out["tries"] = (Z["tries_off"][:, 1][:, [0, 2]] * 1000, Z["tries_k"])        # each candidate the trust region judged: (x, z) offset of the 2nd command, copies failing
     return out
 
 
@@ -145,6 +159,32 @@ def edit_panel(fig, rect, G):
     return a_
 
 
+def tr_panel(fig, rect, tries, D):
+    """the trust-region search in the side view: offsets of the move from a_pi (mm). Each step tests two candidates (straight and Adam) at
+    radius D around the current move; accepted when fewer copies fail (green path), otherwise D shrinks or grows (grey crosses)"""
+    from matplotlib.patches import Circle
+    P_, K = tries; a_ = fig.add_axes(rect); a_.set_aspect("equal"); a_.axis("off")
+    acc = [0]                                            # accepted iterates: each candidate pair, keep the better if it beats the current
+    for i in range(1, len(K), 2):
+        j = i if K[i] <= K[min(i + 1, len(K) - 1)] else i + 1
+        if K[j] < K[acc[-1]]:
+            acc.append(j)
+    for i in range(1, len(K)):
+        if i not in acc:
+            a_.plot(*P_[i], "x", ms=3.0, mew=0.8, color="#b5b4af", zorder=3)
+    for i0, i1 in zip(acc[:-1], acc[1:]):
+        a_.add_patch(Circle(P_[i0], D, fc=(0.106, 0.686, 0.478, 0.07), ec=(0.106, 0.686, 0.478, 0.8), lw=0.6, ls=(0, (2, 1.5))))
+        a_.annotate("", xy=P_[i1], xytext=P_[i0], arrowprops=dict(arrowstyle="-|>", color=GREEN, lw=1.1, mutation_scale=6, shrinkA=1.5, shrinkB=1.5), zorder=5)
+    a_.plot(*P_[0], "o", ms=4, color=RED, zorder=6); a_.text(P_[0][0], P_[0][1] - D - 0.8, f"$a_\\pi$: {K[0]}", fontsize=6.0, color=RED, ha="center", va="top", fontweight="bold")
+    for n, i in enumerate(acc[1:]):
+        last = n == len(acc) - 2
+        a_.plot(*P_[i], "s" if last else "o", ms=4 if last else 3.2, color=GREEN, mec=INK if last else GREEN, mew=0.6, zorder=6)
+        a_.text(P_[i][0] + (0 if last else 1.8), P_[i][1] + (2.2 if last else 0.6), f"{K[i]}", fontsize=6.0, color=GREEN, ha="center" if last else "left", va="bottom", fontweight="bold",
+                bbox=dict(fc="white", ec="none", pad=0.2, alpha=0.7))
+    a_.set_xlim(-28, 10); a_.set_ylim(-D - 6, 19)
+    return a_
+
+
 def main(scratch):
     import matplotlib
     matplotlib.use("Agg")
@@ -157,7 +197,14 @@ def main(scratch):
     x0, w, h, gap = 0.004, 0.124, 0.40, 0.006; ys = (0.475, 0.035)
     for r, k in enumerate(("pol", "flt")):
         for c, f in enumerate(FR):
-            a = img_ax(fig, [x0 + c * (w + gap), ys[r], w, h], crop(Rr["a"][(k, f)], 0.12, 0.84, 0.10, 0.90))
+            im = Rr["a"][(k, f)]; a = img_ax(fig, [x0 + c * (w + gap), ys[r], w, h], crop(im, 0.12, 0.84, 0.10, 0.90))
+            if f is None:                               # the held block's path from lowering to the end: this run solid, the other dashed
+                H_, W_ = im.shape[:2]
+                for kk, col in (("pol", RED), ("flt", GREEN)):
+                    p_ = Rr["path"][kk][SC["p0"]:SC["p1"]] - [W_ * 0.10, H_ * 0.12]
+                    a.plot(p_[:, 0], p_[:, 1], color=col, lw=1.3 if kk == k else 1.0, ls="-" if kk == k else (0, (2.2, 1.4)), alpha=0.95, zorder=4)
+                    a.plot(*p_[-1], "o", ms=2.6, color=col, zorder=5)
+                a.set_xlim(-0.5, W_ * 0.80 - 0.5); a.set_ylim(H_ * 0.72 - 0.5, -0.5)
             a.text(0.03, 0.97, f"{f / 10:.1f} s" if f else "end", transform=a.transAxes, va="top", fontsize=5.8, color=INK, bbox=dict(fc="white", ec="none", pad=0.6, alpha=0.85))
             if f is None:
                 ok = k == "flt"; a.text(0.97, 0.04, "success" if ok else "neighbour toppled", transform=a.transAxes, ha="right", fontsize=5.6,
@@ -189,16 +236,17 @@ def main(scratch):
     gx0, gw_, gh_ = 0.505, 0.165, 0.15
     box(gx0, c1 - gh_ / 2, gw_, gh_, "$Q(s,a_\\pi) > 0.9\\,V(s)$ ?", BLUE, fs=7.0)
     arrow(fig, (cx0 + 0.080, c1), (gx0 - 0.003, c1))
-    g1w, g2w, gh, by = 0.215, 0.215, 0.30, 0.05; g1x = bx + 0.012; g2x = 0.992 - g2w; ew = 0.16; ex = (g1x + g1w + g2x) / 2 - ew / 2
+    g1w, g2w, gh, by = 0.19, 0.19, 0.30, 0.05; g1x = bx + 0.012; g2x = 0.992 - g2w; ew = 0.235; ex = (g1x + g1w + g2x) / 2 - ew / 2
     rbw = 0.085; rbx = g2x + g2w / 2 - rbw / 2
     box(rbx, c1 - 0.05, rbw, 0.10, "robot", INK2, fs=7.4, fc="#f1f0ed")
     arrow(fig, (gx0 + gw_ + 0.003, c1), (rbx - 0.003, c1), text="yes", toff=(0, 0.012), tc=INK2, fs=6.4)
     gcx = gx0 + gw_ / 2; top2 = by + gh + 0.06
-    path([(gcx, c1 - gh_ / 2 - 0.002), (gcx, 0.465), (g1x + g1w / 2, 0.465), (g1x + g1w / 2, top2 + 0.002)], RED)
+    path([(gcx, c1 - gh_ / 2 - 0.002), (gcx, 0.44), (g1x + g1w / 2, 0.44), (g1x + g1w / 2, top2 + 0.002)], RED)
     fig.text(gcx + 0.006, 0.49, "no: imagine", ha="left", va="bottom", fontsize=6.4, color=RED, fontweight="bold")
     grid8(fig, g1x, by, g1w, gh, Rr["pol"], Rr["pol_bad"], f"$a_\\pi$: {info['k_policy']} of 8 copies fail", RED)
-    edit_panel(fig, [ex, by + 0.04, ew, gh - 0.02], Rr["side"])
-    fig.text(ex + ew / 2, by + gh + 0.018, "edit the move", ha="center", va="bottom", fontsize=6.6, fontweight="bold", color=INK)
+    edit_panel(fig, [ex, by + 0.04, ew * 0.46, gh - 0.02], Rr["side"])
+    tr_panel(fig, [ex + ew * 0.47, by + 0.03, ew * 0.53, gh - 0.01], Rr["tries"], info["tr_dbest"])
+    fig.text(ex + ew / 2, by + gh + 0.018, "edit the move in a trust region", ha="center", va="bottom", fontsize=6.6, fontweight="bold", color=INK)
     arrow(fig, (g1x + g1w + 0.004, by + gh / 2), (ex - 0.004, by + gh / 2))
     grid8(fig, g2x, by, g2w, gh, Rr["edit"], Rr["edit_bad"], f"edit: {info['k_edit']} of 8 copies fail", GREEN)
     arrow(fig, (ex + ew + 0.004, by + gh / 2), (g2x - 0.004, by + gh / 2))

@@ -112,12 +112,12 @@ if __name__ == "__main__" and sys.argv[1] == "jenga":
 
 
 # the six tiles: (key, title, subtitle, config, seed, recorded frame, camera azimuth, elevation, distance); scratch recordings named per key
-TILES = [("play", "Generic play", "10 clutter layouts", "c004", 110000, 48, 120.0, -35.0, 0.55),
-         ("ae", "Clutter scenes", "tight gaps, tall neighbours", "E", 140018, 54, 120.0, -35.0, 0.50),
-         ("clut", "Dense clutter", "5–7 neighbours", "t3", 140000, 54, 120.0, -35.0, 0.50),
-         ("held", "Held-out layouts", "50 generated", "h17", 140000, 54, 120.0, -35.0, 0.50),
-         ("jars", "Scanned containers", "20 scenes, 9 objects", "j00", 140000, 48, 120.0, -32.0, 0.62),
-         ("jenga", "Block extraction", "learned latent filter", "jenga", 100, 60, 210.0, -30.0, 0.40)]
+TILES = [("play", "Generic play", "no task", "c004", 110000, 48, 120.0, -35.0, 0.55),
+         ("ae", "", "", "E", 140018, 54, 120.0, -35.0, 0.50),
+         ("clut", "", "", "t3", 140000, 54, 120.0, -35.0, 0.50),
+         ("held", "Held-out layouts", "generated", "h17", 140000, 54, 120.0, -35.0, 0.50),
+         ("jars", "Scanned containers", "household scans", "j00", 140000, 48, 120.0, -32.0, 0.62),
+         ("jenga", "Block extraction", "latent filter", "jenga", 100, 60, 210.0, -30.0, 0.40)]
 SRC = {"play": "figs2/play_c004.pkl", "ae": "hl/fresh_chunk.pkl", "clut": "hl/clut_chunk.pkl", "held": "hl/ho_chunk.pkl", "jars": "jars_C10g.pkl"}
 
 
@@ -163,6 +163,8 @@ def render():
             s.set_edgecolor("#d9d8d4"); s.set_linewidth(0.6)
         ax.text(0.5, -0.06, title, transform=ax.transAxes, ha="center", va="top", fontsize=6.6, fontweight="bold", color="#0b0b0b")
         ax.text(0.5, -0.215, sub, transform=ax.transAxes, ha="center", va="top", fontsize=5.9, color="#52514e")
+        if key == "ae":                                  # one title over both clutter tiles (user 2026-11-27: A-E and t0-t4 reported together)
+            ax.text(1.0 + gap / w / 2, -0.06, "Clutter scenes", transform=ax.transAxes, ha="center", va="top", fontsize=6.6, fontweight="bold", color="#0b0b0b")
     for i in (1, 5):                                    # dashed dividers: training | testing | preview
         x1 = xs[i] - (sep + gap) / 2
         fig.lines.append(plt.Line2D([x1, x1], [bot - 0.12, 0.985], transform=fig.transFigure, color="#9a9994", lw=0.6, ls=(0, (3, 2))))

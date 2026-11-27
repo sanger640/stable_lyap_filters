@@ -78,7 +78,7 @@ def main():
     ax[1].text(17, 2.3, f"tipping over:\n{100 * tpr_f:.0f}% caught", ha="center", va="center", fontsize=5.6, color="white")
     ax[1].text(9.0, -2.8, f"falling back:\n{100 * tpr_b:.0f}% caught", ha="center", va="center", fontsize=5.6, color="white")
     h = [Patch(fc=F.CAUGHT, label="topple, flagged"), Patch(fc=F.MISSED, label="topple, missed"),
-         Patch(fc=F.FALSE, label=f"false alarm ({100 * fpr:.0f}%)"), Line2D([], [], color=F.INK, lw=0.9, ls=(0, (4, 2.5)), label="separatrix (energy)")]
+         Patch(fc=F.FALSE, label="false alarm" + (" (none)" if fpr == 0 else f" ({100 * fpr:.0f}%)")), Line2D([], [], color=F.INK, lw=0.9, ls=(0, (4, 2.5)), label="separatrix (energy)")]
     cartoon(fig, [0.04, 0.0, 0.42, 0.245])
     fig.legend(handles=h, loc="lower right", ncol=1, frameon=False, bbox_to_anchor=(1.0, -0.015), fontsize=5.5, handlelength=1.3,
                columnspacing=1.0, handletextpad=0.4, labelspacing=0.3)

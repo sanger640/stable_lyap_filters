@@ -33,9 +33,18 @@ def main(spec):
         return k, np.stack([s.data.qpos.copy() for s in sims]), bad
 
     def edit(self, x, cfg_i, a):
-        out, res = edit0(self, x, cfg_i, a)
+        a0 = np.array(a, np.float32, copy=True); tries = []; cl0 = self.imagine_cl     # every candidate the trust region judges, in order
+
+        def rec(A):
+            k = cl0(A); tries.append((np.array(A, np.float32, copy=True), k)); return k
+        self.imagine_cl = rec
+        try:
+            out, res = edit0(self, x, cfg_i, a)
+        finally:
+            del self.imagine_cl
         if "pol" in cap or not res.get("edited") or getattr(self.cur_ex, "phase", "") != "lower":
             return out, res
+        cap["tries_off"] = np.stack([t_[0][:, :3] - a0[:, :3] for t_ in tries]); cap["tries_k"] = np.array([t_[1] for t_ in tries])
         cap["d"] = res["tr_dbest"] / 1000; a_np = np.array(a, np.float32, copy=True); o_np = np.array(out, np.float32, copy=True)   # copies: the caller overwrites a in place
         cap["now"] = self.cur_sim.data.qpos.copy(); cap["pol"] = judge_keep(self, a_np); cap["edit"] = judge_keep(self, o_np)
         cap["a"], cap["out"] = a_np, o_np; cap["info"] = {k: v for k, v in res.items() if isinstance(v, (int, float, bool, str))}
@@ -47,9 +56,9 @@ def main(spec):
         print("no edit while lowering in this re-run", spec); return
     OUT.mkdir(parents=True, exist_ok=True)
     np.savez(OUT / f"copies_{config}_{seed}.npz", now=cap["now"], pol_q=cap["pol"][1], pol_bad=cap["pol"][2], edit_q=cap["edit"][1],
-             edit_bad=cap["edit"][2], a=cap["a"], out=cap["out"])
+             edit_bad=cap["edit"][2], a=cap["a"], out=cap["out"], tries_off=cap["tries_off"], tries_k=cap["tries_k"])
     from rss_analyze import v2
-    info = dict(cap["info"], spec=spec, k_policy=cap["pol"][0], k_edit=cap["edit"][0], edit_xyz_mm=[round(float(z) * 1000, 1) for z in (cap["out"][:, :3] - cap["a"][:, :3]).mean(0)],
+    info = dict(cap["info"], spec=spec, tries_k=cap["tries_k"].tolist(), tries_mm=[round(float(np.linalg.norm(o_[1])) * 1000, 1) for o_ in cap["tries_off"]], k_policy=cap["pol"][0], k_edit=cap["edit"][0], edit_xyz_mm=[round(float(z) * 1000, 1) for z in (cap["out"][:, :3] - cap["a"][:, :3]).mean(0)],
                 fail_v2=v2(row), success=bool(row["success"]), edited_chunks=row["chunks_intervened"])
     (OUT / f"copies_{config}_{seed}.json").write_text(json.dumps(info, indent=1)); print(json.dumps(info, indent=1))
 
