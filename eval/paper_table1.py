@@ -26,7 +26,7 @@ def k(x, n):
 
 def main():
     L = [r"\begin{table}[t]", r"\centering\footnotesize", r"\setlength{\tabcolsep}{3pt}",
-         r"\caption{Failures and successes per 1000 episodes, policy alone and with the filter. Clutter rows: fresh seeds.}",
+         r"\caption{Failures and successes per 1000 episodes, policy alone and with the filter. Clutter rows: fresh seeds; other rows: development seeds.}",
          r"\label{tab:h1}", r"\begin{tabular}{@{}lrrrr@{}}", r"\toprule",
          r"& \multicolumn{2}{c}{Failures} & \multicolumn{2}{c}{Successes} \\",
          r"\cmidrule(lr){2-3}\cmidrule(lr){4-5}", r"Policy, scenes & alone & +filter & alone & +filter \\", r"\midrule"]

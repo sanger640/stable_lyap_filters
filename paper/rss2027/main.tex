@@ -8,6 +8,8 @@
 \usepackage{booktabs}
 \usepackage{xcolor}
 \newcommand{\todo}[1]{\textcolor{red}{[#1]}}
+\setcounter{topnumber}{3}\setcounter{bottomnumber}{2}\setcounter{totalnumber}{5}
+\renewcommand{\topfraction}{0.9}\renewcommand{\bottomfraction}{0.8}\renewcommand{\textfraction}{0.07}
 \ifdefined\pdfinfo\pdfinfo{
    /Title  (Second Thoughts: A Play-Trained Safety Filter for Unseen Manipulation Policies)
    /Subject (Robot safety filters)
@@ -30,7 +32,7 @@ of human mental simulation, that decide \emph{what} is safe. When the critic fla
 copies of the scene roll the move and the policy's own continuation forward; if any copy ends with irreversible damage, the
 filter edits the policy's command with a trust region judged by the same imagination, with no fallback controller. In simulation,
 one filter, trained without task, demonstrations or human failure labels, cuts irreversible failures of a scripted and an unseen
-behaviour-cloned policy by about 80\% in cluttered scenes and by over 70\% on held-out layouts and scanned household
+behaviour-cloned policy by 76--81\% in cluttered scenes and by over 70\% on held-out layouts and scanned household
 containers, while task success rises. The imagination, not the critic, carries the decision: editing on the critic alone is no
 better than no filter. Imagination may be coarse in time, mass or friction, but optimistic geometry hurts, and an online
 adapter that infers physics from the robot's own motion recovers most of the protection lost to wrong physics. We outline the Stage~2 plan: the same filter in a learned latent state, and a real-robot study.
@@ -122,15 +124,6 @@ inference online, inside the filter, from the robot's own recent motion.
 \section{Method}
 \label{sec:method}
 
-\begin{figure}[t]
-\centering
-\includegraphics[width=\columnwidth]{figs/fig_robust.pdf}
-\caption{\textbf{H3, H4.} \textbf{(a)} Imagination wrong, world right: share of the filter's protection kept, (policy $-$ arm) /
-(policy $-$ filter), per imagination error. \textbf{(b)} World wrong, filter not told: failures with nominal
-imagination, with the adapter's posterior, and with the true physics (oracle).}
-\label{fig:robust}
-\end{figure}
-
 \textbf{Setting.} A policy $\pi$ sends Cartesian hand targets and gripper commands every 0.1\,s, in chunks of eight commands
 re-planned every 0.8\,s. The filter sees the privileged state $s$ (object poses and velocities, hand target, gripper) and checks the policy's next two commands $a_\pi$ every 0.2\,s. It may query the policy inside imagination (to roll out
 its continuation), but learns nothing about it.
@@ -182,7 +175,7 @@ layouts and scanned household containers. Right: the block-extraction task of th
 Scenes (Fig.~\ref{fig:tasks}): ten clutter scenes with one to seven neighbours, 50 held-out generated layouts, and scenes with
 scanned household jars and bottles~\cite{downs2022google}; every episode draws random gaps, poses and noise.
 Policies: a scripted expert re-planning from noisy perception, and a behaviour-cloned MLP policy trained on expert
-demonstrations (never seen by the filter). H1 uses fresh seeds never used during development.
+demonstrations (never seen by the filter). Clutter results use fresh seeds never used during development.
 
 \input{table1}
 
@@ -204,8 +197,8 @@ three times the rollouts.}
 imagination, is no better than the policy alone (267 vs 265 failures per 1000 episodes, against 61 for the full filter). The
 critic flags most lowering moves next to neighbours; the copies veto these false alarms, and without them every flag becomes an
 edit that pushes the object into its neighbours. The critic still pays for itself: imagining at every check lowers failures only
-slightly at three times the rollouts. Four copies match eight. Taking the worst copy matters: a majority vote, or editing only
-when the copies disagree, protects less, because moves that fail in most or all copies pass.
+slightly at three times the rollouts. Four copies match eight. Taking the worst copy matters: a majority vote passes moves
+that fail in only a few copies, and editing only when the copies disagree passes moves that fail in all of them.
 
 \begin{figure}[t]
 \centering
@@ -226,6 +219,15 @@ almost never fall back (1 in 474). The critic is blind only where failures do no
 the method would let it learn a failure mode that play never shows.
 
 
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\columnwidth]{figs/fig_robust.pdf}
+\caption{\textbf{H3, H4.} \textbf{(a)} Imagination wrong, world right: share of the filter's protection kept, (policy $-$ variant) /
+(policy $-$ filter), per imagination error. \textbf{(b)} World wrong, filter not told: failures with nominal
+imagination, with the adapter's posterior, and with the true physics (oracle).}
+\label{fig:robust}
+\end{figure}
+
 \textbf{H3: rough imagination is enough; optimism hurts (Fig.~\ref{fig:robust}a).} A 4$\times$ coarser simulation step costs
 nothing, and mass or friction errors of a factor two keep most of the protection. Geometry errors are asymmetric: imagined
 neighbours 20\% taller keep most of it, 20\% shorter only a third, because they leave clearance that does not exist and no copy
@@ -234,18 +236,19 @@ fails. Neighbour positions off by 1\,cm halve it: the filter needs sub-centimetr
 \textbf{H4: physics adapts online (Fig.~\ref{fig:robust}b).} We make the real world slippery (friction $\times 0.5$) or heavy
 (mass $\times 2$) without telling the filter. With nominal imagination failures rise sharply; with copies drawn from the
 adapter's posterior the filter recovers about 70\% of the gap to an oracle that knows the true physics. Nothing is
-identifiable before contact, but the true physics is found by the end of the grasp. When nothing is wrong, the adapter costs
-little.
+identifiable before contact, but the true physics is found by the end of the grasp in nearly all episodes. When nothing is
+wrong, the adapter costs little.
 
 % ------------------------------------------------------------------------------------------------
 \section{Preliminary Evidence in a Learned Latent}
 \label{sec:latent}
-The same principle already runs in a learned latent state on a different task. On a three-block extraction task, similar to the
+Two of the ingredients, a value of irreversible fragility learned without human labels and an edit with no fallback, already
+run in a learned latent state on a different task. On a three-block extraction task, similar to the
 manipulation benchmark of~\cite{nakamura2025generalizing}, a filter checks a diffusion policy's move against a value of irreversible fragility
-learned in an image world model on frozen DINOv2 features~\cite{oquab2023dinov2,zhou2025dinowm}, without human failure labels, and edits
+learned in an image world model on frozen DINOv2 features~\cite{oquab2023dinov2,zhou2025dinowm}, and edits
 it by gradient through the world model and value, with no fallback. In a pre-registered comparison at twice the measured
 execution noise, this value let 25 neighbours topple, against 73 for a value trained on labelled failures inside the same
-filter and 110 for the policy alone, at equal success.
+filter at equal success, and 110 for the policy alone.
 
 % ------------------------------------------------------------------------------------------------
 \section{Limitations and Stage 2 Plan}
