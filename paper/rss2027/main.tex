@@ -173,15 +173,15 @@ layouts and scanned household containers. Right: the block-extraction task of th
 
 \textbf{Setup.} A simulated Franka Panda~\cite{todorov2012mujoco} picks one object and places it at a target among fragile neighbours.
 Scenes (Fig.~\ref{fig:tasks}): ten clutter scenes with one to seven neighbours, 50 held-out generated layouts, and scenes with
-scanned household jars and bottles~\cite{downs2022google}; every episode draws random gaps, poses and noise.
+scanned household jars and bottles~\cite{downs2022google}, shelf restocking and tote-to-tote picking with scanned items; every episode draws random gaps, poses and noise.
 Policies: a scripted expert re-planning from noisy perception, and a behaviour-cloned MLP policy trained on expert
-demonstrations (never seen by the filter). Clutter results use fresh seeds never used during development.
+demonstrations (never seen by the filter). Clutter, shelf and tote results use fresh seeds never used during development.
 
 \input{table1}
 
 \textbf{H1: one filter, unseen policies and scenes (Table~\ref{tab:h1}).} With the same critic and settings everywhere, the
 filter cuts failures by 76\% for the scripted policy and 81\% for the unseen BC policy, and causes almost none (five in 4000
-paired episodes); success rises in every row. On held-out layouts and scanned containers failures fall by over 70\%. Edits are
+paired episodes); success rises in every row. On held-out layouts, scanned containers, shelf restocking and tote picking failures fall by over 70\%. Edits are
 rare: less than one edited chunk per episode.
 
 \begin{figure}[t]
