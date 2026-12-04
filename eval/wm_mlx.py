@@ -587,27 +587,77 @@ class DevData:
         else:
             self.fail_idx = np.zeros(0, np.int32)
 
-    def sample_batch(self, rng, enrich_fail=False):
-        n_play = 32 if enrich_fail else B_PLAY
-        n_bund = 48 if enrich_fail else B_BUND
-        n_fail = 48 if enrich_fail else 0
-
-        ip = rng.integers(len(self.pw), size=n_play)
-        p = self.pw[ip]
-        s0, a0, sc_p = p[:, 0], p[:, 1], p[:, 2]
-        xp = self.S[s0]
-        cmp = np.stack([self.A[a0 + j] for j in range(2 * U)], axis=1)
-        tgp = np.stack([self.S[s0 + 2 * (j + 1)] for j in range(U)], axis=1)
-        stp = self.ST[sc_p]
-        kpp = self.KP[sc_p]
-
-        ib_u = rng.integers(len(self.BX), size=n_bund)
-        if n_fail and len(self.fail_idx):
-            ib_f = self.fail_idx[rng.integers(len(self.fail_idx), size=n_fail)]
-            ib = np.concatenate([ib_u, ib_f], axis=0)
+        # Purely kinematic motion/interaction indices (ZERO failure taxonomy — works identically on any env/task)
+        if len(self.pw):
+            ps0, psc = self.pw[:, 0], self.pw[:, 2]
+            po0 = self.S[ps0, :NO * 13].reshape(-1, NO, 13)
+            po1 = self.S[ps0 + 2 * U, :NO * 13].reshape(-1, NO, 13)
+            pex = self.ST[psc, :, 12] > 0.5
+            pdp = np.linalg.norm(po1[..., :3] - po0[..., :3], axis=-1)
+            pang = 2.0 * np.degrees(np.arccos(np.clip(np.abs(np.sum(po0[..., 3:7] * po1[..., 3:7], axis=-1)), 0.0, 1.0)))
+            p_nmv = (((pdp > 0.002) | (pang > 2.0)) & pex).sum(1)
+            self.pw_active = np.nonzero(p_nmv >= 1)[0].astype(np.int32)
+            self.pw_rich = np.nonzero((p_nmv >= 2) | ((pang > 5.0) & pex).any(1))[0].astype(np.int32)
         else:
-            ib = ib_u
-        tb = rng.integers(0, self.BX.shape[1] - U, size=len(ib))
+            self.pw_active = np.zeros(0, np.int32)
+            self.pw_rich = np.zeros(0, np.int32)
+        if len(self.BX):
+            bex = self.ST[self.BSC, :, 12] > 0.5
+            rich_pairs = []
+            for tb in range(self.BX.shape[1] - U):
+                ba = self.BX[:, tb, :NO * 13].reshape(-1, NO, 13)
+                bb = self.BX[:, tb + U, :NO * 13].reshape(-1, NO, 13)
+                bdp = np.linalg.norm(bb[..., :3] - ba[..., :3], axis=-1)
+                bang = 2.0 * np.degrees(np.arccos(np.clip(np.abs(np.sum(ba[..., 3:7] * bb[..., 3:7], axis=-1)), 0.0, 1.0)))
+                bnmv = (((bdp > 0.002) | (bang > 2.0)) & bex).sum(1)
+                idx = np.nonzero((bnmv >= 2) | ((bang > 5.0) & bex).any(1))[0].astype(np.int32)
+                if len(idx):
+                    rich_pairs.append(np.stack([idx, np.full(len(idx), tb, np.int32)], axis=1))
+            self.b_rich = np.concatenate(rich_pairs, axis=0) if rich_pairs else np.zeros((0, 2), np.int32)
+        else:
+            self.b_rich = np.zeros((0, 2), np.int32)
+
+    def sample_batch(self, rng, enrich_fail=False, kin_balance=False):
+        if kin_balance:
+            # Purely kinematic regime-balanced batch (80 play + 48 bundle = 128; ZERO failure labels!)
+            ip_u = rng.integers(len(self.pw), size=16)
+            ip_a = self.pw_active[rng.integers(len(self.pw_active), size=32)]
+            ip_r = self.pw_rich[rng.integers(len(self.pw_rich), size=32)]
+            ip = np.concatenate([ip_u, ip_a, ip_r], axis=0)
+            p = self.pw[ip]
+            s0, a0, sc_p = p[:, 0], p[:, 1], p[:, 2]
+            xp = self.S[s0]
+            cmp = np.stack([self.A[a0 + j] for j in range(2 * U)], axis=1)
+            tgp = np.stack([self.S[s0 + 2 * (j + 1)] for j in range(U)], axis=1)
+            stp = self.ST[sc_p]
+            kpp = self.KP[sc_p]
+
+            ib_u = rng.integers(len(self.BX), size=16)
+            tb_u = rng.integers(0, self.BX.shape[1] - U, size=16)
+            ir = self.b_rich[rng.integers(len(self.b_rich), size=32)]
+            ib = np.concatenate([ib_u, ir[:, 0]], axis=0)
+            tb = np.concatenate([tb_u, ir[:, 1]], axis=0)
+        else:
+            n_play = 32 if enrich_fail else B_PLAY
+            n_bund = 48 if enrich_fail else B_BUND
+            n_fail = 48 if enrich_fail else 0
+
+            ip = rng.integers(len(self.pw), size=n_play)
+            p = self.pw[ip]
+            s0, a0, sc_p = p[:, 0], p[:, 1], p[:, 2]
+            xp = self.S[s0]
+            cmp = np.stack([self.A[a0 + j] for j in range(2 * U)], axis=1)
+            tgp = np.stack([self.S[s0 + 2 * (j + 1)] for j in range(U)], axis=1)
+            stp = self.ST[sc_p]
+            kpp = self.KP[sc_p]
+
+            ib_u = rng.integers(len(self.BX), size=n_bund)
+            if n_fail and len(self.fail_idx):
+                ib_f = self.fail_idx[rng.integers(len(self.fail_idx), size=n_fail)]
+                ib = np.concatenate([ib_u, ib_f], axis=0)
+            else:
+                ib = ib_u
+            tb = rng.integers(0, self.BX.shape[1] - U, size=len(ib))
         xb = self.BX[ib, tb]
         cmb = np.stack([self.BU[ib, 2 * tb + j] for j in range(2 * U)], axis=1)
         tgb = np.stack([self.BX[ib, tb + 1 + j] for j in range(U)], axis=1)
@@ -646,7 +696,7 @@ def build_model(arm):
         return BaseWM(d=128, layers=4)
     if arm in ("extkpt", "extkpt_shuf"):
         return ExtKptWM(d=128, layers=4, use_aa=False)
-    if arm in ("extkpt_v2", "extkpt_v2_shuf", "extkpt_clean", "extkpt_clean_shuf"):
+    if arm in ("extkpt_v2", "extkpt_v2_shuf", "extkpt_clean", "extkpt_clean_shuf", "extkpt_kin", "extkpt_kin_shuf"):
         return ExtKptWM(d=128, layers=4, use_aa=True)
     raise ValueError(f"unknown arm: {arm}")
 
@@ -657,13 +707,15 @@ def train(arm, out_path, steps, every=0, sc_dir=SC_DEFAULT):
     is_base = arm in ("base", "base_v2")
     shuf = arm.endswith("_shuf")
     enrich = arm in ("base_v2", "extkpt_v2", "extkpt_v2_shuf")
+    kin_bal = arm in ("extkpt_kin", "extkpt_kin_shuf")
     weighted = not is_base
     D = DevData(sc_dir, shuf=shuf)
     model = build_model(arm)
     mx.eval(model.parameters())
     n_params = sum(p.size for _, p in nn.utils.tree_flatten(model.parameters()))
     print(f"wm_mlx train arm={arm} scenes={len(D.names)} play_win={len(D.pw)} bundle_win={len(D.BX)} fail_win={len(D.fail_idx)} "
-          f"params={n_params:,} steps={steps} enrich_fail={enrich} weighted={weighted}", flush=True)
+          f"pw_act={len(D.pw_active)} pw_rich={len(D.pw_rich)} b_rich={len(D.b_rich)} "
+          f"params={n_params:,} steps={steps} enrich_fail={enrich} kin_balance={kin_bal} weighted={weighted}", flush=True)
 
     schedule = optim.cosine_decay(3e-4, max(steps, 1))
     opt = optim.AdamW(learning_rate=schedule, weight_decay=1e-4)
@@ -699,7 +751,7 @@ def train(arm, out_path, steps, every=0, sc_dir=SC_DEFAULT):
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     for it in range(steps):
-        batch = D.sample_batch(rng, enrich_fail=enrich)
+        batch = D.sample_batch(rng, enrich_fail=enrich, kin_balance=kin_bal)
         loss, lo, lh = step(*batch)
         mx.eval(loss, lo, lh, state)
         if it % 1000 == 0 or it == steps - 1:

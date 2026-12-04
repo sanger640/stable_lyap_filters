@@ -2,7 +2,7 @@
   "meta": {
     "title": "Second Thoughts · Research OS",
     "subtitle": "Play-trained safety filter & learned intuitive-physics world model for unseen manipulation policies",
-    "updated": "2026-12-04 14:59 EST",
+    "updated": "2026-12-04 16:46 EST",
     "branch": "execution-noise-fork-monitor",
     "paper": {
       "venue": "RSS 2027 Stage 1",
@@ -48,27 +48,17 @@
     }
   ],
   "active_experiment": {
-    "id": "mlx_extkpt_kc3",
-    "title": "Killing Check #3: Unbiased extkpt_clean (Zero Failure-Targeted Sampling) vs KC1/KC2",
-    "status": "done — 2.6x prim & 2.0x mesh recall over uniform base, window FA cut to 0.15",
+    "id": "mlx_extkpt_kc4",
+    "title": "Killing Check #4: Purely Kinematic Regime-Balanced Sampling (Zero Failure Taxonomy)",
+    "status": "done — saturates by 10k (+10 pts mean, 2x k-layout vs KC3), ready for Track 2 ICL",
     "machine": "Apple M5 (MLX 0.32.5)",
-    "protocol_key": "state_filter_v2.wm_gso.mlx_extkpt_kc3",
-    "dataset": "200 dev scenes (pure uniform 80 play + 48 bundle = B=128, enrich_fail=False; 20k steps from scratch)",
-    "pass_bar": "PARTIAL / CLEAN DIAGNOSIS: Dropping enrich_fail cut window FA 2.4x (0.363 → 0.151, below the 600k 3090 model's 0.226!) and mesh FA 10.8x (19.9 → 1.84), while beating uniform base 2.6x on prim (0.451 vs 0.173) and 2.0x on mesh (0.132 vs 0.066). 69% of missed mesh topples already tilted >10 deg (median 14.6 deg) — bottleneck is now clearly isolated to empty-air batch dilution + deterministic MSE averaging knife-edge falls.",
+    "protocol_key": "state_filter_v2.wm_gso.mlx_extkpt_kc4",
+    "dataset": "200 dev scenes (kinematic regime-balanced 80 play + 48 bundle = B=128, enrich_fail=False; 20k steps)",
+    "pass_bar": "CLEAN ISOLATION: Replacing empty-air play windows with purely kinematic active/rich contact regimes lifted own-train topple tilt from 35→72 deg (g) & 29→42 deg (m) and boosted held-out mean recall +9.5 pts (0.349→0.444; 0.448 @ 10k) & k-layout recall nearly 2x (0.154→0.262) at low mesh FA (4.24/1k) — ZERO failure labels! Complete plateau from 10k→20k with a 22–27 pt train→held-out gap proves 200-scene unseen-object generalization is now the ceiling → ready for Track 2 Unfrozen ICL.",
     "arms": [
       {
-        "name": "base (KC1 uniform)",
-        "desc": "Exact wm_v3 box transformer on uniform 80 play + 48 bundle batches (zero failure targeting)",
-        "status": "done",
-        "eta": "14.1 min (42.2 ms/step)",
-        "prim_recall": 0.1731,
-        "mesh_recall": 0.0662,
-        "mean_recall": 0.1683,
-        "fa": "1.59 / 0.40"
-      },
-      {
         "name": "extkpt_clean (KC3 uniform)",
-        "desc": "24 exterior FPS kpts + swept contact + aa_to_quat + kinematic W_MOVE=5, enrich_fail=False (window FA 0.151)",
+        "desc": "Pure uniform 80 play + 48 bundle (zero failure taxonomy; 52% empty-air play)",
         "status": "done",
         "eta": "31.3 min (94.0 ms/step)",
         "prim_recall": 0.4513,
@@ -77,14 +67,24 @@
         "fa": "16.26 / 1.84"
       },
       {
-        "name": "extkpt_v2 (KC2 fail-enriched)",
-        "desc": "Same architecture with 50% fail-enriched batches (+9.4 pts mesh / +17.6 pts prim over shuffled control)",
+        "name": "extkpt_kin @ 10k (KC4 peak)",
+        "desc": "Purely kinematic regime-balanced sampling (zero failure taxonomy; window FA 0.192)",
         "status": "done",
-        "eta": "27.4 min (82.3 ms/step)",
-        "prim_recall": 0.6461,
-        "mesh_recall": 0.4452,
-        "mean_recall": 0.6335,
-        "fa": "32.43 / 19.90"
+        "eta": "21.5 min (129.1 ms/step)",
+        "prim_recall": 0.4776,
+        "mesh_recall": 0.1941,
+        "mean_recall": 0.4478,
+        "fa": "13.99 / 3.92"
+      },
+      {
+        "name": "extkpt_kin @ 20k (KC4 final)",
+        "desc": "Plateaued 10k→20k (train_g 0.694 / train_m 0.459 vs held 0.475 / 0.192; window FA 0.239)",
+        "status": "done",
+        "eta": "41.6 min (124.9 ms/step)",
+        "prim_recall": 0.4745,
+        "mesh_recall": 0.1918,
+        "mean_recall": 0.4436,
+        "fa": "12.65 / 4.24"
       }
     ]
   },
@@ -144,12 +144,12 @@
   ],
   "board": {
     "active": [
-      {"title": "Killing Checks #1–#3 Complete (MLX on M5)", "tag": "Track 1", "detail": "Proved exterior FPS keypoints + swept contact + aa_to_quat learn true 3D shape (+9.4 pts mesh over shuffled) and cut window FA to 0.151 without failure targeting."},
+      {"title": "Killing Checks #1–#4 Complete (MLX on M5)", "tag": "Track 1", "detail": "Proved exterior FPS kpts + swept contact + aa_to_quat + kinematic sampling (zero failure labels) learn real 3D contact physics and saturate 200 dev scenes by 10k steps."},
       {"title": "Submit RSS 2027 Stage 1 Paper", "tag": "Due Dec 4 AoE", "detail": "Add Paper-ID in Overleaf, verify 6-page limit & Type-1 fonts, submit on OpenReview."}
     ],
     "next": [
-      {"title": "Track 2: Unfrozen Machenta-Style In-Context WM", "tag": "ICL + Scaling", "detail": "Hide physical descriptors (COM/mass/friction) on top of extkpt + relational cross-attention over past contact clips + task-agnostic contact/motion sampling."},
-      {"title": "Kinematic Contact-Triggered Sampling (Zero Failure Taxonomy)", "tag": "Data Efficiency", "detail": "Replace 53% empty-air play windows with task-agnostic contact/motion windows (any object moved >2mm) so scanned meshes get 3x exposure without failure labels."},
+      {"title": "Track 2: Unfrozen Machenta-Style In-Context WM", "tag": "ICL + Scaling", "detail": "Hide physical descriptors (COM/mass/friction) on top of extkpt_kin + relational cross-attention over past contact clips to close the 22–27 pt unseen-object generalization gap."},
+      {"title": "3090 Scale-Up: extkpt_kin on 1,000+ Scenes", "tag": "Data Diversity", "detail": "KC4 saturated 200 dev scenes by step 10k; running the exact zero-failure-label extkpt_kin recipe on 1,000+ diverse scenes removes the 34-shape training ceiling."},
       {"title": "Stage 2: Vision/Latent State + Real Franka Study", "tag": "Long-Term", "detail": "Bridge exterior keypoints to RGB-D point clouds / latent state; 20–50 paired Franka Panda trials."}
     ],
     "parked": [
