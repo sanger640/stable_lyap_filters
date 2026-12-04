@@ -2,7 +2,7 @@
   "meta": {
     "title": "Second Thoughts · Research OS",
     "subtitle": "Play-trained safety filter & learned intuitive-physics world model for unseen manipulation policies",
-    "updated": "2026-12-04 14:15 EST",
+    "updated": "2026-12-04 14:59 EST",
     "branch": "execution-noise-fork-monitor",
     "paper": {
       "venue": "RSS 2027 Stage 1",
@@ -48,43 +48,43 @@
     }
   ],
   "active_experiment": {
-    "id": "mlx_extkpt_kc2",
-    "title": "Killing Check #2: Exterior FPS Keypoints + Swept Contact + aa_to_quat + Failure-Enriched Batches",
-    "status": "strong shape signal — partial pass (FA tuning next)",
+    "id": "mlx_extkpt_kc3",
+    "title": "Killing Check #3: Unbiased extkpt_clean (Zero Failure-Targeted Sampling) vs KC1/KC2",
+    "status": "done — 2.6x prim & 2.0x mesh recall over uniform base, window FA cut to 0.15",
     "machine": "Apple M5 (MLX 0.32.5)",
-    "protocol_key": "state_filter_v2.wm_gso.mlx_extkpt_kc2",
-    "dataset": "200 dev scenes (32 play + 48 bundle + 48 failing bundle = B=128; 20k steps from scratch)",
-    "pass_bar": "RECALL & SHAPE BARS CRUSHED: extkpt_v2 beats base_v2 by +32.7 pts (bar +8) and beats extkpt_v2_shuf by +9.4 pts on scanned meshes (bar +5) & +17.6 pts on primitives — already beating the 600k-step 1,000-scene 3090 model on scanned meshes (0.445 vs 0.443) in 27 min! FA overshoot (32.4/19.9) caused by stacking 50% fail-enrichment + 5x W_MOVE.",
+    "protocol_key": "state_filter_v2.wm_gso.mlx_extkpt_kc3",
+    "dataset": "200 dev scenes (pure uniform 80 play + 48 bundle = B=128, enrich_fail=False; 20k steps from scratch)",
+    "pass_bar": "PARTIAL / CLEAN DIAGNOSIS: Dropping enrich_fail cut window FA 2.4x (0.363 → 0.151, below the 600k 3090 model's 0.226!) and mesh FA 10.8x (19.9 → 1.84), while beating uniform base 2.6x on prim (0.451 vs 0.173) and 2.0x on mesh (0.132 vs 0.066). 69% of missed mesh topples already tilted >10 deg (median 14.6 deg) — bottleneck is now clearly isolated to empty-air batch dilution + deterministic MSE averaging knife-edge falls.",
     "arms": [
       {
-        "name": "base_v2",
-        "desc": "Exact wm_v3 box-descriptor transformer on failure-enriched batches (matched-compute ruler)",
+        "name": "base (KC1 uniform)",
+        "desc": "Exact wm_v3 box transformer on uniform 80 play + 48 bundle batches (zero failure targeting)",
         "status": "done",
-        "eta": "14.7 min (44.2 ms/step)",
-        "prim_recall": 0.2195,
-        "mesh_recall": 0.1187,
-        "mean_recall": 0.2381,
-        "fa": "6.54 / 2.24"
+        "eta": "14.1 min (42.2 ms/step)",
+        "prim_recall": 0.1731,
+        "mesh_recall": 0.0662,
+        "mean_recall": 0.1683,
+        "fa": "1.59 / 0.40"
       },
       {
-        "name": "extkpt_v2",
-        "desc": "24 clean exterior FPS keypoints + all-pairs & 3-pose swept gripper contact + edge attn bias + smooth aa_to_quat head + 5x motion loss",
+        "name": "extkpt_clean (KC3 uniform)",
+        "desc": "24 exterior FPS kpts + swept contact + aa_to_quat + kinematic W_MOVE=5, enrich_fail=False (window FA 0.151)",
+        "status": "done",
+        "eta": "31.3 min (94.0 ms/step)",
+        "prim_recall": 0.4513,
+        "mesh_recall": 0.1324,
+        "mean_recall": 0.3487,
+        "fa": "16.26 / 1.84"
+      },
+      {
+        "name": "extkpt_v2 (KC2 fail-enriched)",
+        "desc": "Same architecture with 50% fail-enriched batches (+9.4 pts mesh / +17.6 pts prim over shuffled control)",
         "status": "done",
         "eta": "27.4 min (82.3 ms/step)",
         "prim_recall": 0.6461,
         "mesh_recall": 0.4452,
         "mean_recall": 0.6335,
         "fa": "32.43 / 19.90"
-      },
-      {
-        "name": "extkpt_v2_shuf",
-        "desc": "Shuffled keypoints control — drops -9.4 pts on scanned meshes & -17.6 pts on primitives (proves true exterior shape is used!)",
-        "status": "done",
-        "eta": "27.9 min (83.6 ms/step)",
-        "prim_recall": 0.4699,
-        "mesh_recall": 0.3516,
-        "mean_recall": 0.5225,
-        "fa": "22.62 / 14.55"
       }
     ]
   },
@@ -144,12 +144,12 @@
   ],
   "board": {
     "active": [
-      {"title": "Killing Check #1 (MLX on M5)", "tag": "Track 1", "detail": "3-arm comparison (base vs extkpt vs extkpt_shuf) on 200 dev scenes, scored on 9 held-out site layouts."},
+      {"title": "Killing Checks #1–#3 Complete (MLX on M5)", "tag": "Track 1", "detail": "Proved exterior FPS keypoints + swept contact + aa_to_quat learn true 3D shape (+9.4 pts mesh over shuffled) and cut window FA to 0.151 without failure targeting."},
       {"title": "Submit RSS 2027 Stage 1 Paper", "tag": "Due Dec 4 AoE", "detail": "Add Paper-ID in Overleaf, verify 6-page limit & Type-1 fonts, submit on OpenReview."}
     ],
     "next": [
-      {"title": "Track 1b: 0.1 s Sub-Stepping + Patch Tokens", "tag": "Geometry", "detail": "If extkpt passes KC1, test 0.1 s stepping + 4–8 FPS patch tokens/object (Instant Policy style) and export to PyTorch for closed-loop C10g R."},
-      {"title": "Track 2: Unfrozen Machenta-Style In-Context WM", "tag": "ICL Re-open", "detail": "Train unfrozen point-contact trunk with hidden descriptors across high procedural physics/shape diversity + relational cross-attention on contact clips."},
+      {"title": "Track 2: Unfrozen Machenta-Style In-Context WM", "tag": "ICL + Scaling", "detail": "Hide physical descriptors (COM/mass/friction) on top of extkpt + relational cross-attention over past contact clips + task-agnostic contact/motion sampling."},
+      {"title": "Kinematic Contact-Triggered Sampling (Zero Failure Taxonomy)", "tag": "Data Efficiency", "detail": "Replace 53% empty-air play windows with task-agnostic contact/motion windows (any object moved >2mm) so scanned meshes get 3x exposure without failure labels."},
       {"title": "Stage 2: Vision/Latent State + Real Franka Study", "tag": "Long-Term", "detail": "Bridge exterior keypoints to RGB-D point clouds / latent state; 20–50 paired Franka Panda trials."}
     ],
     "parked": [

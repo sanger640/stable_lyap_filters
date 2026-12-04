@@ -646,7 +646,7 @@ def build_model(arm):
         return BaseWM(d=128, layers=4)
     if arm in ("extkpt", "extkpt_shuf"):
         return ExtKptWM(d=128, layers=4, use_aa=False)
-    if arm in ("extkpt_v2", "extkpt_v2_shuf"):
+    if arm in ("extkpt_v2", "extkpt_v2_shuf", "extkpt_clean", "extkpt_clean_shuf"):
         return ExtKptWM(d=128, layers=4, use_aa=True)
     raise ValueError(f"unknown arm: {arm}")
 
@@ -655,8 +655,8 @@ def train(arm, out_path, steps, every=0, sc_dir=SC_DEFAULT):
     mx.random.seed(0)
     rng = np.random.default_rng(0)
     is_base = arm in ("base", "base_v2")
-    shuf = arm in ("extkpt_shuf", "extkpt_v2_shuf")
-    enrich = arm.endswith("_v2") or arm.endswith("_v2_shuf")
+    shuf = arm.endswith("_shuf")
+    enrich = arm in ("base_v2", "extkpt_v2", "extkpt_v2_shuf")
     weighted = not is_base
     D = DevData(sc_dir, shuf=shuf)
     model = build_model(arm)
@@ -724,7 +724,7 @@ def fit(arm, model_path, out_json):
     model.load_weights(str(model_path))
     model.eval()
     is_base = arm in ("base", "base_v2")
-    shuf = arm in ("extkpt_shuf", "extkpt_v2_shuf")
+    shuf = arm.endswith("_shuf")
 
     res = {}
     agg = {}
