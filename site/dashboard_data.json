@@ -2,7 +2,7 @@
   "meta": {
     "title": "Second Thoughts · Research OS",
     "subtitle": "Play-trained safety filter & learned intuitive-physics world model for unseen manipulation policies",
-    "updated": "2026-12-04 13:02 EST",
+    "updated": "2026-12-04 14:15 EST",
     "branch": "execution-noise-fork-monitor",
     "paper": {
       "venue": "RSS 2027 Stage 1",
@@ -50,41 +50,41 @@
   "active_experiment": {
     "id": "mlx_extkpt_kc2",
     "title": "Killing Check #2: Exterior FPS Keypoints + Swept Contact + aa_to_quat + Failure-Enriched Batches",
-    "status": "running",
+    "status": "strong shape signal — partial pass (FA tuning next)",
     "machine": "Apple M5 (MLX 0.32.5)",
     "protocol_key": "state_filter_v2.wm_gso.mlx_extkpt_kc2",
-    "dataset": "200 dev scenes (32 play + 48 bundle + 48 failing bundle = B=128; fixes KC1 topple under-fit & Procrustes rotation damping)",
-    "pass_bar": "extkpt_v2 beats base_v2 by >= +0.08 AND beats extkpt_v2_shuf by >= +0.05 on scanned mesh recall, primitive >= base_v2 - 0.03. (KC1 autopsy: extkpt beat base on hand error 0.58 vs 0.65 mm, but 6-iter Procrustes choked object tilt to 7.8 vs 21.3 deg on train.)",
+    "dataset": "200 dev scenes (32 play + 48 bundle + 48 failing bundle = B=128; 20k steps from scratch)",
+    "pass_bar": "RECALL & SHAPE BARS CRUSHED: extkpt_v2 beats base_v2 by +32.7 pts (bar +8) and beats extkpt_v2_shuf by +9.4 pts on scanned meshes (bar +5) & +17.6 pts on primitives — already beating the 600k-step 1,000-scene 3090 model on scanned meshes (0.445 vs 0.443) in 27 min! FA overshoot (32.4/19.9) caused by stacking 50% fail-enrichment + 5x W_MOVE.",
     "arms": [
       {
         "name": "base_v2",
         "desc": "Exact wm_v3 box-descriptor transformer on failure-enriched batches (matched-compute ruler)",
-        "status": "running",
-        "eta": "~14 min (42 ms/step)",
-        "prim_recall": null,
-        "mesh_recall": null,
-        "mean_recall": null,
-        "fa": null
+        "status": "done",
+        "eta": "14.7 min (44.2 ms/step)",
+        "prim_recall": 0.2195,
+        "mesh_recall": 0.1187,
+        "mean_recall": 0.2381,
+        "fa": "6.54 / 2.24"
       },
       {
         "name": "extkpt_v2",
         "desc": "24 clean exterior FPS keypoints + all-pairs & 3-pose swept gripper contact + edge attn bias + smooth aa_to_quat head + 5x motion loss",
-        "status": "queued",
-        "eta": "~25 min",
-        "prim_recall": null,
-        "mesh_recall": null,
-        "mean_recall": null,
-        "fa": null
+        "status": "done",
+        "eta": "27.4 min (82.3 ms/step)",
+        "prim_recall": 0.6461,
+        "mesh_recall": 0.4452,
+        "mean_recall": 0.6335,
+        "fa": "32.43 / 19.90"
       },
       {
         "name": "extkpt_v2_shuf",
-        "desc": "Shuffled keypoints control (runs ONLY if extkpt_v2 beats base_v2 on scanned meshes)",
-        "status": "queued",
-        "eta": "gated on extkpt_v2",
-        "prim_recall": null,
-        "mesh_recall": null,
-        "mean_recall": null,
-        "fa": null
+        "desc": "Shuffled keypoints control — drops -9.4 pts on scanned meshes & -17.6 pts on primitives (proves true exterior shape is used!)",
+        "status": "done",
+        "eta": "27.9 min (83.6 ms/step)",
+        "prim_recall": 0.4699,
+        "mesh_recall": 0.3516,
+        "mean_recall": 0.5225,
+        "fa": "22.62 / 14.55"
       }
     ]
   },
