@@ -29,10 +29,10 @@ jobs:
       - name: Stage site (drop recursive site/map/media symlink)
         run: |
           mkdir -p _site_stage
-          cp -R site/. _site_stage/
-          rm -rf _site_stage/map/media
+          cp -a site/. _site_stage/
+          rm -f _site_stage/map/media
       - name: Upload site artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v4
         with:
           path: "_site_stage"
       - name: Deploy to GitHub Pages
