@@ -1,7 +1,54 @@
-# Agent context: the user's decisions, scope and working rules (as of 2026-10-27)
+# Agent context: the user's decisions, scope and working rules (updated 2026-12-04; older sections from 2026-10-27)
 
 Distilled from the previous agent's working notes so a new agent starts with them. Dates are when the user said it.
 When in doubt, ask the user; these are standing instructions, not guesses.
+
+## Standing rules as of 2026-12-04 (these override anything older below)
+
+**Scope and framing**
+- Main goal (2026-11-11): one generic, task-agnostic safety filter for rigid-body manipulation, learned in sim, deployed zero-shot,
+  rooted in the intuitive physics engine. Current testbed: pick-and-place (PNP5 layouts A-E, clutter, shelf, tote, held-out
+  layouts / objects); Jenga is the earlier phase.
+- Filter = optimisation-only edit of the policy's action. NO safety-actor fallback (2026-11-12).
+- World-model route only (2026-11-27): replace the simulator copies with a learned world model. Never propose perception /
+  real2sim into a simulator. The WM must predict the hand too.
+- Always state what imagination still takes from the simulator (start state, geometry, mass / friction, hand path...).
+- WM target (2026-11-30): first match the simulator copies with properties given. Never pitch stochastic world models for
+  branching. Context-vector / in-context physics inference is parked (2026-12-03).
+- Never recalibrate the failure rule (20 deg topple / 2 cm drop) to suit a model; fix the model.
+- State first, but the end goal is latent state (vision / force); never argue explicit state is the destination.
+
+**Wording (user-facing text, paper, docs)**
+- Write "irreversible fragility" in full, never "fragility" alone.
+- Never write "label-free".
+- Don't claim irreversible fragility as the failure definition; say "failure taxonomy" or "failure definition".
+
+**Process**
+- Pre-register every run in results/pnp/pnp_protocol.json before launch.
+- One change per run. Explain each result with its mechanism before the next change.
+- Smoke-run every arm end to end before launch. Cheapest killing check first.
+- Never edit files used by running jobs.
+- Run design choices (inputs, thresholds, labels, fallbacks) by the user before building.
+- After each result, update the protocol, docs/FINDINGS.md, the dashboard (https://claude.ai/artifact/SLYfzDh75p5P6w46HPZ4JK) and
+  the Safety Filter Map (https://claude.ai/artifact/WPeCvHbRyYEV5u1fdXN8pm).
+- Run `date` before writing timestamps. Never quote results from memory: look them up in FINDINGS.
+- If the user says "just asking, don't cut / put anything", make no edits.
+
+**Machines and git**
+- Machines:
+  - Never use gpu5090 (RTX 5080). Use the local 3090 only; Alliance is on hold.
+  - Up to 2-3 small WM GPU jobs at once, never next to mujoco_warp training or DINOv2 pools.
+  - One CPU eval pool at a time (RAM; two pools OOM-hung for 18 h).
+  - Set PYTHONNOUSERSITE=1 for other installers; dp_venv's torch lives in ~/.local.
+  - Never run spawn pools from a stdin heredoc (`python3 - <<EOF`).
+  - Use pgrep / pkill only by PID or with the [x] bracket trick.
+- Git:
+  - Never `git add -A`. Commit or push only when asked.
+  - The Overleaf clone (paper/overleaf) is committed by the agent and pushed by the user. Its credentials are the user's; do
+    not read them.
+- Communication:
+  - Compact, plain answers; answer first; define each new term in one line.
+  - Keep personal details out of documents and web queries.
 
 ## Research goal and scope
 

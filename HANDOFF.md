@@ -1,88 +1,96 @@
-# Handoff (2026-10-27): label-free safety filter on Jenga
+# Handoff (2026-12-04): Second Thoughts safety filter, world-model route
 
-For the next agent continuing this project on the same machine. Read this file, then `docs/AGENT_CONTEXT.md`
-(the user's decisions and working rules), then `docs/FINDINGS.md` (every result with its source file). The previous
-handoff (2026-09-29, an earlier phase) is in `docs/history/`; README.md and the top-level *.md notes are historical too.
+For an agent continuing this project on the same machine. Read in this order:
+1. this file;
+2. `docs/AGENT_CONTEXT.md` (the user's standing rules; the 2026-12-04 section on top overrides older lines);
+3. `docs/FINDINGS.md` (every result with its source file; never quote results from memory);
+4. `results/pnp/pnp_protocol.json` (pre-registrations and results; the world-model work is under `state_filter_v2.wm_gso`).
 
-## 1. The project in one paragraph
+The previous handoffs (Jenga phase) are in `docs/history/`.
 
-Goal (user's framing): give a robot a rough, noisy "intuitive physics engine" (Battaglia et al. 2013): imagine many
-slightly-off futures of an action in a learned world model and use them to judge fragility, then filter a learned
-policy's actions with a reachability / control-barrier-style rule. No failure labels, task-agnostic. Testbed: a
-simulated Franka (MuJoCo) picks the MIDDLE of three upright Jenga-like blocks without toppling its two neighbours
-(not a tower). Policy = a diffusion policy (`data/jenga/policy/latest.ckpt`). World model = `model_OIL` (DINOv2 patch
-latents 28x28x8, deterministic, `results/program_b/oil_v1/model/model_OIL.pt`). Stress setting = 2x the arm's measured
-execution noise; the arm's real noise = 1x.
+## 1. The project now
 
-## 2. Where things stand
+- **Task:** a safety filter for pick-and-place (MuJoCo Franka, 5 layouts A-E + clutter + shelf / tote stress tests, held-out
+  layouts and objects).
+- **How the filter works:** every check, it imagines a move's 2 s futures in 8 perturbed **simulator copies**. If a copy ends in
+  a failure, it edits the policy's action by optimisation (no safety-actor fallback, no hand-made primitives).
+- **Failure taxonomy:** an object toppling past 20 deg, or falling more than 2 cm below the table. Never recalibrate it.
+- **Working filter:** C10g. Its results are in the RSS 2027 Stage 1 paper "Second Thoughts" (`paper/rss2027/`). The Overleaf
+  clone is `paper/overleaf/`: commit there, the user pushes it. The paper was pushed 2026-12-03; due Dec 4 AoE.
+- **Current research line ("world-model route"):** replace the simulator copies with a learned world model (WM) that predicts
+  objects AND hand from privileged state. Never propose perception / real2sim into a simulator.
+- **Metric:** R = (F_policy - F_WM) / (F_policy - F_copies), the share of the copies' protection kept, on 9 site layouts x 100
+  episodes, with a sign test on discordant episodes.
 
-**Method (frozen by the pre-registered rule, 2026-10-27):** an *always-on* least-restrictive edit. Every 0.2 s (one
-world-model step) it imagines the policy's next 2 commands under 8 noisy draws and checks a control-barrier condition
-on a learned label-free value: min_j V(z'_j) >= (1 - gamma) V(z), with gamma = 0.1 (barrier "90%"). If it fails, a
-gradient step nudges the policy's xyz targets by at most 1 cm (gripper unchanged; safety-actor fallback as in all runs).
-The value `value_irr8_alea.pt` is learned in imagination (UNISafe-style SAC recipe) with a **fragile-irreversibility**
-failure set: an action fails if, in the worst of 64 noisy imagined futures, doing it for 0.8 s and undoing it leaves
-lasting latent change outside the hand vs holding still (threshold 1.3356 = label-free calibration on real latent change
-before the first grasp). Code: `eval/policy_rollout.py paired lfc000` with `LSF_VALUE_NAME=value_irr8_alea.pt
-LSF_CBF_GAMMA=0.1` (and `LSF_ALEA_SCALE` = the condition's noise); filter logic `eval/cbf_filter.py` `lsf_edit`;
-value training `eval/lsf.py sac` with `LSF_IRR_MARGIN` / `LSF_MARGIN_MODE=irr`; margin network `eval/irrm2.py`.
+## 2. Where the world model stands (details and sources in FINDINGS, world-model bullet)
 
-**Dev evidence (100 episodes 15000-15099; topples / v4 / v4b):** 2x: policy 27 / 64 / 58, ours (90%) 7 / 72 / 58,
-ours (80%) 14 / 78 / 68, UNISafe + noise-aware pessimism 9 / 76 / 59, latent safety filter as published 26 / 65 / 58.
-1x: policy 5 / 85 / 76, ours (90%) 1 / 90 / 80, ours (80%) 1 / 92 / 82. Real-time on the RTX 3090.
+**Closed-loop R (9 site layouts x 100 episodes):**
 
-**Why this method (the story of the last week, details in `docs/REVIEW_2026-10-27.md`):** the earlier failure set
-(fragility = most fragile 10% of visited states) called ~13% of the policy's normal states failures and was blind to
-the red block dropping, so the always-on edit stalled and interfered at 1x; fragile irreversibility fixed both.
+| Model | R |
+|---|---|
+| v3 | 0.30 |
+| Site-specialised | 0.59 |
+| **General model** (v1 trained with a context branch, run with the context zeroed) | **0.64** |
+| Plain control (same data, no branch) | 0.53 |
 
-**Labelled baselines (fidelity audit `docs/LSF_FIDELITY_AUDIT.md`):** "LSF as published" (faithful DDPG re-implementation,
-`value_pub_code.pt`, eps 0.2; failed its training gate: saturated actor; no effect in closed loop) and "UNISafe +
-noise-aware pessimism" (`value_unisafe_alea.pt`, mode `lsfa030`; the strongest labelled baseline). psel (an older
-policy-sample-selection filter) is NOT reported: not real-time (user decision).
+- The general model is `results/program_b/wm_gso/icwm/test/icwm_nocontext.pt`, trained by `eval/wm_icwm.py` on 1,000 generated
+  scenes. It is the paper's world-model story.
+- **In-context inference of hidden physics: PARKED** (stop rule agreed 2026-12-03). The context memorises scenes, and with 4
+  draws per layout it infers nothing.
+- **Scanned (GSO-like) objects are the weak spot.** Per-object catch rate 0.44 vs 0.68 for boxes and cylinders.
+- **Five shape inputs did not fix scanned objects** (all fine-tuned 20k steps from the 0.64 model; recall 0.37-0.41):
+  - box-point graph;
+  - pooled hull points;
+  - points + physics;
+  - shuffled points;
+  - contact features.
+- **Data scaling** (250 / 500 / 1,000 scenes): boxes saturate by 500; scanned objects rise slowly (0.45 / 0.50 / 0.53).
 
-## 3. The next step: the decisive fresh test (H2H5) - needs the user's go
+## 3. Running / next (as of 2026-12-04 ~11:00 EST)
 
-Pre-registration draft: `results/jenga/h2h5_protocol.json` (600 fresh episodes 26200-26799, 2x and 1x noise, 96 s cap,
-arms policy / ours90 / ours80 / UNISafe / LSF-as-published, primary hypotheses H1-H4, task-time outcomes).
-Runner: `scripts/run_h2h5.sh` (~10-12 h locally). Analysis: `eval/h2h5_analysis.py` (written before any H2H5 data;
-dry-run tested on dev data). **Do not launch without the user's explicit go** (it consumes the fresh episodes).
-Dev-scale caution: at n = 100 the primary arm (90%) did not meet H1's success bound and the 80% arm did; at n = 600 the
-power is higher - report as registered, do not swap arms after seeing results.
+**GPU down: needs a reboot.** The 06:15 unattended upgrade put the NVIDIA user libraries at 580.196 while the kernel module is
+580.178, so `torch.cuda.is_available()` is False.
 
-After H2H5: record in FINDINGS + dashboard; then the paper (RSS 2027 Stage 1, Dec 4, 2026); ablations at the end
-(list in `docs/AGENT_CONTEXT.md` section "Deferred ablations"); real robot after Jenga.
+**Queued: from-scratch contact run.** Pre-registered at `wm_gso.contact_features` "from-scratch run":
+- v1's exact recipe plus the 21 contact features from the start.
+- Script: `eval/wm_icwm_contact.py`. Chain: `results/program_b/wm_gso/icwm_contact/run.sh`.
+- The chain waits for CUDA, trains (~16-17 h), and fits each checkpoint into `icwm_contact/fit_s<step>.json`. Log: `icwm_contact/run.log`.
+- Nothing starts it automatically. After the reboot, run from the repo root:
+  `nohup bash results/program_b/wm_gso/icwm_contact/run.sh > /dev/null 2>&1 &`
+  If `run.log` already shows `TRAIN_START`, it has run once and won't restart.
+- Compare each checkpoint with v1 at the same step (`results/program_b/wm_gso/icwm_scale/fits_v1.txt`). v1 final per object:
+  `points_wm/fit_start.json`.
+- **Bar:**
+  - pass: scanned >= 0.52 with primitive >= 0.647 and false alarms <= v1 + 3 per 1,000 windows;
+  - weaker signal: scanned >= 0.49.
+  - Closed loop only with the user's approval.
 
-## 4. How to run things
+**Not running:** everything else.
 
-- Python: `/home/corey/wksp/dp_venv/bin/python` (see `docs/ENVIRONMENT.md`; torch lives in `~/.local`, fragile).
-- One closed-loop dev arm: see `scripts/chains/irrm_lib.sh` (`cl tag exec_noise imagined_noise value gamma`): 6 shards of
-  `eval/policy_rollout.py paired <mode> <n>` with `EP_OFFSET`, `SHARD=i/6`, `PAIRED_TAG`, `PER_EPISODE_SEEDS=1`,
-  `PAIRED_PER_EP=1`, `HARD_OFF=1`, `EXEC_NOISE_SCALE`, `CBF_WM`, `CBF_CALIB=results/jenga/cbf_calibration_OIL.json`,
-  then `cluster/merge_paired.py <runs>` and `eval/outcome_audit.py runs <runs>` with `AUDIT_OUT=...` and
-  `AUDIT_NOISE_SCALE` = the run's noise. Outcomes: ALWAYS the replay audit (v4 and v4b), never the logged success flag.
-- Modes: `record` (policy alone), `lfc000` (always-on edit), `lsfa030` (UNISafe + noise pessimism), `lsfp<eps>`
-  (LSF as published), `eval/irr_rollout.py lfci000|lfcj000|lfck000` (gated edits, ablations).
-- Selection rules as code: `eval/irrm_select.py`; offline gates: `eval/irrm_gate.py`, `eval/lsf_pub_gate.py`.
-- Every past experiment's exact launch recipe: `scripts/chains/` (historical; PIDs in wait loops are dead).
-- Videos: `eval/filter_videos.py A|B [ep...]` (annotated four-way videos; outcomes from the audit).
-- Dashboard source: `dashboard/index.html` (the live page belongs to the user's claude.ai account; a new account must
-  publish its own copy). Videos it references: `results/program_b/filter_videos/`.
+## 4. Where things live
 
-## 5. Repo map (what matters now)
+- **World-model code:** `eval/wm_v3.py` (base model), `eval/wm_icwm*.py` (general / in-context models, bake, plain, scale,
+  contact), `eval/wm_points.py` (hull points, contact features, per-object fit), `eval/icwm_scenes*.py` (scene generators).
+- **Results:** `results/program_b/wm_gso/` (`icwm/`, `icwm_scale/`, `points_wm/`, `shapecheck/`, `site/`).
+  - Big `.npz` / `.pt` files are not in git; they are on this disk only.
+- **Session tools:** `scripts/session_tools/` holds this session's chain scripts (`fitdiag/`), the closed-loop WM runner and
+  analysis (`wmi/`: `wmt_icwm_replay.py`, `icwm_an2.py`), and the sources of the dashboard and map (`dash/`, `map/v2/`).
+  - They contain absolute paths to the old session scratchpad (`/tmp/claude-1000/.../scratchpad`), which a reboot clears.
+  - A full copy of that scratchpad (data included) is at `/home/corey/wksp/scratchpad_backup/a018206d/`.
+- **Research reports:** `reports/` (In-context world model adaptation, Surface point shape world models) and `research_notes/`.
+- **Pages:**
+  - **Dashboard:** https://claude.ai/artifact/SLYfzDh75p5P6w46HPZ4JK. Source `scripts/session_tools/dash/index.html`.
+    - Keep it minimal: headline, one-line takeaway; detail stays in FINDINGS.
+  - **Safety Filter Map:** https://claude.ai/artifact/WPeCvHbRyYEV5u1fdXN8pm. Source `scripts/session_tools/map/v2/`.
+    - Workflow: append an entry to `updates.json`, run `build_v2.py`, publish `index.html` with `map_data.json`.
+  - Both are updated after every result.
 
-- `docs/FINDINGS.md`: the ledger. Newest first. Quote numbers only from here or the JSON it cites.
-- `docs/REVIEW_2026-10-27.md`: step-back analysis, root causes, self-reflection.
-- `docs/LSF_FIDELITY_AUDIT.md`, `docs/LATENT_SAFETY_FILTER.md`: baselines.
-- `results/jenga/*_protocol.json`: every pre-registration (irrm_protocol.json = the method's development, with amendments).
-- `results/jenga/outcome_audit_*.json`: replay audits per run; `paired_*.jsonl`: per-episode logs.
-- `docs/MANIFEST.md`: models / data that are not in git (all on this machine) with sizes and checksums.
-- `eval/`: all code (flat); `src/`: world model + simulator glue; `cluster/`: Alliance sbatch scripts.
+## 5. After each result (the user's process)
 
-## 6. Loose ends
-
-- 7 files were modified in the working tree before the 2026-10-26/27 sessions (eval/cbf_qp.py, eval/hyb_reliability.py,
-  paper/submissions/physwm_oct7/paper.pdf, results/jenga/outcome_audit_runs.json, results/program_b/bench2/truth_*.json,
-  results/program_b/cbf_qp/reliability_hyb.json). Their provenance is unclear; they were left uncommitted on purpose.
-  Ask the user before committing or reverting them.
-- Raw per-episode rollouts (`results/program_b/policy_rollouts/`, ~2 GB) and other large arrays stay untracked (manifest).
-- Cluster (Alliance: Fir/Nibi/Rorqual) needs the user's Duo login; H2H5 does not need the cluster.
+1. Explain the result with its mechanism.
+2. Update the protocol entry, FINDINGS, the dashboard and the map.
+3. Run `date` before writing any timestamp.
+4. Make one change per run, pre-register it, and smoke-run every arm.
+5. Never edit files used by running jobs.
+6. Cheapest killing check first.
+7. Run design choices by the user before building.

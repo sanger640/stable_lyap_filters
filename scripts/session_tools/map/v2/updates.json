@@ -1,0 +1,974 @@
+[
+ {
+  "id": "imagine-own17",
+  "branch": "imagine",
+  "group": "WM inside the filter",
+  "title": "World model predicts the hand too",
+  "status": "worked",
+  "date": "2026-11-30",
+  "summary": "The world model now predicts the hand as well as the objects, and imagined copies run with no physics. Results are about equal to the earlier model that borrowed the simulator's hand.",
+  "question": "Every earlier world model predicted only the objects. In training the hand's next state came from the data, and in imagination each copy was still a MuJoCo scene that stepped the arm, including the hand pushing on objects. So imagination still leaned on the simulator for the robot and its contacts, and every world-model result had the hand for free. On a real robot there is no scene simulator to borrow.",
+  "setup": [
+   "Same network, inputs, data and training steps as the best earlier state world model, plus a hand output: change of hand position and orientation, new hand velocity, change of finger opening.",
+   "Training rolls out on its own predictions for 0.8 s, hand included; the loss adds the hand error to the object error.",
+   "Inside the filter each imagined copy is only a container: commands set the target and gripper, every 0.2 s the world model predicts objects and hand from its own previous prediction, the hand is written in by the arm's inverse kinematics (the robot's own geometry, no dynamics), and no physics step or collision check runs.",
+   "Container check before training: true states written through the same path put the hand within 0.012 mm and give the critic and the failure rule exactly what the simulator gives (layouts A and D).",
+   "Tests: hand drift at 1 s and 2 s (free space and near objects), failure recall and ranking on held-out scenes, then the replay inside the filter on A-E and clutter against simulator copies judging in shadow."
+  ],
+  "result": "Hand position error at 2 s: 0.4-0.8 mm median (1.4-2.4 mm at the 90th percentile), rotation about 1 degree, fingers 0.15 mm. Inside the filter: failures 15 of 60 (A-E) and 10 of 60 (clutter), against 15 and 12 for the earlier model with the simulator's hand (simulator copies 1 and 6). Accepted edits it calls safe that the simulator calls failing: 86% (32 of 37) on A-E and 45% (18 of 40) in clutter, against 80% and 64%. Falls still stop halfway: 43 degrees predicted against 84 real. Offline false alarms rose to 0.25 from 0.07; recall unchanged at 0.55.",
+  "learned": "The hand was not the bottleneck: the arm follows its commands, so the hand is easy to predict. What limits the filter is unchanged and on the object side: damped falls and wrong 'safe' calls after edits. Training on its own rollouts made the model more cautious offline, as in round 1. This is the honest baseline for the point-graph world model. Still privileged: the true state at each decision, the object descriptors, the failure rule reading predicted poses, and the arm's inverse kinematics placing the hand (robot geometry only).",
+  "numbers": [
+   {
+    "label": "hand error at 2 s, median",
+    "value": "0.4-0.8 mm"
+   },
+   {
+    "label": "failures of 60, A-E / clutter",
+    "value": "15 / 10 (earlier 15 / 12)"
+   },
+   {
+    "label": "accepted-edit false-safe",
+    "value": "86% / 45% (earlier 80% / 64%)"
+   },
+   {
+    "label": "physics steps in imagination",
+    "value": "0"
+   }
+  ],
+  "eq": "x_{t+1}=f_\\theta\\big(x_t,\\,u_t,u_{t+1},\\,d\\big),\\quad x=(\\text{objects},\\ \\text{hand pose and velocity},\\ \\text{finger opening})",
+  "eq_note": "One step is 0.2 s: the world model f maps the full state x (objects and hand) and the next two commands u to the next full state; d are fixed per-object descriptors (size, centre of mass, mass, friction).",
+  "media": [],
+  "task": "pnp_ae",
+  "related": [
+   "imagine-wm-v2-gso",
+   "imagine-own13",
+   "imagine-own14"
+  ],
+  "source": "protocol: state_filter_v2.wm_gso.hand_in_wm; eval/wm_v3.py"
+ },
+ {
+  "id": "imagine-own18",
+  "branch": "imagine",
+  "group": "WM data & diagnosis",
+  "title": "Where the world model's 'safe' calls go wrong",
+  "status": "info",
+  "date": "2026-11-29",
+  "summary": "In 13,296 windows where the world model said safe and the simulator disagreed, it sees the object start to tip but stops it halfway (median 30 vs 90 degrees).",
+  "question": "During targeted-data collection the world model judged 37k moves next to simulator copies. Its closed-loop 'safe' calls were wrong 51% of the time. Before deciding how to use the new data, what exactly goes wrong in those cases?",
+  "setup": [
+   "All simulator windows (2 s each) of judgements where the world model said 0 of 8 copies fail and the simulator said at least 1.",
+   "Per window: which object fails, how (tilts past 45 degrees or leaves the table), whether the hand was within 6 cm, and its state at the start.",
+   "The world model rolled out on the same windows with the true hand, to compare its predicted tilt with the real one."
+  ],
+  "result": "Held object tips with the hand near 42% of failing objects; a neighbour tips 38% (mostly pushed by the held object); off the table 18%. The world model tilts the failing object 20-45 degrees in 48% of cases, 5-20 degrees in 25%, fails it in 20%, and leaves it under 5 degrees in only 7%. Only 4.5% of the round's new windows come from these wrong calls.",
+  "learned": "Mostly not a missed contact: the model sees the motion start but damps it, the same freezing seen on the single-block test. That favours oversampling these cases (built, not run) and, longer term, contact geometry the model can use.",
+  "numbers": [
+   {
+    "label": "wrong 'safe' windows",
+    "value": "13,296"
+   },
+   {
+    "label": "median peak tilt, model vs real",
+    "value": "30\u00b0 vs 90\u00b0"
+   },
+   {
+    "label": "left nearly still",
+    "value": "7%"
+   }
+  ],
+  "media": [
+   "sep_real_vs_wm"
+  ],
+  "task": "gso",
+  "related": [
+   "imagine-own13",
+   "imagine-own17"
+  ],
+  "source": "protocol: state_filter_v2.wm_gso.filter_in_loop_data.hard_window_analysis; results/program_b/wm_gso/a2_hard_r1_an.json"
+ },
+ {
+  "id": "repr-own8",
+  "branch": "repr",
+  "group": "Privileged state",
+  "title": "Point-graph world model with a richer state",
+  "status": "next",
+  "date": "2026-11-29",
+  "summary": "Planned next world model: objects as surface points linked to nearby points on other objects, plus the state a hand prediction needs. Design to be approved first.",
+  "question": "The current world model is a transformer over whole-object tokens with no pair-wise geometry: each object only knows its position relative to the hand, the target and the table, and its shape is a bounding box. Its objects sit a few millimetres inside each other and its falls stop halfway. The registered data test came back flat (more data did not help), which by its rule points to structure, not more data.",
+  "setup": [
+   "Proposed design (not built): a set of surface points per object; edges between points of different objects that are close, carrying relative position, distance and relative velocity; separate weights per edge type; motion predicted per object so each stays rigid.",
+   "The hand as finger keypoints, with arm joint angles and velocities (robot proprioception) and the commanded wrist orientation as inputs.",
+   "Supports other than the table (shelf boards, tote walls) as objects in the state.",
+   "Needs a new data collection: the current play data and bundles record none of these fields.",
+   "Motivation from the literature: a fully connected (dense attention) graph failed in the Instant Policy paper (arXiv 2411.12633, Appendix H) while sparse, typed edges with relative positions worked; FIGNet (arXiv 2212.03574) models rigid contact as edges between nearby mesh faces."
+  ],
+  "result": "Design written for approval (30 Nov): staged P1 network only, P2 arm joints with forward kinematics, P3 shelf and tote supports; data re-recorded from the same seeds. The hand-predicting world model, now the baseline, performed about equal to the earlier one, so the object-side structure is the next lever.",
+  "learned": "The ingredients that worked elsewhere are structure (local, typed, relative-geometry edges), not a different family of model.",
+  "numbers": [
+   {
+    "label": "data test, held-out failure recall",
+    "value": "0.55 (10\u00d7 data) vs 0.60"
+   }
+  ],
+  "media": [],
+  "task": "gso",
+  "related": [
+   "imagine-own17",
+   "imagine-own18"
+  ],
+  "source": "user 2026-11-29 (agreed order); protocol: state_filter_v2.wm_gso.data_scaling; arXiv 2411.12633 App. H; arXiv 2212.03574"
+ },
+ {
+  "id": "repr-own10",
+  "branch": "repr",
+  "group": "Latent / vision",
+  "title": "Latent state from a real camera",
+  "status": "next",
+  "date": "2026-11-28",
+  "summary": "End goal, not designed yet: the filter's state comes from cameras (and touch) on the real robot instead of the simulator.",
+  "question": "Today the filter starts every imagination from the true simulator state. On a robot that state has to come from perception, and properties like mass and friction cannot be seen and must be inferred from motion.",
+  "setup": [
+   "Not designed. Precedent on this project: the Jenga latent CBF filter worked from camera images."
+  ],
+  "result": "Idea only.",
+  "learned": "",
+  "numbers": [],
+  "media": [],
+  "task": "none",
+  "related": [
+   "repr-own9",
+   "repr-own8"
+  ],
+  "source": "project goal: latent state as the end goal (stated by the user, 2026-11-24)"
+ },
+ {
+  "id": "tasks-own5",
+  "branch": "tasks",
+  "group": "Knock-down & pour",
+  "title": "One-shot policy from a demo, under the filter",
+  "status": "next",
+  "date": "2026-11-29",
+  "summary": "Idea from reading Instant Policy: run a one-shot imitation policy as another unseen policy under the unchanged filter. Parked until after the next world model.",
+  "question": "One-shot policies taught by a single demonstration are sloppy by nature, so they are a natural test for a filter that must protect any policy. Conditioning the filter itself on the demo would only matter when the demo's goal is an irreversible change (a push over, a pour).",
+  "setup": [
+   "Reading (a), in scope: a one-shot imitation policy (Instant-Policy style, or a simple demo-adapting policy in our tasks) under the unchanged filter.",
+   "Reading (b), parked: a filter conditioned on the demo to let intended irreversible changes pass."
+  ],
+  "result": "Not started; in the backlog after the point-graph world model.",
+  "learned": "",
+  "numbers": [],
+  "media": [],
+  "task": "none",
+  "related": [],
+  "source": "user 2026-11-29 discussion (backlog)"
+ },
+ {
+  "id": "imagine-own13",
+  "title": "Collect data where the filter trusts the world model wrongly",
+  "status": "failed",
+  "date": "2026-11-28",
+  "summary": "Round 1 of targeted world-model data missed its bar: accepted edits it calls safe still fail in the simulator 76% (A-E) and 45% (clutter) of the time.",
+  "question": "Every world-model miss inside the filter has the same shape: the filter edits, the world model calls the edited move safe, the simulator says it fails. This collects training data exactly at those decisions, with the simulator as teacher (DAgger for the world model).",
+  "setup": [
+   "Start model: the 10x-data world model (best ranking, fewest false alarms).",
+   "Headline filter with world-model imagination on the critic's own training clutter layouts only (seeds 300000+), never on test layouts.",
+   "Every world-model judgement (first look, the policy's move, each trust-region candidate) re-run in 8 simulator copies with the same seeds; each gives 2 s windows labelled by real physics.",
+   "2 rounds of ~600 episodes with retraining between rounds; done when accepted edits wrongly called safe halve (to at most 26% on A-E and 16% on clutter) and failures move toward the simulator copies'."
+  ],
+  "result": "Retrained on the earlier data plus 298k simulator-checked windows from inside the filter. Accepted edits the world model calls safe that the simulator calls failing: 16 of 21 (76%) on A-E and 21 of 47 (45%) in clutter, against 80% and 64% for the starting model on its own replay (bar 26% / 16%). Failures 13 and 8 of 60 (starting model 15 and 12; simulator copies 1 and 6). Offline recall unchanged, false alarms up (0.21 vs 0.07), falls still damped (36.8 vs 41.5 degrees predicted, 83.7 real).",
+  "learned": "More cautious, not more accurate: in clutter it flags more and edits more, on A-E it waves more dangerous moves through at the first look. Only 4.5% of the new windows sat at its wrong 'safe' calls, so the error cases were diluted. Round 2 was not run; the world model that also predicts the hand comes first, then oversampling or structure.",
+  "numbers": [
+   {
+    "label": "accepted-edit false-safe, A-E",
+    "value": "80% \u2192 76%"
+   },
+   {
+    "label": "accepted-edit false-safe, clutter",
+    "value": "64% \u2192 45%"
+   },
+   {
+    "label": "failures of 60, A-E / clutter",
+    "value": "15 / 12 \u2192 13 / 8"
+   },
+   {
+    "label": "bar",
+    "value": "\u2264 26% / 16%"
+   }
+  ],
+  "media": [],
+  "task": "pnp_ae",
+  "related": [
+   "imagine-own11",
+   "imagine-wm-error-driven",
+   "imagine-own14"
+  ],
+  "source": "protocol: state_filter_v2.wm_gso.filter_in_loop_data.round1_result",
+  "branch": "imagine",
+  "group": "WM data & diagnosis"
+ },
+ {
+  "id": "imagine-own19",
+  "branch": "imagine",
+  "group": "WM data & diagnosis",
+  "title": "Why the world model's falls stop halfway",
+  "status": "info",
+  "date": "2026-11-30",
+  "summary": "The network can learn full falls when given few enough windows, and the simulator's outcomes are not random near the tipping point. So the halfway falls come from too little capacity at full data scale.",
+  "question": "Every state world model so far predicts real topples as falls that stop around 40-55 degrees (true about 85), even on its own training windows. Three explanations fit: the network is too small for 500k windows, the 0.8 s training rollouts are too short, or the outcome is ambiguous near the tipping point (if a tiny change in the start decides tip vs stay, a squared-error model learns the average: a half fall). Each points to a different fix, so this was tested before building a new world model.",
+  "setup": [
+   "Overfit test: the hand-predicting world model's exact network, loss, input noise and optimiser, trained only on 3,072 of its own training windows for 40,000 steps. Two arms: 0.8 s training rollouts (as before) and full 2 s rollouts.",
+   "Measured on those same windows: the predicted tilt of objects that really topple, and failure recall.",
+   "Sensitivity test: 1,200 fresh near-miss move bundles (7,200 moves) re-run 8 times each in the simulator from the same start, with the objects nudged by the size of the world model's training input noise (0.5 mm, velocity 0.01), and by a smaller nudge (0.1 mm, 0.1 degrees).",
+   "Measured: how often a failing move becomes safe after a nudge, and the tilt of toppling objects averaged over the nudged runs (what a squared-error model would learn if the start did not decide the outcome).",
+   "Rules fixed before running: fits = at least 75 degrees and recall at least 0.90; averaging explains the damping if the average tilt is at most 65 degrees and at least 20% of failing moves flip."
+  ],
+  "result": "Overfit: predicted tilt of real topplers 81.5 degrees with 0.8 s rollouts and 84.7 with 2 s rollouts (true 85.6; the full model 51.2 on the same windows); recall 0.97 and 0.99; false alarms 0.2%. On unseen windows both memorised (about 46-48 degrees, false alarms 52-62%), as expected. Sensitivity: with no nudge 0 of 7,200 moves change outcome; with the training-noise nudge 2.4% of failing moves flip and the nudged-average tilt stays 81.8 degrees (true 85.3, 1,649 toppling objects).",
+  "learned": "The start state decides the outcome, so a deterministic model can in principle predict full falls; and the network can represent them, even with 0.8 s rollouts. What fails is fitting 500k windows with 0.6M parameters. Next: a race between a 4x wider transformer and a point-graph world model (surface points with contact links), each trained for the same time as the current model and tested inside the filter.",
+  "numbers": [
+   {
+    "label": "predicted fall, own windows (true 85.6)",
+    "value": "81.5 / 84.7 deg (full model 51.2)"
+   },
+   {
+    "label": "failure recall, own windows",
+    "value": "0.97 / 0.99"
+   },
+   {
+    "label": "failing moves flipped by input-noise nudge",
+    "value": "2.4%"
+   },
+   {
+    "label": "nudged-average fall (true 85.3)",
+    "value": "81.8 deg"
+   }
+  ],
+  "media": [],
+  "task": "pnp_ae",
+  "related": [
+   "imagine-own17",
+   "imagine-own18",
+   "repr-own8"
+  ],
+  "source": "protocol: state_filter_v2.wm_gso.fit_diagnosis; eval/wm_fitdiag.py; results/program_b/wm_gso/fitdiag/"
+ },
+ {
+  "id": "imagine-own20",
+  "branch": "imagine",
+  "group": "WM data & diagnosis",
+  "title": "World-model architecture race",
+  "status": "failed",
+  "date": "2026-11-30",
+  "summary": "Neither a 4x wider transformer nor a point-graph world model with contact geometry fixes the halfway falls at the current model's training time; failures inside the filter stay within noise of it.",
+  "question": "The overfit test showed the current world model (v3) can learn full falls on a few thousand windows but not at full data scale, so capacity was the suspect. Two candidates got the same training time (4.7 h on one GPU) to see whether more width or contact structure fixes it.",
+  "setup": [
+   "Same data (500k move bundles plus play), loss, inputs, outputs, rollout training and hand prediction as v3; only the network changes.",
+   "Wider transformer: width 256 instead of 128, 2.4M parameters vs 0.6M; same speed per step, 313k steps.",
+   "Point graph: 26 points on each object's box and 9 on the gripper; links between points of different bodies within 2 cm carry exact distance, contact direction and relative velocity; 6 rounds of message passing; 5.4M parameters; 7x slower per step, so 46k steps.",
+   "Tests: failure recall and false alarms on held-out windows; predicted tilt of real topplers over 2 s rollouts; the filter replayed with each model on the same 60 A-E and 60 clutter episodes.",
+   "Rule fixed before training: falls on training windows at least 65 degrees, held recall at least 0.60 with false alarms no higher than v3's, and fewer accepted edits wrongly called safe on both sets."
+  ],
+  "result": "Falls on training windows: wider 54.8, point graph 48.3 degrees (v3 51.2, true 85.6). Held recall 0.555 / 0.544 (v3 0.55); false alarms 0.13 / 0.18 (v3 0.25). Inside the filter, failures A-E 9 / 13 and clutter 13 / 13 (v3 15 / 10, simulator copies 1 / 6). Point graph: first-look misses on A-E 16 vs 43, accepted edits wrongly called safe 56% / 28% vs 86% / 45%, but twice as many edits (106 vs 43), 29 of which made the simulator's outcome worse.",
+  "learned": "Width alone does not help. The point graph learns faster per step (object loss about half of v3's at the same step) and makes the filter more cautious, but in this budget it got only 46k steps and its falls are still halfway. Next, per the registered rule: longer training before any new design.",
+  "numbers": [
+   {
+    "label": "falls on training windows (true 85.6)",
+    "value": "54.8 / 48.3 deg (v3 51.2)"
+   },
+   {
+    "label": "failures of 60, A-E",
+    "value": "9 / 13 (v3 15; simulator 1)"
+   },
+   {
+    "label": "failures of 60, clutter",
+    "value": "13 / 13 (v3 10; simulator 6)"
+   },
+   {
+    "label": "accepted-edit false-safe, point graph",
+    "value": "56% / 28% (v3 86% / 45%)"
+   }
+  ],
+  "media": [],
+  "task": "pnp_ae",
+  "related": [
+   "imagine-own19",
+   "imagine-own17",
+   "repr-own8"
+  ],
+  "source": "protocol: state_filter_v2.wm_gso.arch_race; eval/wm_d3.py; results/program_b/wm_gso/d3/"
+ },
+ {
+  "id": "imagine-own21",
+  "branch": "imagine",
+  "group": "WM data & diagnosis",
+  "title": "Longer training of the point-graph world model",
+  "status": "failed",
+  "date": "2026-12-01",
+  "summary": "Training the point-graph world model longer keeps lowering its loss but does not make its falls finish; the registered stop rule ended the run halfway.",
+  "question": "The architecture race gave the point graph only 46k steps, a seventh of v3's. Does it reach full falls if it simply trains longer?",
+  "setup": [
+   "Point graph warm-started from the race model; v3's training loop unchanged; fresh learning-rate schedule over 153,654 more steps (200k total), new sampling seed.",
+   "Falls test (predicted tilt of real topplers after 2 s on 3,072 training windows) at each of 4 checkpoints, 38,414 steps apart.",
+   "Stop rule fixed before the run: from the 2nd checkpoint on, stop if the falls test gains less than 5 degrees over the previous checkpoint.",
+   "Same tests and bar as the race on the final model; a parallel wider-transformer run on Alliance was put on hold before it was built."
+  ],
+  "result": "Falls on training windows 48.3 (start), 61.2 (checkpoint 1), 53.7 degrees (checkpoint 2, true 85.6, bar 65): stop rule fired after 76,828 steps (7.0 h). Val 65.4, held 43.7 degrees. Held recall 0.568 (bar 0.60), false alarms 0.14. Inside the filter, failures A-E 13 and clutter 13 of 60 (v3 15 / 10, simulator copies 1 / 7 on these seeds). Accepted edits wrongly called safe 53% / 31% (v3 86% / 45%).",
+  "learned": "The object loss kept falling (single-batch medians about 30 to 5) while the falls number swung up and down between checkpoints. So what the average loss rewards is not what makes falls finish: more steps of the same objective do not fix it. The model stays more cautious than v3 but no better inside the filter.",
+  "numbers": [
+   {
+    "label": "falls on training windows (true 85.6)",
+    "value": "48.3 -> 61.2 -> 53.7 deg"
+   },
+   {
+    "label": "held recall (bar 0.60)",
+    "value": "0.568"
+   },
+   {
+    "label": "failures of 60, A-E / clutter",
+    "value": "13 / 13 (v3 15 / 10; simulator 1 / 7)"
+   },
+   {
+    "label": "accepted-edit false-safe",
+    "value": "53% / 31% (v3 86% / 45%)"
+   }
+  ],
+  "media": [],
+  "task": "pnp_ae",
+  "related": [
+   "imagine-own20",
+   "imagine-own19"
+  ],
+  "source": "protocol: state_filter_v2.wm_gso.long_training; eval/wm_d3.py train_ck; results/program_b/wm_gso/d4/"
+ },
+ {
+  "id": "imagine-own22",
+  "branch": "imagine",
+  "group": "WM data & diagnosis",
+  "title": "World-model generalisation baseline",
+  "status": "failed",
+  "date": "2026-12-01",
+  "summary": "With no retraining, the learned world models keep about a fifth of the simulator copies' protection on their own layouts, the same on held-out layouts, and none on objects they never saw.",
+  "question": "How much of the simulator copies' protection does each learned world model keep as scenes move away from its training data?",
+  "setup": [
+   "Metric: share of protection kept, R = (policy failures - world-model failures) / (policy failures - simulator-copy failures), on the same seeds; plus failures the world model causes.",
+   "T0: A-E and clutter (training family), 60 + 60 episodes, from earlier runs.",
+   "T1: the 50 held-out generated layouts, 200 episodes.",
+   "T2 (new): 20 layouts built only from the 10 scanned objects held out of world-model training (mugs, boxes, a canister, jars), standard gripper, 300 episodes.",
+   "Models: v3 (hand predicted) and the long-trained point graph; same critic, failure rule and 8 copies. The start state and per-object descriptors still come from the simulator."
+  ],
+  "result": "R for v3 / point graph: T0 0.23 / 0.18, T1 0.24 / 0.40, T2 -0.11 / -0.33. On T2 failures were policy 32, simulator copies 14, v3 34, point graph 38 of 300; the point graph caused 7 failures, v3 2, the copies 0.",
+  "learned": "On new layouts of the familiar kind the world models are as weak as on their own layouts, so the gap there is fit, not generalisation. New object shapes break them outright: they do worse than no filter. Counts are small (room 18 on T2).",
+  "numbers": [
+   {
+    "label": "R, T0 / T1 / T2, v3",
+    "value": "0.23 / 0.24 / -0.11"
+   },
+   {
+    "label": "R, T0 / T1 / T2, point graph",
+    "value": "0.18 / 0.40 / -0.33"
+   },
+   {
+    "label": "T2 failures of 300",
+    "value": "policy 32, copies 14, v3 34, point graph 38"
+   }
+  ],
+  "media": [],
+  "task": "pnp_ae",
+  "related": [
+   "imagine-own21",
+   "imagine-own20"
+  ],
+  "source": "protocol: state_filter_v2.wm_gso.generalisation_test; eval/pnp_heldobj.py; results/program_b/wm_gso/gen/gen_baseline.json"
+ },
+ {
+  "id": "imagine-own23",
+  "branch": "imagine",
+  "group": "WM data & diagnosis",
+  "title": "Why the world model misses short objects falling",
+  "status": "info",
+  "date": "2026-12-01",
+  "summary": "The world model is nearly blind to falls of short objects, even on its own training data, because short objects rarely fall in that data.",
+  "question": "On layouts built from scanned objects the world model never saw, it kept none of the simulator copies' protection and almost never edited. Was that new shapes, a coordinate mix-up, or something about the objects' size?",
+  "setup": [
+   "Rolled the world model on near-miss windows from three site layouts and on its own training windows; measured how many real falls it predicts, split by object half-height.",
+   "On the worst layout (held-out scanned objects, all short), classified every real faller: predicted to fall, pushed but stopped short, or predicted still.",
+   "Tested a coordinate explanation: re-expressed the test objects with the training data's origin convention (box bottom instead of centre).",
+   "Counted real falls per size class in the 500k training windows."
+  ],
+  "result": "Recall of real falls on its own training windows by half-height: under 2 cm 0.08, 2-2.6 cm 0.38, 2.6-3.5 cm 0.46, 3.5-5 cm 0.71, over 5 cm 0.64. On the worst layout every faller is 2-2.6 cm: 19% predicted to fall, 51% pushed but stopped short (7 deg vs 87 deg true), 30% predicted still; the hand is off by only 1.6 mm. The origin conversion made recall worse, so it is not the cause. Short objects fall in 1.7-2.9% of training cases vs 7.1% for tall ones.",
+  "learned": "The blindness is a data gap: short objects rarely fall in the training data, so the model learned that they do not. It led to two batches of extra near-miss data with short objects (the second hits the 2-2.6 cm class with 17,404 falls, 2.5x the original training set's).",
+  "numbers": [
+   {
+    "label": "Fall recall by half-height, <2 / 2-2.6 / >5 cm",
+    "value": "0.08 / 0.38 / 0.64"
+   },
+   {
+    "label": "Fallers on the worst layout predicted to fall",
+    "value": "19%"
+   },
+   {
+    "label": "Short-object falls added (batch 2)",
+    "value": "17,404"
+   }
+  ],
+  "media": [],
+  "task": "gso",
+  "related": [
+   "imagine-own22",
+   "imagine-own25"
+  ],
+  "source": "protocol: state_filter_v2.wm_gso.site_specialisation.k03_diagnosis, wm_learner short data batch 2 result; results/program_b/wm_gso/site/diag/"
+ },
+ {
+  "id": "imagine-own24",
+  "branch": "imagine",
+  "group": "WM data & diagnosis",
+  "title": "End-state loss: train on where objects end up",
+  "status": "failed",
+  "date": "2026-12-02",
+  "summary": "A loss on each object's final pose fixes the world model's half-finished falls offline, but the filter with it protects no better than before.",
+  "question": "The world model's falls stopped halfway (about 51 deg against a true 86 deg), so it called falling objects safe. Its per-step loss averages over all objects and steps, so a fall that stops halfway costs little. Would a loss on where each moving object ends up after 2 s fix the falls, and with them the filter?",
+  "setup": [
+   "Same network, data, optimiser and 320k steps as the current world model; one change: per batch, 64 near-miss windows rolled for the full 2 s on the model's own predictions, with a loss on final tilt, final height and a soft version of the failure rule, on objects that moved.",
+   "Pass bar (registered): falls on training windows >= 65 deg, held-out recall >= 0.60 with false alarms <= 0.25, and fewer accepted edits wrongly called safe than the current model on both the main and clutter layouts.",
+   "Then the share of protection kept on training-family layouts, 50 held-out layouts (200 episodes) and held-out objects (300 episodes)."
+  ],
+  "result": "Offline it passes: falls on training windows 66.4 deg (true 85.6), held-out recall 0.75 (was 0.55) with false alarms 0.11 (was 0.25). Inside the filter it does not: accepted edits wrongly called safe 67% on the main layouts (was 86%) but 51% on clutter (was 45%). Share of protection kept: held-out layouts 0.56 (was 0.24), held-out objects -0.33 with 9 failures caused of 300 (was -0.11, 2 caused), pooled over all tiers 0.12 (was 0.14).",
+  "learned": "Half-finished falls were not what limited the filter. The model now notices more danger, but it edits more often (1.1x to 2.8x, most on held-out objects) and about half to two-thirds of the edits it accepts still fail in the simulator. Next: look at the edit verdicts.",
+  "numbers": [
+   {
+    "label": "Falls on training windows (bar 65)",
+    "value": "51 \u2192 66.4 deg"
+   },
+   {
+    "label": "Held-out recall / false alarms",
+    "value": "0.55 / 0.25 \u2192 0.75 / 0.11"
+   },
+   {
+    "label": "Share of protection kept, pooled",
+    "value": "0.14 \u2192 0.12"
+   }
+  ],
+  "media": [],
+  "task": "gso",
+  "related": [
+   "imagine-own19",
+   "imagine-own22",
+   "imagine-own27"
+  ],
+  "source": "protocol: state_filter_v2.wm_gso.end_state_loss (rule, result); results/program_b/wm_gso/gen/gen_end.json"
+ },
+ {
+  "id": "imagine-own25",
+  "branch": "imagine",
+  "group": "WM adaptation",
+  "title": "Specialise the world model to one site",
+  "status": "partial",
+  "date": "2026-12-02",
+  "summary": "Fine-tuning the world model on one layout's own data doubles the protection it keeps there (0.30 \u2192 0.59 pooled over 9 layouts), but only 1 of 9 layouts reaches the bar.",
+  "question": "Are narrow world models accurate where broad ones are not? If a model fitted to one scene reaches the simulator copies' protection, the route is a learner that adapts to each new scene; if not, the problem is deeper than capacity across scenes.",
+  "setup": [
+   "9 site layouts: 1 training-family clutter layout, 4 held-out generated layouts and 4 held-out-object layouts.",
+   "On-site data per layout: 180 task episodes of the scripted policy plus near-miss bundles (6 variants of the next 2 s at every decision near an object; these need simulator resets).",
+   "The current world model fine-tuned 20k steps on that data only; same loss and recipe.",
+   "Filter with the specialised model vs the current model vs the simulator copies, 100 seeds per layout. R = share of the simulator copies' protection kept = (policy failures - world-model failures) / (policy failures - simulator-copy failures), on the same seeds (1 = as good as the copies).",
+   "Registered reading: R >= 0.8 means specialisation works; clearly up but below 0.8 means partial."
+  ],
+  "result": "Pooled over 900 episodes: failures 415 \u2192 282 (copies 94, policy 553), R 0.30 \u2192 0.59, median 0.14 \u2192 0.43; paired, 206 episodes fail only with the current model vs 73 only with the specialised one (p < 1e-15). Per layout R ranges 0.05 to 0.88; only one layout reaches 0.8. First-look misses 12.9% \u2192 5.9%; accepted edits wrongly called safe 63% \u2192 53%.",
+  "learned": "A model that knows the scene is much more accurate, which supports an adapting learner, and the go rule for meta-training passed. Specialisation mostly fixes noticing (the short-object blindness disappears offline); judging edits improves much less and is now most of what is missed.",
+  "numbers": [
+   {
+    "label": "R pooled, 9 layouts",
+    "value": "0.30 \u2192 0.59"
+   },
+   {
+    "label": "Median R",
+    "value": "0.14 \u2192 0.43"
+   },
+   {
+    "label": "Accepted edits wrongly safe",
+    "value": "63% \u2192 53%"
+   },
+   {
+    "label": "Layouts at R >= 0.8",
+    "value": "1 of 9"
+   }
+  ],
+  "media": [],
+  "task": "heldout",
+  "related": [
+   "imagine-own22",
+   "imagine-own26",
+   "imagine-own28"
+  ],
+  "source": "protocol: state_filter_v2.wm_gso.site_specialisation (result, result_first_3); results/program_b/wm_gso/site/site_spec_9.json"
+ },
+ {
+  "id": "imagine-own26",
+  "branch": "imagine",
+  "group": "WM adaptation",
+  "title": "Site data a real robot could collect",
+  "status": "partial",
+  "date": "2026-12-02",
+  "summary": "Fine-tuning only on the robot's own task episodes keeps two-thirds of the specialisation gain (R 0.49 pooled), but none of the gain in judging edits.",
+  "question": "The near-miss bundles used for specialisation need simulator resets, which a real robot cannot do. How much of the gain survives with only what a robot records anyway: its own task episodes?",
+  "setup": [
+   "Same 9 layouts, warm start, loss, optimiser and 20k steps as the site specialisation; one change: the whole batch comes from the layout's task episodes, no bundles.",
+   "Filter arm on the same 100 seeds per layout; compared with the current model and the specialised model."
+  ],
+  "result": "Pooled R 0.30 (current) / 0.59 (specialised) / 0.49 (task episodes only), median 0.14 / 0.43 / 0.42; task-only keeps 66% of the gain. Paired vs the current model 175 vs 90 episodes failing only on one side (p 2e-7); below the specialised model (p 0.002). First-look misses 12.9% / 5.9% / 6.9%; accepted edits wrongly safe 63% / 53% / 61%. Offline the task-only models barely learn falls (one held-out-object layout: 22 deg vs 21 for the current model, 55 for the specialised one).",
+  "learned": "Ordinary task episodes carry most of what the model needs to notice danger in a scene, presumably from its everyday contacts and pushes. Judging edits needs the edit-like moves in the near-miss bundles. Encouraging for a model that adapts by reading a scene's task history.",
+  "numbers": [
+   {
+    "label": "R pooled: current / task-only / specialised",
+    "value": "0.30 / 0.49 / 0.59"
+   },
+   {
+    "label": "Share of the specialisation gain kept",
+    "value": "66%"
+   },
+   {
+    "label": "Accepted edits wrongly safe",
+    "value": "63% / 61% / 53%"
+   }
+  ],
+  "media": [],
+  "task": "heldout",
+  "related": [
+   "imagine-own25",
+   "imagine-own29"
+  ],
+  "source": "protocol: state_filter_v2.wm_gso.site_specialisation.task_only_result; results/program_b/wm_gso/site/site_task_9.json"
+ },
+ {
+  "id": "imagine-own27",
+  "branch": "imagine",
+  "group": "WM inside the filter",
+  "title": "Does the edit search pick the model's mistakes?",
+  "status": "info",
+  "date": "2026-12-02",
+  "summary": "No more than chance: the world model is equally wrong on any edit-sized move near objects (56% of its 'safe' calls fail), whether the search picked it or not.",
+  "question": "About half the edits the world model accepts fail in the simulator. The trust-region search judges 6-10 candidate edits by how many of 8 imagined copies fail and keeps the lowest, so it might be selecting the model's underestimates. If so, the fix is in how edits are chosen; if not, it is the model's accuracy on edit-like moves.",
+  "setup": [
+   "Specialised models on one layout per tier (training family, held-out layout, held-out objects), 40 episodes each; decisions unchanged (checked identical to the original runs).",
+   "At each of 452 applied edits: every candidate the search tried and 4 random edits of the same size were also judged by the simulator copies in shadow.",
+   "Registered reading: chosen edit's wrong-safe rate at least 0.15 above random means the search selects model errors; within 0.15 means the model's accuracy on edit-like moves is the limit."
+  ],
+  "result": "When the model says 0 of 8 copies fail, the simulator disagrees for 0.559 of chosen edits and 0.559 of random same-size edits (other tried candidates 0.478). The model is about unbiased over random moves (+0.15 copies) but noisy (rank correlation 0.54), so the edits it picks are underestimated by 1.75 copies on average. The search still helps: its edits leave 3.7 of 8 copies failing vs 5.0 for random same-size edits.",
+  "learned": "The limit is the model's accuracy on edit-sized moves near objects, not the search. A 0-of-8 call means about 2.5 of 8 in truth, so any rule that acts on low counts inherits the error. Options: more edit-like data at the filter's own decisions, or acting on a margin.",
+  "numbers": [
+   {
+    "label": "Wrong 'safe' calls: chosen / random edits",
+    "value": "0.559 / 0.559"
+   },
+   {
+    "label": "Underestimate of chosen edits",
+    "value": "+1.75 of 8 copies"
+   },
+   {
+    "label": "Copies failing: chosen vs random",
+    "value": "3.7 vs 5.0 of 8"
+   }
+  ],
+  "media": [],
+  "task": "heldout",
+  "related": [
+   "imagine-own18",
+   "imagine-own24",
+   "imagine-own25"
+  ],
+  "source": "protocol: state_filter_v2.wm_gso.edit_search_diagnostic (result); results/program_b/wm_gso/site/edit_diag.json"
+ },
+ {
+  "id": "imagine-own28",
+  "branch": "imagine",
+  "group": "WM adaptation",
+  "title": "Meta-learning a fast-adapting start (Reptile)",
+  "status": "failed",
+  "date": "2026-12-02",
+  "summary": "A meta-learned world-model start that should adapt to a new scene in a few steps: after fine-tuning it is no better than starting from the current model.",
+  "question": "Specialisation works but needs a 20k-step fine-tune on 180 episodes. Reptile (first-order meta-learning) trains the start of that fine-tune so few steps on little on-site data already fit a new scene.",
+  "setup": [
+   "Start from the current world model; one meta-task = one generated scene (8,538 scenes, 700k windows, including the two short-object batches).",
+   "Per outer step: 4 scenes, each a copy adapted with 8 Adam steps on 64 of its windows; the shared weights move 10% toward the mean adapted copy.",
+   "8,918 outer steps (the current model's training time); go rule (specialised models clearly beat the current one) passed before training.",
+   "Trimmed test (offline): from each start, fine-tune 2,000 steps on the first 10 or 50 recorded task episodes of each of the 9 site layouts; failure recall and false alarms on each layout's held-out windows. Pre-registered win: median recall gain >= 0.05 at both sizes, false alarms no worse than +0.05, higher recall on >= 6 of 9 layouts at 10 episodes."
+  ],
+  "result": "No advantage. Median recall gain from the meta start 0.011 (10 episodes) and 0.009 (50); higher on 5 of 9 layouts; false alarms +0.016 / -0.028; rank AUC unchanged. Fine-tuning helps either start a lot (the meta start as is: recall 0.47; after 10 episodes ~0.68), but 2,000 ordinary steps erase any head start. Single layouts swing both ways (k05 +0.19 at 10 episodes, k09 -0.17 at 50), within the noise of ~430 held windows each. Line stopped as registered; no filter runs.",
+  "learned": "Reptile's 8 small inner steps taught nothing that a few thousand normal fine-tuning steps don't. The amount of on-site data matters, the starting point does not; the in-context model (adapting by reading, no steps) is the remaining adaptation route.",
+  "eq": "\\theta \\leftarrow \\theta + \\epsilon\\,\\frac{1}{4}\\sum_{j=1}^{4}\\big(\\phi_j-\\theta\\big),\\qquad \\phi_j=\\mathrm{Adam}^{8}_{\\text{scene } j}(\\theta)",
+  "eq_note": "theta are the shared world-model weights, phi_j the copy adapted with 8 Adam steps on scene j's windows, epsilon = 0.1 the outer step size.",
+  "numbers": [
+   {
+    "label": "Median recall gain, meta - current (10 / 50 episodes)",
+    "value": "+0.011 / +0.009"
+   },
+   {
+    "label": "Layouts where meta is better (10 episodes)",
+    "value": "5 of 9 (needed 6)"
+   },
+   {
+    "label": "Outer steps",
+    "value": "8,918"
+   }
+  ],
+  "media": [],
+  "task": "gso",
+  "related": [
+   "imagine-own25",
+   "imagine-own29"
+  ],
+  "source": "protocol: state_filter_v2.wm_gso.wm_learner (trimmed test (amendment), trimmed test result); results/program_b/wm_gso/learner/trimmed/trimmed.json"
+ },
+ {
+  "id": "imagine-own29",
+  "branch": "imagine",
+  "group": "WM adaptation",
+  "title": "In-context world model: adapt by reading",
+  "status": "failed",
+  "date": "2026-12-03",
+  "summary": "The in-context model's gain inside the filter was not from reading context: with its context zeroed it does better (R 0.64 vs 0.575), so the gain came from training on 1,000 generated scenes.",
+  "question": "Task episodes alone carry two-thirds of the specialisation gain. Instead of fine-tuning on them, can a model read them as context (as in-context imitation learning does for policies) and adapt in one forward pass?",
+  "setup": [
+   "Context: K = 64 (state, command, next state) transitions from the robot's own task episodes in the scene; no near-miss bundles in the context.",
+   "Model: the current world model plus a context encoder; attention pooling over the context gives a per-object scene code and a global code added to its tokens; the context path starts at zero, so at the start it is the current model.",
+   "Meta-training data: 1,000 new scenes (500 box / cylinder, 500 from the 34 training scanned objects), 20 task episodes each with their near-miss bundles; targets from other episodes of the same scene.",
+   "Test: the 9 site layouts with 10 / 50 / 180 episodes of context, no gradient steps. Bars: 180-episode context reaches the task-only fine-tune (0.49 pooled); 10 episodes clearly above the current model (0.30)."
+  ],
+  "result": "Training finished 00:02 Dec 3 (280k steps). Filter test, 10-episode context, 9 layouts x 100 episodes: pooled R 0.575 vs v3 0.30 (194 episodes fixed, 68 added, p < 1e-4), above task-only fine-tuning 0.49 (p 0.008), near fine-tuning with near misses 0.59. Caused failures 17 (v3 25, fine-tuned 24-28); success 753 / 900 (v3 714, policy 790). Biggest gains on h28 (failures 36 -> 11) and h17 (85 -> 13); k03 and k05 stay near 0. Offline over 9 layouts, recall / false alarms: 10-episode context 0.62 / 0.18, same model with codes zeroed 0.66 / 0.23. Registered bar (10 episodes clearly above v3) passes. 180-episode context: R 0.586, equal to fine-tuning with near misses (111 vs 113 episodes, p 0.95), above task-only (p 0.003); caused 16. Both registered bars pass. Shadow: accepted edits wrongly safe 51-52% vs task-only 61%, first-look misses 10-11% vs 7%. Context-off control (registered after the 10-episode result; same model, codes zeroed, same 900 episodes): pooled R 0.641 (259 failures) vs 0.575 (289); 10-episode context fixes 81 and adds 111 episodes vs context-off (p 0.036); better on 6 of 9 layouts (h35 0.23 -> 0.49, t3 0.51 -> 0.64; worse only k16 0.37 -> 0.16); success 771 vs 753; first-look misses 7.7% vs 10.9%; wrongly safe 50% vs 51%; caused 24 vs 17. Registered reading rule (context counts if it beats context-off with p < 0.05) fails in the opposite direction.",
+  "learned": "The context branch did not help and slightly hurt: v1 was trained with context always present and barely used it, and at test its code mostly made the model clear first looks it should have flagged. What helped was the training data: 1,000 generated task-like scenes (none of the 9 test layouts) give a general model that, with no on-site data or gradient steps, beats fine-tuning on the site with near misses (0.64 vs 0.59). One seed; the clean test is the plain model trained on the same data without a context branch.",
+  "numbers": [
+   {
+    "label": "Pooled R, context zeroed / 10 episodes",
+    "value": "0.64 / 0.575 (v3 0.30)"
+   },
+   {
+    "label": "Context vs zeroed, discordant",
+    "value": "81 fixed / 111 added, p 0.036"
+   },
+   {
+    "label": "Site fine-tune with near misses",
+    "value": "0.59"
+   },
+   {
+    "label": "Success / 900, zeroed vs context",
+    "value": "771 vs 753"
+   }
+  ],
+  "media": [],
+  "task": "gso",
+  "related": [
+   "imagine-own26",
+   "imagine-own28",
+   "imagine-own30"
+  ],
+  "source": "protocol: state_filter_v2.wm_gso.in_context_wm (run_log 2026-12-03; amendment: closed-loop zeroed-context control RESULT); results/program_b/wm_gso/icwm/test/icwm_test.json, icwm_test_nc.json"
+ },
+ {
+  "id": "imagine-own30",
+  "branch": "imagine",
+  "group": "WM adaptation",
+  "title": "In-context world model v2: hide the descriptors",
+  "status": "partial",
+  "date": "2026-12-03",
+  "summary": "With object size, mass and friction hidden, 10 episodes of context recover ~80% of the loss and lift catches 0.55 -> 0.61; a wrong scene's context does not help. Stage B (hidden per-object mass and friction) stopped at its first bar: that physics barely matters even when told.",
+  "question": "In-context learning only appears when the model needs something it can't see. v1 is given every object's descriptors, so the context is optional. Stage A hides them: does the model then read each object's geometry and physics from the robot's recorded episodes, and does looking up individual examples beat a pooled summary?",
+  "setup": [
+   "Same 1,000 recorded scenes as v1; the 12 descriptor numbers per object (half-extents, centre, centre of mass, mass, gyration, friction) zeroed; only the exists flag kept.",
+   "Four models, 40,000 training steps each from the v3 start, one seed: descriptors visible (no context), hidden with no context, hidden + summary context (v1 pooling), hidden + retrieval (each object attends to its own context transitions).",
+   "Held-out: 40 scenes x 50 windows, context from 10 episodes (64 or 256 transitions). Site: the 9 layouts, context from 10 episodes (K 64) or 180 (K 640), recall / false alarms on held-out windows.",
+   "Bars: A0 hiding costs >= 10%; A1 context closes >= half the gap and adds >= 0.05 recall at <= +0.05 false alarms; A2 retrieval beats summary by +0.20 of the gap or 180 episodes add >= 0.03 recall.",
+   "Shuffled-context control (added before reading results): each scene gets another scene's (or layout's) context."
+  ],
+  "result": "A0 pass (hiding costs 15%: loss 0.335 -> 0.386). A1 pass for both: matched context gives 0.345 (summary) / 0.343 (retrieval), 80% / 83% of the gap closed; site recall 0.55 -> 0.60 / 0.61, false alarms 0.23 -> 0.21 / 0.18. A2 fail: retrieval only +0.03 of the gap over summary; 180 episodes add ~0.01 recall. Shuffled context: 0.389 / 0.412, no better than the hidden model without context (0.386); on site 58-63% of the recall gain needs the right layout (matched beats shuffled on 6 of 9). Stage B (each object's friction and mass x0.5-2, hidden; 4 arms, 40k steps): B0 FAILS, the model given the true values is barely better than nominal (held-out loss 0.396 vs 0.418, 5%, bar 10%; recall 0.617 vs 0.587, bar +0.05; near-contact 8.18 vs 8.22). Stopped as registered. Probe from context to friction / mass R^2 ~ 0; empty context has the highest recall (0.648 vs matched 0.612), so ~0.03 differences are noise.",
+  "learned": "Once the context is the only source of geometry, the model reads it, and it reads this scene's context specifically (a wrong one is useless or worse). Ten episodes already saturate it, and per-object look-up does not beat pooling yet. Both context models catch more on site than the model given the true descriptors (0.60-0.61 vs 0.55), a hint that a layout's own episodes carry more than its 12 numbers; one seed, offline only. Stage B: under position control the hand's path ignores mass and a pushed upright object's topple is set mostly by its shape, so per-object x0.5-2 physics flips few 1 s outcomes; that draw cannot test physics inference. Global shifts (all objects friction x0.5 or mass x2) did cost the simulator copies protection.",
+  "numbers": [
+   {
+    "label": "Hidden-descriptor loss gap closed",
+    "value": "80% / 83%"
+   },
+   {
+    "label": "Site recall (9 layouts)",
+    "value": "0.55 -> 0.60 / 0.61"
+   },
+   {
+    "label": "Wrong scene's context",
+    "value": "0.389 / 0.412 (no context 0.386)"
+   },
+   {
+    "label": "Bars",
+    "value": "A0, A1 pass; A2 fail"
+   },
+   {
+    "label": "Stage B: true vs nominal physics",
+    "value": "loss 0.396 vs 0.418; B0 fail"
+   }
+  ],
+  "media": [],
+  "task": "gso",
+  "related": [
+   "imagine-own29"
+  ],
+  "source": "protocol: state_filter_v2.wm_gso.in_context_wm_v2 (stage A result, shuffled-context control); eval/wm_icwm2.py, eval/wm_icwm2_shuf.py; stage B result, results/program_b/wm_gso/icwm2b/stageB_result.json"
+ },
+ {
+  "id": "imagine-own31",
+  "branch": "imagine",
+  "group": "WM adaptation",
+  "title": "In-context world model v3: hidden centre of mass",
+  "status": "failed",
+  "date": "2026-12-03",
+  "summary": "Hidden per-object centre of mass, mass and friction (the centre of mass flips the simulator copies' verdict on 25% of decisions). The context is used, but it memorises the 180 training scenes instead of inferring physics: on new scenes it is worse than the model without context.",
+  "question": "A simulator check showed a hidden centre-of-mass offset changes outcomes, so it is worth inferring. With the strong 1,000-scene model frozen and only a context path trained, can the robot's recorded episodes (task episodes, or a short probe that nudges each object) tell the model what it cannot see?",
+  "setup": [
+   "200 box / cylinder layouts re-recorded with each object's centre of mass shifted (up/down +-30% of half-height, sideways 0-15% of width), mass and friction x0.7-1.4 (object friction given contact priority so it acts); the model is told the nominal values.",
+   "Start: the 1,000-scene model (v1 with context zeroed), trunk frozen; only the context path trains (20,000 steps, 20% empty contexts, near-contact windows weighted x5, each context token also sees its two nearest neighbours).",
+   "Arm A: context from 10 task episodes. Arm B: context from one probe episode (closed fingers nudge each object until it moves 5 mm or tilts 3 deg).",
+   "Second round (no-op fix): context added through layers with no constant term, so an empty context is exactly the start (checked: difference 0.0).",
+   "Screen: 20 held-out scenes, against the start: near-contact loss, catches (recall) and false alarms on near-miss bundles."
+  ],
+  "result": "Start: near-contact loss 8.46, catches 0.644, false alarms 0.226. No-op fix, arm A: 9.26 / 0.585 / 0.224; arm B: 9.92 / 0.575 / 0.236 - both worse than the start. Another scene's context is far worse (23.5 / 38.1), so the context is read. On 20 TRAINING scenes arm A's context does help (near-contact 17.9 vs 25.9). Context codes predict none of the hidden values (R^2 ~ 0). First round (with a constant term) looked like a pass only because its empty context was worse than the start.",
+  "learned": "With one hidden draw per layout, recognising the scene is as good as knowing its physics on training data, so the context path learns scene identity and recalls that scene's corrections; on a new scene that is useless. Next: record the same layouts under several different hidden draws, so the layout no longer predicts the physics and only the context can.",
+  "numbers": [
+   {
+    "label": "Near-contact loss, held-out (start 8.46)",
+    "value": "A 9.26 / B 9.92"
+   },
+   {
+    "label": "Catches (start 0.644)",
+    "value": "A 0.585 / B 0.575"
+   },
+   {
+    "label": "Training scenes: near-contact loss",
+    "value": "17.9 vs start 25.9"
+   },
+   {
+    "label": "Codes -> hidden values",
+    "value": "R^2 ~ 0"
+   }
+  ],
+  "media": [],
+  "task": "gso",
+  "related": [
+   "imagine-own30"
+  ],
+  "source": "protocol: state_filter_v2.wm_gso.in_context_wm_v3 (arm A / arm B results, no-op fix); eval/wm_icwm3.py, eval/wm_icwm3g.py; results/program_b/wm_gso/icwm3g/evalA.json, evalB.json, evalA_train20.json"
+ },
+ {
+  "id": "imagine-own32",
+  "branch": "imagine",
+  "group": "WM adaptation",
+  "title": "Plain-model control: training with a context branch helps",
+  "status": "info",
+  "date": "2026-12-03",
+  "summary": "The same 1,000-scene model trained with NO context branch protects less inside the filter (R 0.53) than v1 trained with one and then run with it switched off (0.64). The data gives most of the gain over v3 (0.30), but training with the branch adds the rest.",
+  "question": "v1 with its context zeroed beat v1 with context (0.64 vs 0.575). Is the 0.64 just v1's bigger training set, or did training with a context branch shape the shared model even though the branch is off at test time?",
+  "setup": [
+   "Same data stream as v1 (1,000 generated scenes x 20 episodes, identical batches and steps, 279,932), context branch removed (codes forced to zero, injection frozen).",
+   "Inside C10g on the 9 site layouts, 100 episodes each, same seeds as the context-off run; R = share of the simulator copies' protection kept; paired sign test on discordant episodes.",
+   "Registered rule: plain worse with p < 0.05 means the branch helped the body during training."
+  ],
+  "result": "Pooled R: plain 0.534 (308 failures of 900), context-off v1 0.641 (259), v1 with context 0.575, site-specialised v3 0.59, v3 0.30. Plain vs context-off: 68 fixes, 117 adds, p 0.0004. Plain vs v3: 187 fixes, 80 adds (p < 1e-9). Biggest drop on t3 (0.20 vs 0.64).",
+  "learned": "Of v3 -> 0.64, the larger training set gives 0.30 -> 0.53 and training with a context branch gives 0.53 -> 0.64, even though the branch is unused at test time. Hypothesis (untested): in training the branch soaks up scene-specific quirks (the v3 test shows such a branch memorises scenes), so the shared model learns more general physics. One seed per arm.",
+  "numbers": [
+   {
+    "label": "Pooled R plain / context-off v1",
+    "value": "0.53 / 0.64"
+   },
+   {
+    "label": "Sign test",
+    "value": "68 fixes vs 117 adds, p 0.0004"
+   },
+   {
+    "label": "v3 (reference)",
+    "value": "0.30"
+   }
+  ],
+  "media": [],
+  "task": "gso",
+  "related": [
+   "imagine-own31",
+   "imagine-own30"
+  ],
+  "source": "protocol: state_filter_v2.wm_gso.in_context_wm 'plain-model control' result; eval/wm_icwm_plain.py; results/program_b/wm_gso/icwm_plain/plain_test.json"
+ },
+ {
+  "id": "imagine-own33",
+  "branch": "imagine",
+  "group": "WM adaptation",
+  "title": "In-context v4: several hidden draws per layout (parked)",
+  "status": "failed",
+  "date": "2026-12-03",
+  "summary": "Recording each layout under 4 hidden physics draws removed the scene memorisation, but the context still carries no physics: another draw's context works as well as the right one, and catches drop vs the model without context. In-context physics inference is parked.",
+  "question": "v3's context path memorised scenes because each layout had one hidden draw. If the same layout appears under several draws, does the context finally have to carry this draw's centre of mass / mass / friction?",
+  "setup": [
+   "100 box / cylinder layouts x 4 hidden draws (centre of mass, mass, friction), same 20 episode seeds per draw, so draws differ only in hidden physics (a first launch was stopped: alias names had changed every name-keyed random stream).",
+   "Same model as the no-op fix: frozen 1,000-scene start, bias-free context path (empty context = start exactly), 20,000 steps, task-episode context.",
+   "Held out: 10 unseen layouts x 4 draws; the comparison context is the same layout under another draw."
+  ],
+  "result": "Start: near-contact loss 31.2, catches 0.601, false alarms 0.189. Matched context: 28.0 / 0.545 / 0.215. Same layout, other draw: 27.6 / 0.545 / 0.213. Codes predict none of the hidden values (R^2 ~ 0).",
+  "learned": "The memorisation is gone, but what the context adds is about the layout, not its physics, and it costs catches. Four tries at in-context physics inference (v1, Stage B, v3, v4) gave no gain inside the filter; the line is parked and effort moves to the general model (more scenes, real shape).",
+  "numbers": [
+   {
+    "label": "Near-contact loss: start / matched / other draw",
+    "value": "31.2 / 28.0 / 27.6"
+   },
+   {
+    "label": "Catches: start / matched",
+    "value": "0.60 / 0.55"
+   },
+   {
+    "label": "Codes -> hidden values",
+    "value": "R^2 ~ 0"
+   }
+  ],
+  "media": [],
+  "task": "gso",
+  "related": [
+   "imagine-own31"
+  ],
+  "source": "protocol: state_filter_v2.wm_gso.in_context_wm_v3 'several draws per layout' result; eval/icwm_scenes_rand4.py; results/program_b/wm_gso/icwm4/evalA.json"
+ },
+ {
+  "id": "imagine-own34",
+  "branch": "imagine",
+  "group": "WM generalisation",
+  "title": "Shape check: the box summary hides scanned objects' shape",
+  "status": "info",
+  "date": "2026-12-03",
+  "summary": "The 0.64 model catches 0.68 of failures on boxes and cylinders but 0.44 on scanned objects, and rarely alarms on them: it treats them like their bounding boxes, which tip 11-54% less easily than the real objects.",
+  "question": "The scanned-object layouts stay at R 0.09-0.16 under every model. Is that because the 12-number box summary cannot describe their real shape?",
+  "setup": [
+   "Per object on the 9 site layouts: fill (volume / box volume), base (support-footprint area / box footprint), tip ratio (real tipping distance / the box summary's).",
+   "Per-object catch rate of the 0.64 model (v1 context-zeroed) on the held windows: predicts THAT object's new failure when it truly happens."
+  ],
+  "result": "Boxes / cylinders: tip ratio 0.99-1.0; caught 438 of 647 failures (0.68), 8.5 false alarms per 1,000 windows on neighbours. Scanned objects: tip ratio 0.46-0.89, fill down to 0.09; caught 194 of 438 (0.44), 2.3 false alarms on neighbours. 500 of the 1,000 training scenes already had scanned objects.",
+  "learned": "A representation limit rather than missing data: two objects with the same box look identical to the model. Next: describe objects by surface points (four arms running: points only, points + physics numbers, box control, shuffled points). Caveat: object type is confounded with layout.",
+  "numbers": [
+   {
+    "label": "Catches: boxes-cylinders / scanned",
+    "value": "0.68 / 0.44"
+   },
+   {
+    "label": "Tip ratio scanned objects",
+    "value": "0.46-0.89"
+   }
+  ],
+  "media": [],
+  "task": "gso",
+  "related": [
+   "imagine-own32"
+  ],
+  "source": "protocol: state_filter_v2.wm_gso.in_context_wm 'shape check'; results/program_b/wm_gso/shapecheck/objfit_ctx0.json"
+ },
+ {
+  "id": "imagine-own35",
+  "branch": "imagine",
+  "group": "WM generalisation",
+  "title": "Surface points per object: not used as shape",
+  "status": "failed",
+  "date": "2026-12-04",
+  "summary": "128 convex-hull surface points per object, pooled into one code and added to the 0.64 model, do not fix scanned objects. A random other object's points do as well on scanned objects as the true ones.",
+  "question": "The shape check showed the box summary hides scanned objects' real footprint. If each object is described by points on its real collision surface, does the model catch their topples?",
+  "setup": [
+   "128 points per object, area-weighted on the collision surface (meshes: their convex hull, which MuJoCo collides), body frame; shared per-point MLP, max-pool, zero-initialised layer added to the object token.",
+   "Fine-tuned 20,000 steps from the 0.64 model on v1's 1,000 scenes. Arms: points only (all 12 box numbers hidden), points + mass / friction / centre of mass, box control (no points, same fine-tuning), shuffled points (another object's).",
+   "Readout: per-object catch rate on the 9 site layouts, scanned vs box / cylinder objects. Bar: scanned >= 0.56 without losing primitives, and shuffled clearly worse."
+  ],
+  "result": "Catches primitive / scanned: untrained start 0.68 / 0.44; box control 0.64 / 0.39; points only 0.58 / 0.41; points + physics 0.62 / 0.37; shuffled points 0.52 / 0.48.",
+  "learned": "The pooled point code is not read as shape: the arms only trade box-object catches against scanned-object catches, and a wrong shape helps scanned objects most. Toppling depends on where objects touch, which one whole-object code averages away; the published simulators that handle scanned shapes compute features at the contact and train with shape from the start. Also, fine-tuning the finished model lowers its catches on its own.",
+  "numbers": [
+   {
+    "label": "Scanned catches: control / points / shuffled",
+    "value": "0.39 / 0.41 / 0.48"
+   },
+   {
+    "label": "Box-object catches: control / points",
+    "value": "0.64 / 0.58"
+   },
+   {
+    "label": "Bar",
+    "value": "fail"
+   }
+  ],
+  "media": [],
+  "task": "gso",
+  "related": [
+   "imagine-own34"
+  ],
+  "source": "protocol: state_filter_v2.wm_gso.surface_points; eval/wm_points.py; results/program_b/wm_gso/points_wm/fit_*.json; reports/Surface point shape world models.md"
+ },
+ {
+  "id": "imagine-own36",
+  "branch": "imagine",
+  "group": "WM generalisation",
+  "title": "Contact features from the real shape: no gain on scanned objects",
+  "status": "failed",
+  "date": "2026-12-04",
+  "summary": "Keeping the box summary and adding, every step, 21 numbers per object computed from its posed hull points (support margins, contact distances, where it is touched) leaves scanned-object catches at 0.39, the same as the box control.",
+  "question": "Pooled point codes were not read as shape, and the published shape-aware simulators compute features where objects touch. If the model is handed contact-local geometry from the real shape, does it catch scanned objects' topples?",
+  "setup": [
+   "Each 0.1 s step, every object's 128 convex-hull points are placed at its current predicted pose. 21 numbers per object: how far the centre of mass sits inside the real support footprint in 8 directions, centre-of-mass height, height above the table; nearest neighbour's closest distance, direction, touched height and a soft count; the same for 9 gripper points.",
+   "Added through a zero-initialised layer to the object token of the 0.64 model, box summary kept; fine-tuned 20,000 steps on v1's 1,000 scenes; compared with the box control fine-tuned the same way.",
+   "Readout: per-object catch rate on the 9 site layouts. Bar: scanned >= 0.56 (weaker signal >= 0.48) with boxes >= 0.61 and false alarms within control + 3 per 1,000 windows; a shuffled-points control to confirm any gain."
+  ],
+  "result": "Catches boxes / scanned: contact features 0.63 / 0.39, box control 0.64 / 0.39; false alarms 10.9 / 6.4 vs 10.9 / 5.6 per 1,000 windows. Same model with the features zeroed at test time: 0.61 / 0.37. Shuffled control stopped (no gain to check).",
+  "learned": "The model uses the contact features a little but they do not move scanned objects. Five shape inputs (box-point graph, pooled points, points + physics, shuffled points, contact features) now all leave scanned catches at 0.37-0.41, so the static shape description is probably not the missing piece. Not yet separated: misses arising from contact dynamics during the push, 20k fine-tuning steps being too few to re-learn from new inputs, or too few scanned-object failures in training.",
+  "numbers": [
+   {
+    "label": "Scanned catches: control / contact / zeroed",
+    "value": "0.39 / 0.39 / 0.37"
+   },
+   {
+    "label": "Box-object catches: control / contact",
+    "value": "0.64 / 0.63"
+   },
+   {
+    "label": "Bar",
+    "value": "fail"
+   }
+  ],
+  "media": [],
+  "task": "gso",
+  "related": [
+   "imagine-own35"
+  ],
+  "source": "protocol: state_filter_v2.wm_gso.contact_features; eval/wm_points.py; results/program_b/wm_gso/points_wm/fit_contact.json, fit_contact_zeroed.json"
+ },
+ {
+  "id": "imagine-own37",
+  "branch": "imagine",
+  "group": "WM generalisation",
+  "title": "Data scaling curve: boxes saturate at 500 scenes, scanned objects still gain",
+  "status": "info",
+  "date": "2026-12-04",
+  "summary": "Training the 0.64 recipe on 250, 500 and 1,000 generated scenes for equal steps: box and cylinder layouts stop improving at 500 scenes; scanned-object layouts keep gaining slowly (0.45, 0.50, 0.53).",
+  "question": "Does the general world model keep improving with more generated scenes, and do the scanned-object layouts improve with data or stay flat (which would point at the representation)?",
+  "setup": [
+   "v1 recipe (context branch in training, run with it off), first n/2 box / cylinder and n/2 scanned-object scenes of v1's 1,000; n = 250, 500, and v1 itself for 1,000; 279,932 steps each, same seed.",
+   "Offline fits on the 9 site layouts' held windows at 70k, 140k, 210k and 280k steps. Registered reading: scanned layouts +0.05 from 500 to 1,000 = data helps; within 0.03 = representation limit."
+  ],
+  "result": "Catches / false alarms at 280k: 250 scenes 0.605 / 0.205; 500 0.652 / 0.190; 1,000 0.659 / 0.226. Scanned layouts 0.454 / 0.498 / 0.532 (k16 0.42 / 0.62 / 0.71; k03 0.30 / 0.29 / 0.29); box / cylinder layouts 0.725 / 0.775 / 0.760.",
+  "learned": "Box and cylinder layouts are saturated by 500 scenes. Scanned layouts still rise with data, +0.034 from 500 to 1,000, between the registered 'helps' and 'flat' readings; most of it is one layout (k16), and the short-object layout k03 does not move. Together with five shape inputs that did not help, the scanned gap looks more like slow learning from data than a missing shape description, but one seed per size.",
+  "numbers": [
+   {
+    "label": "Catches 250 / 500 / 1,000 scenes",
+    "value": "0.61 / 0.65 / 0.66"
+   },
+   {
+    "label": "Scanned layouts",
+    "value": "0.45 / 0.50 / 0.53"
+   },
+   {
+    "label": "Box / cylinder layouts",
+    "value": "0.73 / 0.78 / 0.76"
+   }
+  ],
+  "media": [],
+  "task": "gso",
+  "related": [
+   "imagine-own36",
+   "imagine-own35"
+  ],
+  "source": "protocol: state_filter_v2.wm_gso.in_context_wm 'data scaling curve'; eval/wm_icwm_scale.py; results/program_b/wm_gso/icwm_scale/fits.txt, fits_v1.txt"
+ }
+]

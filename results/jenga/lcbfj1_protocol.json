@@ -15,5 +15,12 @@
  },
  "reported": "counts and paired differences: fxnf - o90nf, o90nf - ours90 (fallback effect), fxnf - fx (via HZN1's J_fxnf / fxnf_vs_fx), lcbfnf - ours90, with discordant-outcome breakdowns. Knock-down, descriptive (no hypothesis): z_o90nf (ours90 settings of stage 3 + LSF_NO_FALLBACK=1) and lcbfnf (lcbf + LSF_NO_FALLBACK=1, gamma 0.605) on episodes 45000-45199, tags _knock5_zo90nf / _knock5_lcbfnf. Note: stage 5's lcbf used gamma 0.597 (the 0.6 grid); 0.605 with the wide grid.",
  "order": "scripts/run_lcbfj1.sh waits for HZN1's irr16 analysis in the running chain (scripts/run_knock5_hzn1.sh), stops that chain while it only waits for values, then runs: knock-down z_o90nf, lcbfnf -> Jenga o90nf, fxnf, lcbfnf (2x, then 1x) -> the rest of the stage-5 / HZN1 chain unchanged (z_fx2, then f8 on both tasks). One pool at a time.",
- "files": "results/jenga/hzn1_result.json (H_L1, H_L2), hzn1_analysis.log, results/knock/stage5_result.json, results/jenga/lcbfj1_chain.log; eval/hzn1_analysis.py, eval/knock_analysis.py"
+ "files": "results/jenga/hzn1_result.json (H_L1, H_L2), hzn1_analysis.log, results/knock/stage5_result.json, results/jenga/lcbfj1_chain.log; eval/hzn1_analysis.py, eval/knock_analysis.py",
+ "policy_alone_2026-11-24": {
+  "registered": "2026-11-24, before any of these episodes",
+  "request": "user: 'sure queue it' (policy-alone arm for the RSS Jenga paragraph)",
+  "arm": "diffusion policy alone (policy_rollout.py paired record: no hook) on the same 600 episodes 27400-27999, same seeds / settle / 120 chunks / HARD_OFF, 2x then 1x noise; tags paired_record_pa_2x / _pa_1x",
+  "report": "topples / v4 success / time-outs vs fxnf, o90nf and lcbfnf, McNemar on topples; no pass bar (descriptive, fills the gap)",
+  "runner": "scripts/run_jenga_policy_alone.sh, after the local C10g replication chain exits"
+ }
 }

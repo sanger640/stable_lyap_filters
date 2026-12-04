@@ -1,0 +1,590 @@
+[
+ {
+  "key": "jenga",
+  "name": "Jenga-style block extraction",
+  "one_liner": "Pick the middle of three upright blocks without toppling its neighbours; the project's first and longest-running task.",
+  "status": "closed",
+  "image": "jenga_edits",
+  "videos": [],
+  "scene": "A simulated Franka Panda (MuJoCo) faces three upright blocks: the red middle one must be extracted and the two neighbours must stay standing, a small instance of picking from a stack. The scene is seen from one fixed camera, and every test uses fresh episode seeds never used for any choice.",
+  "robot_and_policy": "A diffusion policy commits to 8-step action chunks of hand targets and gripper commands; the filter treats it as a black box. All uncertainty is the robot's own: perception error of the block poses (2.5 mm) and execution error (about 3 mm). The stress setting doubles the execution noise, which gives about 20% topples (117 of 600 for the policy alone in the confirmation run).",
+  "failure": "A toppled neighbour is the irreversible failure. A success needs no neighbour ever toppled and the red block extracted (lifted or pulled toward the arm by 2 cm or more) without being knocked over first.",
+  "protocol": "Pre-registered paired tests on 600 fresh episodes per arm, at doubled and at normal execution noise, with topples verified by replaying saved states. Reported as topples and task successes per 600 with paired McNemar tests.",
+  "headline": [
+   {
+    "label": "Topples, latent filter at the 90% barrier (confirmation run)",
+    "policy": "117",
+    "filter": "50",
+    "note": "per 600, doubled noise"
+   },
+   {
+    "label": "Task successes, same run",
+    "policy": "436",
+    "filter": "468",
+    "note": "per 600, doubled noise"
+   },
+   {
+    "label": "Topples, irreversible fragility value learned without failure labels",
+    "policy": "110",
+    "filter": "25",
+    "note": "per 600, doubled noise; a labelled value in the same filter: 73"
+   },
+   {
+    "label": "Topples at normal noise, same comparison",
+    "policy": "10",
+    "filter": "7-10",
+    "note": "per 600; every arm ties"
+   }
+  ],
+  "story": "Jenga began as a check that outcomes split into clean groups (they do, once the arm is factored out), then hosted the fork monitor and the first safety filters on a learned image world model. Gradient edits of the policy's move under a latent barrier condition, with a value learned without failure labels, beat the published latent safety filter and labelled baselines, and the 90% barrier was confirmed on fresh episodes (117 → 50 topples). Under doubled noise the gain is large; at the robot's normal noise every arm ties. Jenga is now the paper's preliminary evidence in a learned latent and the template for the Stage 2 latent filter, while the main results moved to pick-and-place.",
+  "dates": "2026-09-10 - 2026-11-26"
+ },
+ {
+  "key": "knockdown",
+  "name": "Knock-down",
+  "one_liner": "Push the red middle block over on purpose without toppling a neighbour: a task whose goal is an irreversible change.",
+  "status": "closed",
+  "image": null,
+  "videos": [],
+  "scene": "Jenga's scene, robot, fixed camera, blocks and noise model, with the opposite goal for the red middle block. The push depth was set to 50 mm by a registered rule (24 of 40 successes at doubled noise).",
+  "robot_and_policy": "A scripted expert uses the closed gripper as a horizontal pusher about 1.5 cm wide, sending 16 absolute hand targets per decision, executing the first 8 and re-planning every chunk. It perceives the red block with a per-episode offset plus per-decision jitter.",
+  "failure": "Success = the red block knocked over with no neighbour toppled; a toppled neighbour is the unintended irreversible failure. The red topple is certain in every noisy future (190 of 190 chunks), while neighbour topples are noise-decided (57 of 262 chunks are forks).",
+  "protocol": "Pre-registered paired tests on the same 200 episodes at doubled execution noise, with Jenga-trained values used zero-shot and a knock-down world model fine-tuned without failure labels. Reported: successes, red-block knock-downs and neighbour topples per 200.",
+  "headline": [
+   {
+    "label": "Successes, irreversible fragility value (second training seed)",
+    "policy": "139",
+    "filter": "178",
+    "note": "per 200, doubled noise"
+   },
+   {
+    "label": "Neighbour topples, same",
+    "policy": "61",
+    "filter": "0",
+    "note": "per 200"
+   },
+   {
+    "label": "Successes, irreversible fragility value (first seed)",
+    "policy": "139",
+    "filter": "162",
+    "note": "per 200; 4 topples"
+   },
+   {
+    "label": "Successes, published labelled filter (UNISafe with red-fall labels)",
+    "policy": "139",
+    "filter": "37",
+    "note": "per 200; it refuses the push"
+   }
+  ],
+  "story": "Jenga values used zero-shot first blocked the whole approach, until it turned out the Jenga world model had been used by mistake. With the knock-down world model the undo-test value removed 60 of 61 topples but refused 59 pushes. The irreversible fragility value, which ignores damage that is certain in every future, let the intended push through (162 successes, 4 topples) and replicated with a second seed (178, 0). Knock-down also showed that a labelled value inside our filter can succeed by constant nudging, so this task does not test whether a value discriminates.",
+  "dates": "2026-11-04 - 2026-11-08"
+ },
+ {
+  "key": "pour",
+  "name": "Pouring",
+  "one_liner": "Pour 24 balls from a held cup into a small bowl without spilling; closed when the monitor could not see spills.",
+  "status": "closed",
+  "image": null,
+  "videos": [],
+  "scene": "Jenga's robot holds an open cup of 24 small balls, rigidly attached to the hand, and pours into a square 6 cm bowl at a random pose. Variants tried for the camera check: a side camera, 8 big balls, and a light glass that tips.",
+  "robot_and_policy": "A scripted expert with 1.8 mm perception error carries and tilts the cup. Action = hand position [x, y, z] plus a cup tilt command, every 0.1 s; the gripper stays closed on the cup's rim.",
+  "failure": "A spill: 2 or more new balls land outside the bowl, where they cannot be put back.",
+  "protocol": "Pre-registered stages; the closed-loop test used 600 paired episodes at doubled execution noise, then 600 at normal noise. Reported: spills and successes per 600.",
+  "headline": [
+   {
+    "label": "Spills, irreversible fragility filter",
+    "policy": "79",
+    "filter": "82",
+    "note": "per 600, doubled noise"
+   },
+   {
+    "label": "Spills, plain irreversibility filter",
+    "policy": "79",
+    "filter": "71",
+    "note": "per 600, not significant"
+   },
+   {
+    "label": "Spills at normal noise, irreversible fragility filter",
+    "policy": "27",
+    "filter": "29",
+    "note": "per 600"
+   }
+  ],
+  "story": "Spills are rare, noise-decided branches like Jenga topples (7.2% of chunks fork), so pouring passed its first check. But a spill is a few small balls landing under the arm, and the camera representation could not see it (AUROC about 0.5), even with a side camera or bigger balls. In closed loop no filter cut spills, because the undo test only reacts once balls are already out; adding cup tilt to the edit did not help. Pouring was closed and edge pushing took its place.",
+  "dates": "2026-11-08 - 2026-11-10"
+ },
+ {
+  "key": "edge",
+  "name": "Edge push",
+  "one_liner": "Push a box to the table edge so it overhangs for a grasp, without pushing it off.",
+  "status": "closed",
+  "image": null,
+  "videos": [],
+  "scene": "Jenga's table with one box (12 x 8 x 5 cm, 150 g) instead of the three blocks. The expert pushes it toward the far edge (x = 0.70 m) and stops a 15 mm margin short.",
+  "robot_and_policy": "Same robot, controller and pusher as knock-down (gripper closed, fingertips about 1 cm ahead), 0.1 s per action. A scripted expert pushes along the table, then backs off; 1.8 mm perception error and doubled execution noise decide each push.",
+  "failure": "The box tipping off the table edge (irreversible). Success = the box rests on the table overhanging by 2 cm or more.",
+  "protocol": "Pre-registered paired tests: 600 fresh episodes at doubled noise, then 600 and 1200 at normal noise. Reported: falls and successes, paired McNemar.",
+  "headline": [
+   {
+    "label": "Falls, irreversible fragility filter",
+    "policy": "74",
+    "filter": "69",
+    "note": "per 600, doubled noise; not significant"
+   },
+   {
+    "label": "Falls, plain irreversibility filter",
+    "policy": "74",
+    "filter": "56",
+    "note": "per 600, one-sided p 0.009 (reported)"
+   },
+   {
+    "label": "Falls at normal noise, plain irreversibility filter",
+    "policy": "9",
+    "filter": "2",
+    "note": "per 600; did not replicate (9 vs 5 of 1200, p 0.21)"
+   }
+  ],
+  "story": "The camera sees edge forks well (split test on real futures AUROC 0.96), and a world model passed its gate once scored at the label's horizon. In closed loop both filters edited almost every episode and mostly reshuffled which episodes fell. An emergency stop, filters trained at normal noise, and adding the move's own undo margin did not help; the values turned negative only once the box was already unrecoverable. Plain irreversibility prevented every expert fall at normal noise but added its own, and the effect did not replicate at p < 0.05.",
+  "dates": "2026-11-08 - 2026-11-11"
+ },
+ {
+  "key": "pnp_ae",
+  "name": "Pick-and-place layouts A-E",
+  "one_liner": "Place an object among fragile neighbours in five hand-designed layouts; the main development and test bed.",
+  "status": "active",
+  "image": "layouts_ae",
+  "videos": [
+   "headline_A_E_E_140000",
+   "headline_A_E_D_140001",
+   "headline_A_E_B_140021",
+   "rss_c10g_Critic_only_vs_full_filter_E_140014"
+  ],
+  "scene": "A Franka Panda picks one red object and places it upright at a target among free-standing wooden neighbours. A: box (25 x 22 x 40 mm) into a gap between two blocks; B: tall thin block (20 x 20 x 75 mm) beside a tall neighbour; C: cylinder (22 mm wide, 50 mm tall) into a corner; D: box near the far table edge with a neighbour between it and the edge; E: flat block (40 x 22 x 24 mm) into a slot among three neighbours. Every episode draws a random 0-25 mm extra gap per neighbour, poses and noise.",
+  "robot_and_policy": "Policies send Cartesian hand targets and a gripper command every 0.1 s, in chunks of 8 re-planned every 0.8 s, with a fixed hand orientation. The scripted expert (approach, grasp, lift, carry, lower, release, retreat) re-plans from noisy perception; a behaviour-cloned MLP trained on 2900 expert demos is the learned policy the filter never saw.",
+  "failure": "Irreversible damage: a neighbour topples (tilt >= 45 deg) or leaves its support, or the picked object leaves the table or ends tipped over (>= 45 deg). Slides, spins, in-grasp slip and a stopped roll are not failures; the rule is hand-written once and is the same for every pick-and-place scene.",
+  "protocol": "Development on 1000 episodes (200 per layout, seeds 140000+); headline numbers on never-used seeds 180000-180199. Policy alone vs filter on identical seeds, paired McNemar; failures and successes per 1000.",
+  "headline": [
+   {
+    "label": "Failures, scripted policy",
+    "policy": "254",
+    "filter": "39",
+    "note": "per 1000, never-used seeds"
+   },
+   {
+    "label": "Successes, scripted policy",
+    "policy": "976",
+    "filter": "990",
+    "note": "per 1000"
+   },
+   {
+    "label": "Failures, learned (behaviour-cloned) policy",
+    "policy": "171",
+    "filter": "20",
+    "note": "per 1000, never-used seeds"
+   }
+  ],
+  "story": "The five layouts passed their first checks (11-26% neighbour knock-overs, 8-14% of decisions noise forks, mostly while lowering). Early camera-based filters barely beat the policy, until random gaps made risk visible and the filter moved to privileged state: a critic flags moves, imagined noisy simulator copies decide, and a trust-region search edits. That chain cut failures 268 → 32 on 1000 episodes (seeds 140000-140199, fresh at the time, later used for development); a critic trained only on task-free play on other layouts later reached 39 per 1000 on never-used seeds and protected an unseen learned policy just as well. Layouts E (tight slot) and D (table edge) were the hardest throughout.",
+  "dates": "2026-11-11 - 2026-11-28",
+  "videos_note": "Examples recorded on development seeds (140000+). Left: policy alone. Right: with the filter."
+ },
+ {
+  "key": "clutter",
+  "name": "Clutter layouts",
+  "one_liner": "Five dense test layouts (t0-t4) with 5-7 neighbours of mixed shapes around the target spot.",
+  "status": "active",
+  "image": "layouts_clutter",
+  "videos": [
+   "headline_Clutter_t3_140000",
+   "rss_c10g_Imagined_objects_20_shorter_t3_140000"
+  ],
+  "scene": "Generated test layouts: a box or cylinder is placed among 5-7 neighbours, each a box (turned up to 30 deg) or a cylinder, at random angles around the target spot with 0-60 mm extra clearance plus a random 0-25 mm per episode. The hand's approach side is kept clear and the whole scene is shifted up to 4 cm, as if the robot base had moved. Each layout passed the fair-test gate (policy alone >= 70% success on 50 episodes).",
+  "robot_and_policy": "Same robot and command format as layouts A-E. Scripted expert and the behaviour-cloned policy; the filter's critic was trained on 10 other generated layouts and never saw these.",
+  "failure": "Irreversible damage: a neighbour topples (tilt >= 45 deg) or leaves its support, or the picked object leaves the table or ends tipped over (>= 45 deg). Slides, spins, in-grasp slip and a stopped roll are not failures; the rule is hand-written once and is the same for every pick-and-place scene.",
+  "protocol": "1000 episodes per arm (200 per layout); development seeds 140000+, headline on never-used seeds 180000-180199; paired McNemar.",
+  "headline": [
+   {
+    "label": "Failures, scripted policy",
+    "policy": "261",
+    "filter": "85",
+    "note": "per 1000, never-used seeds"
+   },
+   {
+    "label": "Successes, scripted policy",
+    "policy": "951",
+    "filter": "968",
+    "note": "per 1000"
+   },
+   {
+    "label": "Failures, learned policy",
+    "policy": "247",
+    "filter": "61",
+    "note": "per 1000, never-used seeds"
+   }
+  ],
+  "story": "The clutter test set was generated with the layout-scaling sweep, where critics trained on 30 or 100 layouts at first did worse than on 10 because they called many states lost and skipped them; without that skip clutter results tie across 10, 30 and 100 layouts. Layout t3 is the hardest clutter layout in every later test (for example 25 of the 44 failures left in the wrist test). A clutter video shows why optimistic imagined geometry hurts: with neighbours imagined 20% shorter the move looks clear and a neighbour topples. In the paper's Table 1, A-E and clutter are pooled into one row (258 → 62 scripted, 209 → 41 learned).",
+  "dates": "2026-11-18 - 2026-11-29",
+  "videos_note": "Examples recorded on development seeds (140000+). Left: policy alone. Right: with the filter."
+ },
+ {
+  "key": "heldout",
+  "name": "Held-out generated layouts",
+  "one_liner": "50 new clutter layouts from the generator, never seen by any critic, used to pick the headline critic.",
+  "status": "active",
+  "image": "layouts_gen",
+  "videos": [
+   "headline_Held_out_layouts_h05_140000"
+  ],
+  "scene": "50 layouts drawn from the same generator as the training layouts (1-7 neighbours; the picked object a box in 70% of layouts, else a cylinder), with a new random seed and the hand's approach side clear. Each passed the fair-test gate (policy alone >= 70% success on 50 episodes).",
+  "robot_and_policy": "Scripted expert, same command format as A-E. Filter arms: the headline filter (critic trained on 10 play layouts) and a 100-layout critic at two training lengths.",
+  "failure": "Irreversible damage: a neighbour topples (tilt >= 45 deg) or leaves its support, or the picked object leaves the table or ends tipped over (>= 45 deg). Slides, spins, in-grasp slip and a stopped roll are not failures; the rule is hand-written once and is the same for every pick-and-place scene.",
+  "protocol": "20 development seeds per layout = 1000 paired episodes per arm, with a selection rule registered in advance: fewest failures at paired p < 0.05, losing no more than 1 pt of successes.",
+  "headline": [
+   {
+    "label": "Failures, headline filter",
+    "policy": "198",
+    "filter": "58",
+    "note": "per 1000, development seeds"
+   },
+   {
+    "label": "Successes, headline filter",
+    "policy": "935",
+    "filter": "955",
+    "note": "per 1000"
+   },
+   {
+    "label": "Failures, 100-layout critic at 100k updates",
+    "policy": "198",
+    "filter": "43",
+    "note": "vs headline p 0.036, not robust to a two-comparison correction"
+   }
+  ],
+  "story": "Run on 2026-11-23 to decide between the 10-layout and the 100-layout critic. The 100-layout critic's 100k checkpoint won by the letter of the rule, but with two arms tested a Bonferroni correction would not pass and the two tie on A-E, so the 10-layout critic stayed the headline. On new layouts the 10-layout critic flags only 16% of checks, so fewer moves reach imagination; the extra checks of the bigger critic mostly fix object tips and off-table events.",
+  "dates": "2026-11-23 - 2026-11-23"
+ },
+ {
+  "key": "jars",
+  "name": "Scanned jars and bottles",
+  "one_liner": "Place real scanned household containers among other containers: geometry the critic never trained on.",
+  "status": "active",
+  "image": "layouts_jars",
+  "videos": [
+   "jars_Jars_and_bottles_j05_140015"
+  ],
+  "scene": "Nine scanned containers from Google Scanned Objects: 5 supplement or pill jars and a coffee jar, a sauce bottle with a neck and 2 tall tapered lotion bottles, scaled x0.8 (jars 4-6 cm wide and 8-10 cm tall, bottles about 15-16 cm), 50 g each. The robot picks one container and places it among 4-7 others; 20 gated layouts.",
+  "robot_and_policy": "Scripted expert, grasp at 40% of the height, gripper opened to 2 x 40 mm for these scenes. The critic sees each container as its bounding cylinder; the 8 imagined copies use the true scanned shapes (about 32 convex pieces each).",
+  "failure": "Irreversible damage: a neighbour topples (tilt >= 45 deg) or leaves its support, or the picked object leaves the table or ends tipped over (>= 45 deg). Slides, spins, in-grasp slip and a stopped roll are not failures; the rule is hand-written once and is the same for every pick-and-place scene.",
+  "protocol": "20 layouts x 50 development seeds = 1000 paired episodes per arm.",
+  "headline": [
+   {
+    "label": "Failures, headline filter",
+    "policy": "250",
+    "filter": "68",
+    "note": "per 1000, development seeds"
+   },
+   {
+    "label": "Successes, headline filter",
+    "policy": "879",
+    "filter": "918",
+    "note": "per 1000, development seeds"
+   },
+   {
+    "label": "Failures, 100-layout critic",
+    "policy": "250",
+    "filter": "60",
+    "note": "ties the headline (p 0.30)"
+   }
+  ],
+  "story": "Built on 2026-11-23 to see whether the 100-layout critic generalises better to new shapes. Both critics cut failures by about three quarters and tie, so the number of training layouts did not matter here. The critic flags about half of all checks in these scenes, so imagination with the true meshes does most of the work; most remaining failures were edited, but no edit cleared all 8 copies. The paper's planned real-robot study uses this scene type: a Franka Panda placing jars and bottles next to fragile neighbours.",
+  "dates": "2026-11-23 - 2026-11-23"
+ },
+ {
+  "key": "shelf",
+  "name": "Shelf restocking",
+  "one_liner": "Move a scanned grocery jar from a pick pad onto a stocked shelf board with free edges, zero retraining.",
+  "status": "stress test",
+  "image": "scene_shelf",
+  "videos": [
+   "shelf_Shelf_restocking_s10_190000",
+   "shelf_Shelf_restocking_s02_190000",
+   "shelf_Shelf_restocking_s10_140000",
+   "shelf_Shelf_restocking_s15_190002"
+  ],
+  "scene": "A real-size scanned supplement jar or box (9 pickable items, at most 12 cm tall and 7 cm long) goes from a pick pad onto a separate shelf board stocked with 2-8 scanned items: tall boxes and bottles, mugs, a coffee bag. Pad and board are at table height with a 3 cm gap, and the board's edges are free, so a pushed item falls. Fill levels: light 2-3 neighbours (gaps 1-6 cm), medium 4-5 (0.6-4 cm), full 6-8 (0.4-2 cm); 23 gated layouts.",
+  "robot_and_policy": "Scripted expert, grasp at 40% of the height, 50 g items; the learned policy was not trained for these objects. The headline filter runs unchanged: the critic sees bounding cylinders and no board edges, while the copies use the true meshes and board.",
+  "failure": "Same rule as all pick-and-place scenes: a neighbour toppled or off its support (2 cm below the board top), or the placed jar tipped or off. Reported per fill level and per kind.",
+  "protocol": "Trial on 2 development seeds per layout, then 33 fresh seeds per layout (190000-190032) = 759 paired episodes. Pass: >= 50% fewer failures, paired p < 0.01, success not lower.",
+  "headline": [
+   {
+    "label": "Failures",
+    "policy": "100",
+    "filter": "18",
+    "note": "of 759 fresh episodes (132 → 24 per 1000 in Table 1)"
+   },
+   {
+    "label": "Successes",
+    "policy": "724",
+    "filter": "736",
+    "note": "of 759"
+   },
+   {
+    "label": "Toppled neighbours",
+    "policy": "72",
+    "filter": "7",
+    "note": "of 759"
+   }
+  ],
+  "story": "The first realistic stress test, asked for on 2026-11-27. The policy's release and retreat knock tall slim neighbours (a 19.5 cm lotion bottle, a 15.7 cm hair-colour box); the copies see this, and one to three small edits keep them standing. The critic flagged every failing episode; in 16 of the 18 misses the copies predicted the failure but no edit inside the trust region cleared it, and the placed jar tipping accounts for 11 of the 18. The filter caused one failure in 759.",
+  "dates": "2026-11-27 - 2026-11-28"
+ },
+ {
+  "key": "tote",
+  "name": "Tote-to-tote picking",
+  "one_liner": "Pick a scanned item from a cluttered tote and place it among items in another tote with 5 cm walls, zero retraining.",
+  "status": "stress test",
+  "image": "layouts_tote",
+  "videos": [
+   "tote_Tote_to_tote_t21_190000",
+   "tote_Tote_to_tote_t06_190001",
+   "tote_Tote_to_tote_t02_190003",
+   "tote_Tote_to_tote_t19_190024"
+  ],
+  "scene": "Two raised totes, each a floor board at table height with four 5 cm walls (1 cm thick) and no table around them, so an item knocked over a wall falls. Scanned items sit in both: 1-3 in the source tote (at most 12 cm tall) and 2-4 in the destination (any scan up to 16 cm long), at light, medium and full fill levels; 27 gated layouts.",
+  "robot_and_policy": "The scripted expert, unchanged except that its place-spot rule uses destination neighbours only; its 9 cm lift clears the walls. The headline filter runs unchanged: the critic sees bounding cylinders and nothing of the walls, while the copies use the true scans and totes.",
+  "failure": "Same rule, in either tote: a neighbour toppled (>= 45 deg), any item leaving a tote, or the picked item tipped or off.",
+  "protocol": "Trial on 2 development seeds per layout, then 33 fresh seeds per layout = 891 paired episodes; exact McNemar; reported per fill level and per kind.",
+  "headline": [
+   {
+    "label": "Failures",
+    "policy": "200",
+    "filter": "56",
+    "note": "of 891 fresh episodes (224 → 63 per 1000 in Table 1)"
+   },
+   {
+    "label": "Successes",
+    "policy": "813",
+    "filter": "830",
+    "note": "of 891"
+   },
+   {
+    "label": "Neighbour topples",
+    "policy": "148",
+    "filter": "35",
+    "note": "of 891"
+   }
+  ],
+  "story": "The rung after shelf restocking, chosen to be harder and more industrial. The full fill level improved most (98 → 20). All 56 remaining failures were flagged by the critic and seen by the copies, but no edit inside the trust region cleared them; the worst layouts hold tall slim bottles and tubes in the destination tote. The filter caused 4 failures in 891.",
+  "dates": "2026-11-27 - 2026-11-28"
+ },
+ {
+  "key": "wrist",
+  "name": "Wrist-rotation stress test",
+  "one_liner": "Layouts A-E and clutter with the object turned up to 45 degrees, so the wrist turns to grasp it and back while carrying.",
+  "status": "stress test",
+  "image": "scene_wrist",
+  "videos": [
+   "yaw_E_210010",
+   "yaw_B_210039",
+   "yaw_D_210095"
+  ],
+  "scene": "Layouts A-E and clutter t0-t4 unchanged, except that the picked object starts turned by a random angle of up to 45 degrees (on top of the usual 5). The target orientation is the slot's, since a turned box cannot fit an 8 mm clearance.",
+  "robot_and_policy": "The scripted expert turns the hand about the vertical to grasp the object along its faces and turns it back while carrying; the turn is a fixed function of the commanded hand position, so the real episode, the copies and every edit turn alike. The filter edits position only and its critic never sees the hand's orientation. The learned policy was not used, since it cannot rotate without retraining.",
+  "failure": "Irreversible damage: a neighbour topples (tilt >= 45 deg) or leaves its support, or the picked object leaves the table or ends tipped over (>= 45 deg). Slides, spins, in-grasp slip and a stopped roll are not failures; the rule is hand-written once and is the same for every pick-and-place scene.",
+  "protocol": "Trial on 2 development seeds, then 100 fresh seeds per layout (210000-210099) = 500 per set per arm, paired. Pass: failures fall with p < 0.01 and successes do not drop.",
+  "headline": [
+   {
+    "label": "Failures, A-E",
+    "policy": "170",
+    "filter": "34",
+    "note": "of 500"
+   },
+   {
+    "label": "Failures, clutter",
+    "policy": "155",
+    "filter": "44",
+    "note": "of 500"
+   },
+   {
+    "label": "Successes, A-E",
+    "policy": "473",
+    "filter": "486",
+    "note": "of 500"
+   }
+  ],
+  "story": "Asked for on 2026-11-28 as the first orientation test. The turning hand sweeps its fingers through a wider footprint, so policy failures grow with the turn (30% → 41% on A-E) while the filter stays at 5-11%. The copies run the true rotation, so the critic's blindness to orientation does not matter. Misses are the usual kind, flagged and seen but not clearable; layouts D and t3 are the worst.",
+  "dates": "2026-11-28 - 2026-11-29"
+ },
+ {
+  "key": "tilt",
+  "name": "Tilt-while-carrying stress test",
+  "one_liner": "On top of the wrist turn, the hand tilts up to 30 degrees while carrying and straightens only in the last 5 cm.",
+  "status": "stress test",
+  "image": "scene_tilt",
+  "videos": [
+   "tilt_C_220019",
+   "tilt_A_220087",
+   "tilt_B_220057"
+  ],
+  "scene": "The wrist-rotation test unchanged, plus a tilt of the hand about a random horizontal axis by up to 30 degrees while the gripper is closed. The tilt pivots between the fingers, so the held object's lower end swings sideways. Final profile: ramps in over the first 5 cm of lift, full through the carry, straightens over the last 5 cm of descent.",
+  "robot_and_policy": "Scripted expert; the tilt follows the commanded height, so copies and edits tilt alike. Filter, critic and failure rule unchanged: position-only edits, and the critic never sees the angle.",
+  "failure": "Same rule; the picked object is judged at rest after release (while carried it tilts at most 30 degrees, under the 45 degree bar).",
+  "protocol": "Three tilt timings checked on 60 policy-alone episodes; the hardest then run on 100 fresh seeds per layout (220000-220099) = 500 per set per arm, plus a wrist-turn-only control on the same seeds.",
+  "headline": [
+   {
+    "label": "Failures, A-E",
+    "policy": "196",
+    "filter": "36",
+    "note": "of 500"
+   },
+   {
+    "label": "Failures, clutter",
+    "policy": "154",
+    "filter": "51",
+    "note": "of 500"
+   },
+   {
+    "label": "Successes, A-E",
+    "policy": "459",
+    "filter": "477",
+    "note": "of 500"
+   }
+  ],
+  "story": "A mid-carry tilt did not make the policy fail more (the hand is high above the neighbours), so the user asked for a tilt held until the descent. Held that long, the tilt adds policy-alone failures on A-E (158 → 196, p 2e-4), mostly toppled neighbours hit by the swinging corners; a 60-episode first look had been too small to show it. The filter's failure rate does not grow with the tilt, because the copies run the real tilt and see the swing. It caused 2 failures per set.",
+  "dates": "2026-11-29 - 2026-11-29"
+ },
+ {
+  "key": "combo",
+  "name": "Turn + tilt on a timer",
+  "one_liner": "Wrist turn and tilt follow elapsed time from the grasp, so the filter's edits cannot slow or undo them.",
+  "status": "stress test",
+  "image": "scene_combo",
+  "videos": [
+   "combo_C_230012",
+   "combo_A_230056",
+   "combo_E_230073"
+  ],
+  "scene": "Same turned object (up to 45 degrees), tilt axis and tilt size (up to 30 degrees) as the tilt test. Before the grasp nothing changes; from the first command that closes the gripper both angles follow a clock: the turn eases back over the planned grasp-to-release time, and the tilt ramps in over the lift and straightens over the planned descent.",
+  "robot_and_policy": "Scripted expert; filter, critic and failure rule unchanged. The clock lives in the simulator state (simulator time plus grasp time in every snapshot), so each imagined copy runs the same clock.",
+  "failure": "Irreversible damage: a neighbour topples (tilt >= 45 deg) or leaves its support, or the picked object leaves the table or ends tipped over (>= 45 deg). Slides, spins, in-grasp slip and a stopped roll are not failures; the rule is hand-written once and is the same for every pick-and-place scene.",
+  "protocol": "100 fresh seeds per layout (230000-230099) = 500 per set per arm, paired; control: policy alone with the position-driven tilt on the same seeds.",
+  "headline": [
+   {
+    "label": "Failures, A-E",
+    "policy": "214",
+    "filter": "31",
+    "note": "of 500"
+   },
+   {
+    "label": "Failures, clutter",
+    "policy": "153",
+    "filter": "40",
+    "note": "of 500"
+   },
+   {
+    "label": "Successes, clutter",
+    "policy": "437",
+    "filter": "477",
+    "note": "of 500"
+   }
+  ],
+  "story": "In the earlier tests an edit that held the hand back also held back the turning, which could flatter the filter. On the clock the policy alone fails no more than with the position-driven tilt (206 → 214 on A-E, p 0.2), and the filter does just as well, causing no failures in 1000 episodes. Every failure was flagged; about half of those left are in layout D (14 of 31) and clutter layout t3 (19 of 40), the hardest layouts as before.",
+  "dates": "2026-11-29 - 2026-11-29"
+ },
+ {
+  "key": "play",
+  "name": "Generic play (critic training data)",
+  "one_liner": "Task-free random place, push and hover moves on 10 generated clutter layouts: the critic's only training data.",
+  "status": "training data",
+  "image": "scenes",
+  "videos": [
+   "pnp_generic_play_v2"
+  ],
+  "scene": "10 generated clutter layouts (1-7 neighbours, box or cylinder objects), none of them a test layout. Each play episode is a short run of random primitives (22 chunks) that stops at its first failure, so training start states come from intact scenes.",
+  "robot_and_policy": "No task policy: a play agent picks random primitives (place 60%, beside a neighbour, near the far edge or at a free spot; push into a neighbour 25%; hover 15%) with the task's execution noise and perception error. A reachability-style critic is trained on these scenes by soft actor-critic in a GPU-parallel simulator, with a safety margin of -1 if any of 8 noisy copies of a transition shows a new failure event.",
+  "failure": "The same hand-written rule as the tests, used only to label play transitions: a new topple, fall from a support, or tipped object in any noisy copy.",
+  "protocol": "Not a test set. A play recipe is judged by the filter it produces on A-E and clutter (1000 fresh episodes each), against critics trained on the task policy's own play.",
+  "headline": [
+   {
+    "label": "A-E failures, critic from play that stops at the first failure",
+    "policy": "268",
+    "filter": "70",
+    "note": "per 1000, seeds 140000+ (later development); critic trained on layouts F-O; task-policy play gave 76"
+   },
+   {
+    "label": "A-E failures, critic from play that does not stop",
+    "policy": "268",
+    "filter": "107",
+    "note": "per 1000, seeds 140000+ (later development); critic trained on layouts F-O"
+   },
+   {
+    "label": "A-E failures, headline filter (critic from play on 10 clutter layouts)",
+    "policy": "254",
+    "filter": "39",
+    "note": "per 1000, never-used seeds"
+   }
+  ],
+  "story": "First the critic was trained from the task policy's own play; generic play removed any need for a task policy. The first version was weaker because about 95% of play episodes knocked something over, so most start states came after a failure; stopping each episode at its first failure fixed that (70 vs 76 failures for task play). Later, starting the critic only from each play episode's first state gave the same filter, so play supplies scenes more than states. The critic only learns failure modes play produces: it misses blocks that fall back and rock over the far edge, which play and the policy rarely do.",
+  "dates": "2026-11-17 - 2026-11-25"
+ },
+ {
+  "key": "gso",
+  "name": "Scanned-object world-model scenes",
+  "one_liner": "Random scenes of scanned household objects with near-miss hand moves, built to train a learned world model.",
+  "status": "training data",
+  "image": "gso_scenes",
+  "videos": [],
+  "scene": "44 scanned objects (10 held out to test generalisation), each scaled to a 2.5-7 cm footprint and at most 12 cm tall, with mass 0.03-0.3 kg and friction 0.5-1.2. Scenes hold 2-8 objects, 80% placed next to one already placed (gaps 0-3 cm), out to the far table edge, and are kept only if everything is at rest and upright after 1 s.",
+  "robot_and_policy": "No task: a waypoint agent places objects, pushes through them or sweeps the cluster. Near an object it records bundles of 6 variants of the next 2 s under the same noise: as planned, 3 edit-like shifts of 2-40 mm (sometimes 40-170 mm), and 2 path shifts.",
+  "failure": "A new topple (>= 45 deg) or an object off the table within the 2 s window; bundles whose variants disagree are all kept, plus a random 25% of the others.",
+  "protocol": "Training data, not a test: 50,016 training windows from 787 scenes. The resulting world model is scored on held-out objects and then inside the headline filter on 60 A-E and 60 clutter episodes.",
+  "headline": [
+   {
+    "label": "Failures inside the filter, A-E (learned world model as imagination)",
+    "policy": "16",
+    "filter": "16",
+    "note": "of 60; with simulator copies: 1"
+   },
+   {
+    "label": "Same, clutter",
+    "policy": "14",
+    "filter": "15",
+    "note": "of 60; with simulator copies: 6"
+   }
+  ],
+  "story": "Built on 2026-11-28 after replay checks showed the learned world model wrongly passing about half of the accepted edits near failures, letting held objects pass into neighbours. The new model sees the hand's pose and per-object physical descriptors and ranks variants of the same move well (rank AUC 0.924 on unseen objects), but its yes/no verdict is optimistic: predicted tilts stop short of 45 degrees. Inside the filter it gave no protection, so simulator copies remain the imagination behind the paper's results.",
+  "dates": "2026-11-28 - 2026-11-29"
+ },
+ {
+  "key": "external",
+  "name": "Outside benchmarks",
+  "one_liner": "SafeLIBERO, SafeManip, OopsieBench, OopsieVerse, Physion, ToolHang, ManiSkill3: checked for noise-decided failures.",
+  "status": "closed",
+  "image": null,
+  "videos": [],
+  "scene": "Simulation benchmarks from other groups: SafeLIBERO (LIBERO tasks with obstacles), SafeManip (household kitchens), the OopsieBench egg pick and OopsieVerse shelve-an-item task (kitchen scenes), Physion Dominoes, robomimic ToolHang, ManiSkill3 and MimicGen StackThree.",
+  "robot_and_policy": "Each benchmark's own robot and policy: pi0.5 on SafeLIBERO and SafeManip, recorded teleoperation on OopsieBench, an ACT policy on OopsieVerse, diffusion policies on ToolHang and StackThree, several policies on ManiSkill3.",
+  "failure": "Each benchmark's own damage: collisions with or knocked-over obstacles, damaged eggs, moved or damaged neighbours, toppled pieces.",
+  "protocol": "Due diligence before building anything: (1) do noise forks occur often enough, and (2) can a camera or a world model see them, each against a pre-registered bar.",
+  "headline": [
+   {
+    "label": "SafeLIBERO collision rate, policy alone (reproduction)",
+    "policy": "16.8%",
+    "filter": "n/a",
+    "note": "published 17.1%"
+   },
+   {
+    "label": "SafeLIBERO task success, exploratory pilot",
+    "policy": "61.7%",
+    "filter": "50.0%",
+    "note": "60 paired episodes; no safety effect"
+   },
+   {
+    "label": "OopsieVerse undo check, per-copy AUROC",
+    "policy": "n/a",
+    "filter": "0.92",
+    "note": "offline check, bar 0.80"
+   }
+  ],
+  "story": "SafeLIBERO's baseline reproduced, but real forks were rare (3.8% of contacts split) and the world model saw none; a pilot showed no safety effect. Physion and OopsieBench have forks that the world model or the camera cannot see, SafeManip's world model failed in new kitchens, and ToolHang, ManiSkill3 and StackThree gave almost no forks under chunked policies, so the search stopped and the scope narrowed to Jenga on 2026-10-22. OopsieVerse's shelving task later passed an undo check (2026-11-11) but was paused the same day for the pick-and-place layouts.",
+  "dates": "2026-10-19 - 2026-11-11"
+ }
+]

@@ -51,4 +51,10 @@ for a_, b_ in zip(edges[:-1], edges[1:]):
 res = {"model": "HYB_CF", "plans": len(R), "ECE": round(sum(b["n"] * abs(b["mean_imagined"] - b["real_rate"]) for b in bins) / len(R), 3),
        "spearman_all": round(float(spearmanr(Q, R).correlation), 3), "no_fork_share": round(float(NF.mean()), 3),
        "real_rate_when_no_fork": round(float(R[NF].mean()), 3), "real_rate_when_fork": round(float(R[~NF].mean()), 3), "bins": bins}
+# selection test: among the policy plan + its 12 samples (first 13 plans of each decision), pick the lowest imagined q
+Qm, Rm = Q.reshape(len(rows), -1), R.reshape(len(rows), -1)
+pick = Rm[np.arange(len(rows)), np.argmin(Qm[:, :13] + 1e-6 * np.arange(13), 1)]
+res["pick_min_q_among_policy_samples"] = {"real_risk": round(float(pick.mean()), 4), "policy_plan": round(float(Rm[:, 0].mean()), 4),
+                                         "random_sample": round(float(Rm[:, 1:13].mean()), 4), "best_possible": round(float(Rm[:, :13].min(1).mean()), 4)}
+np.savez(q.OUT / "hyb_scores.npz", Q=Qm, R=Rm)
 json.dump(res, open(q.OUT / "reliability_hyb.json", "w"), indent=1); print(json.dumps(res, indent=1))

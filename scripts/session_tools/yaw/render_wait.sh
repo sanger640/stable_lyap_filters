@@ -1,0 +1,6 @@
+#!/bin/bash
+# render the wrist videos once the GPU is free (one GPU job at a time): wait for the data test and the plausibility test to exit
+cd /home/corey/wksp/stable_lyap_filters
+while pgrep -f "[d]ata_chain.sh" >/dev/null || pgrep -f "[p]laus_chain.sh" >/dev/null; do sleep 120; done
+export PNP_NOBJ=8 PNP_VARY=1 MUJOCO_GL=egl
+python -u /tmp/claude-1000/-home-corey-wksp-stable-lyap-filters/a018206d-346e-42b7-885b-47c85817534c/scratchpad/yaw/render_yaw.py results/pnp/videos/yaw "Wrist rotation: object starts turned up to 45 deg, critic not retrained" /tmp/claude-1000/-home-corey-wksp-stable-lyap-filters/a018206d-346e-42b7-885b-47c85817534c/scratchpad/yaw/pol2.pkl /tmp/claude-1000/-home-corey-wksp-stable-lyap-filters/a018206d-346e-42b7-885b-47c85817534c/scratchpad/yaw/c10g2.pkl B:210039 E:210010 D:210095 > /tmp/claude-1000/-home-corey-wksp-stable-lyap-filters/a018206d-346e-42b7-885b-47c85817534c/scratchpad/yaw/render.log 2>&1 && echo RENDER_DONE >> /tmp/claude-1000/-home-corey-wksp-stable-lyap-filters/a018206d-346e-42b7-885b-47c85817534c/scratchpad/yaw/render.log || echo RENDER_FAILED >> /tmp/claude-1000/-home-corey-wksp-stable-lyap-filters/a018206d-346e-42b7-885b-47c85817534c/scratchpad/yaw/render.log

@@ -1,0 +1,7 @@
+#!/bin/bash
+cd /home/corey/wksp/stable_lyap_filters; source scripts/best_filter_env.sh
+export PNP_NOBJ=8 JF_SUFFIX=_C10g PNP_VARY=1 RSS_DEVICE=cpu CUDA_VISIBLE_DEVICES= OMP_NUM_THREADS=2
+SPECS="B:210039 E:210010 D:210084"
+PNP_ARM=policy python -u /tmp/claude-1000/-home-corey-wksp-stable-lyap-filters/a018206d-346e-42b7-885b-47c85817534c/scratchpad/yaw/rec_yaw.py /tmp/claude-1000/-home-corey-wksp-stable-lyap-filters/a018206d-346e-42b7-885b-47c85817534c/scratchpad/yaw/pol.pkl $SPECS > /tmp/claude-1000/-home-corey-wksp-stable-lyap-filters/a018206d-346e-42b7-885b-47c85817534c/scratchpad/yaw/rec.log 2>&1 || echo REC_POL_FAILED >> /tmp/claude-1000/-home-corey-wksp-stable-lyap-filters/a018206d-346e-42b7-885b-47c85817534c/scratchpad/yaw/rec.log
+PNP_ARM=chunk python -u /tmp/claude-1000/-home-corey-wksp-stable-lyap-filters/a018206d-346e-42b7-885b-47c85817534c/scratchpad/yaw/rec_yaw.py /tmp/claude-1000/-home-corey-wksp-stable-lyap-filters/a018206d-346e-42b7-885b-47c85817534c/scratchpad/yaw/c10g.pkl $SPECS >> /tmp/claude-1000/-home-corey-wksp-stable-lyap-filters/a018206d-346e-42b7-885b-47c85817534c/scratchpad/yaw/rec.log 2>&1 || echo REC_C10G_FAILED >> /tmp/claude-1000/-home-corey-wksp-stable-lyap-filters/a018206d-346e-42b7-885b-47c85817534c/scratchpad/yaw/rec.log
+echo REC_DONE >> /tmp/claude-1000/-home-corey-wksp-stable-lyap-filters/a018206d-346e-42b7-885b-47c85817534c/scratchpad/yaw/rec.log

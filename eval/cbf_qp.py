@@ -442,7 +442,12 @@ def opt_v2(tag):
     for n_, i in enumerate([i for i, k in enumerate(K) if k["acted"]]):
         z0 = torch.as_tensor(C["z0"][i].astype(np.float32), device="cuda")
         bar = Barrier(mon, z0, 1000 + i, n, 1.0)
-        base = torch.as_tensor(C["plan16"][i], device="cuda", dtype=torch.float32)
+        if os.environ.get("QP_START") == "selection":          # hybrid: refine the plan the selection filter chose
+            ex = C["executed"][i].astype(np.float32)             # its 8 executed steps; later steps = hold at its end
+            b16 = np.concatenate([C["plan16"][i][:1], ex, np.repeat(ex[-1:], 7, 0)]).astype(np.float32)
+            base = torch.as_tensor(b16, device="cuda")
+        else:
+            base = torch.as_tensor(C["plan16"][i], device="cuda", dtype=torch.float32)
         th = np.zeros(len(QP["KNOTS"]) * 3); trace = []
         for it in range(QP["ITERS"] + 1):
             thv = torch.as_tensor(th, device="cuda", dtype=torch.float32).view(-1, 3).requires_grad_(True)
