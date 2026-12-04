@@ -1,7 +1,7 @@
 """offline: can the critic's bar be reached with a bigger edit budget? recorded edit states of option a (no filter change)"""
-import json, pickle, sys
+import json, os, pickle, sys
 import numpy as np
-sys.path.insert(0, "/home/corey/wksp/stable_lyap_filters/eval")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pnp_sjf2 as V2
 J = V2.J; import torch as t
 E = pickle.load(open(J.BASE / "sjf2a/cf/edits.pkl", "rb")); rec = {(r["config"], r["ep"]): r for r in json.load(open(J.BASE / "sjf2a/cf/record.json"))["rows"]}

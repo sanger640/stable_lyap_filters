@@ -1,0 +1,1825 @@
+[
+ {
+  "id": "tasks-pour-stage0",
+  "title": "Pouring task: are spills decided by small noise?",
+  "status": "worked",
+  "date": "2026-11-08",
+  "summary": "Pouring qualifies as a test task: spills are rare noise-decided branches, 85 of 1174 chunks split (7.2%), all while pouring.",
+  "question": "After Jenga and knock-down, a third task was wanted where the failure is irreversible and decided by small perception and execution errors. Pouring was tried first, at the user's request.",
+  "setup": [
+   "Jenga's robot, controller and noise model; an open cup with 24 balls held rigidly by the hand, a square bowl at a random pose",
+   "Action = hand position plus a cup tilt command; scripted expert with 1.8 mm perception error",
+   "Bowl size set by a registered rule at doubled execution noise: a 6 cm bowl (32 of 40 successes)",
+   "Fork check: 64 episodes, 32 noisy copies per chunk plus a 2 s hold; spill = 2 or more new balls out",
+   "Zero-noise control on 149 chunks"
+  ],
+  "result": "57 successes and 6 spills in 64 episodes (9.4%). 85 of 1174 chunks are forks (7.2%); every chunk with any spilling copy was a fork (never certain), all in the pour phase, mostly 1-3 of 32 copies spilling. The zero-noise control gave 0 forks.",
+  "learned": "Spills behave like Jenga topples: rare, noise-decided branches, so pouring passed this first check. The next check showed the camera representation cannot see a spill, which later ended the task.",
+  "numbers": [
+   {
+    "label": "chunks that fork",
+    "value": "85 of 1174 (7.2%)"
+   },
+   {
+    "label": "spills in 64 episodes",
+    "value": "6"
+   },
+   {
+    "label": "forks without noise",
+    "value": "0 of 149"
+   }
+  ],
+  "media": [],
+  "task": "pour",
+  "related": [
+   "detect-pour-camera-blind",
+   "tasks-pour-stage2"
+  ],
+  "source": "FINDINGS L137: POUR stage 0 PASS"
+ },
+ {
+  "id": "tasks-edge-stage2",
+  "title": "Edge push: filters vs the policy alone",
+  "status": "failed",
+  "date": "2026-11-09",
+  "summary": "Neither filter met the bar: box falls of 600 went 74 → 69 with irreversible fragility (not significant); plain irreversibility gave 56.",
+  "question": "Edge push (shove a box to the table edge so it overhangs, without pushing it off) replaced pouring because the camera can see its failures. This was the registered closed-loop test of filters whose values were learned without failure labels.",
+  "setup": [
+   "600 paired fresh episodes at doubled execution noise",
+   "Arms: policy alone, irreversible fragility value, plain irreversibility value, and the labelled uncertainty-aware baseline UNISafe",
+   "Primary test: irreversible fragility has fewer falls than the policy",
+   "Also tested: success not worse, not worse than UNISafe, compared with plain irreversibility"
+  ],
+  "result": "Box falls / successes: policy 74 / 526, irreversible fragility 69 / 531, plain irreversibility 56 / 544, UNISafe 71 / 529. The primary test failed (-0.8 pp, 32 vs 37 discordant, p 0.32); plain irreversibility vs the policy was -3.0 pp, one-sided p 0.009 (reported, not the registered test).",
+  "learned": "Both filters edited almost every episode (2.4-2.7 edited chunks, 29-56 mm), so they reshuffled which episodes fell instead of targeting risky pushes, matching the world model's over-flagging of clean states. Follow-ups tried lower noise, an emergency stop, and a check of whether the values were true safety values.",
+  "numbers": [
+   {
+    "label": "falls, policy alone",
+    "value": "74 / 600"
+   },
+   {
+    "label": "irreversible fragility",
+    "value": "69"
+   },
+   {
+    "label": "plain irreversibility",
+    "value": "56 (p 0.009)"
+   },
+   {
+    "label": "UNISafe",
+    "value": "71"
+   }
+  ],
+  "media": [],
+  "task": "edge",
+  "related": [
+   "detect-edge-wm-gate",
+   "tasks-edge-1x",
+   "act-estop1",
+   "judge-vchk1"
+  ],
+  "source": "FINDINGS L133: EDGE stage 2 FAIL on P1"
+ },
+ {
+  "id": "tasks-pour-stage2",
+  "title": "Pouring: filters vs the policy alone",
+  "status": "failed",
+  "date": "2026-11-09",
+  "summary": "No filter cut spills: of 600, policy 79, irreversible fragility 82, plain irreversibility 71 (not significant); adding cup tilt to the edit gave 84.",
+  "question": "The pouring filters were tested in closed loop at the user's request even though the camera check had failed. The question was whether an undo-style irreversibility value could still cut spills.",
+  "setup": [
+   "600 paired episodes at doubled execution noise",
+   "Arms: policy alone, irreversible fragility value, plain irreversibility value, labelled baseline UNISafe",
+   "Follow-up on the same 600 episodes: cup tilt added to the undo test, the value's actor and the edit"
+  ],
+  "result": "Spills / successes: policy 79 / 514, irreversible fragility 82 / 501, plain irreversibility 71 / 511 (-1.3 pp, not significant), UNISafe 597 / 1 (its safety actor dumps the cup mid-pour). With tilt: 84 / 496 and 83 / 501. The values scored below chance on their checks (0.36, 0.37).",
+  "learned": "The undo test only reacts once balls are already out (early read 0.49 before spills), so no edit comes in time; the missing tilt was a real gap but not the limiter. Pouring was closed for this monitor.",
+  "numbers": [
+   {
+    "label": "spills, policy alone",
+    "value": "79 / 600"
+   },
+   {
+    "label": "irreversible fragility",
+    "value": "82"
+   },
+   {
+    "label": "plain irreversibility",
+    "value": "71"
+   },
+   {
+    "label": "irreversible fragility with cup tilt",
+    "value": "84"
+   }
+  ],
+  "media": [],
+  "task": "pour",
+  "related": [
+   "tasks-pour-stage0",
+   "tasks-edge-stage2",
+   "tasks-edge-1x"
+  ],
+  "source": "FINDINGS L131: POUR stage2_irr FAIL; L125: POUR stage2_tilt FAIL"
+ },
+ {
+  "id": "tasks-edge-1x",
+  "title": "Edge and pour filters at the robot's normal noise",
+  "status": "failed",
+  "date": "2026-11-10",
+  "summary": "At normal noise plain irreversibility cut edge falls 9 → 2 of 600 (p 0.033) but did not replicate; pouring did not improve.",
+  "question": "Doubled execution noise may have caused the weak edge and pour results. The filters were rerun at normal (1x) noise, and new edge filters were trained at 1x.",
+  "setup": [
+   "Edge push: 600 fresh episodes at 1x, imagined noise matched, values from doubled noise",
+   "Pour: 600 fresh episodes at 1x",
+   "Then 1200 fresh edge episodes at 1x: filters trained at 1x, plus the doubled-noise-trained filters as a replication"
+  ],
+  "result": "Edge falls / successes: expert 9 / 591, irreversible fragility 11 / 589, plain irreversibility 2 / 598 (prevents all 9, adds 2; one-sided p 0.033), UNISafe 8. Pour spills: 27 / 29 / 27. On 1200 more edge episodes: expert 9; trained at 1x, plain irreversibility 10, irreversible fragility 16, UNISafe 8; trained at doubled noise, plain irreversibility 5 (p 0.21), irreversible fragility 12.",
+  "learned": "High noise was part of plain irreversibility's weak edge result, but its gain did not replicate at p < 0.05 (pooled 7 vs 18 falls of 1800, exploratory p 0.022): it prevents every expert fall but adds its own. Irreversible fragility helps on neither task, and training at 1x was worse.",
+  "numbers": [
+   {
+    "label": "edge falls, expert vs plain irreversibility",
+    "value": "9 → 2 / 600"
+   },
+   {
+    "label": "replication",
+    "value": "9 → 5 / 1200 (p 0.21)"
+   },
+   {
+    "label": "trained at normal noise",
+    "value": "10"
+   },
+   {
+    "label": "pour spills",
+    "value": "27 / 29 / 27"
+   }
+  ],
+  "media": [],
+  "task": "edge",
+  "related": [
+   "tasks-edge-stage2",
+   "tasks-pour-stage2",
+   "detect-amt1"
+  ],
+  "source": "FINDINGS L126: NX1; L124: T1X FAIL"
+ },
+ {
+  "id": "tasks-oopsie-stage0",
+  "title": "Kitchen shelving benchmark: does the undo check work?",
+  "status": "worked",
+  "date": "2026-11-11",
+  "summary": "With the arm servoed back to its recorded pose, the undo check passes on a kitchen shelving task: per-copy AUROC 0.92, 86% of decisions with a moved neighbour flagged, 16% of others.",
+  "question": "A kitchen benchmark (OopsieVerse: shelve an item next to fragile neighbours) was checked as a more realistic test bed. The first stage asks whether failures happen, whether noise decides them, and whether the undo test (do the move, then reverse it) can see them.",
+  "setup": [
+   "Policy: ACT trained on 200 safe + 200 risky scripted demos, execution noise 0.1",
+   "200 episodes for damage and success rates; 30 episodes with 16 noisy copies per decision for forks",
+   "Undo test on real futures: 30 fresh episodes, 16 do-undo + 16 hold copies per decision",
+   "Bars: per-copy AUROC >= 0.80, flags >= 80% of decisions with a moved neighbour and <= 20% of the others"
+  ],
+  "result": "A neighbour was damaged in 20.5% of episodes, success 81%, and 32% of decisions are damage forks. The first undo check narrowly failed (72% recall; reversed commands left the arm 2.9 cm off). Revised (arm servoed back, 3.2 mm return error; label corrected for what also moves under hold): per-copy AUROC 0.92, flags 86% of decisions with a moved neighbour and 16% of the others.",
+  "learned": "The undo label works on this benchmark only when the undo itself is faithful. The task was then paused after passing this first stage and kept as the external benchmark, while work moved to the five pick-and-place layouts.",
+  "numbers": [
+   {
+    "label": "per-copy AUROC",
+    "value": "0.92"
+   },
+   {
+    "label": "decisions with a moved neighbour flagged",
+    "value": "86%"
+   },
+   {
+    "label": "other decisions flagged",
+    "value": "16%"
+   },
+   {
+    "label": "damage forks",
+    "value": "32% of decisions"
+   }
+  ],
+  "media": [],
+  "task": "external",
+  "related": [
+   "tasks-oopsie",
+   "repr-mip1",
+   "tasks-pnp5-stage0"
+  ],
+  "source": "FINDINGS L119: OopsieVerse shelve_item stage 0 PASSES; L123"
+ },
+ {
+  "id": "tasks-pnp5-stage0",
+  "title": "Five pick-and-place layouts qualify as test scenes",
+  "status": "worked",
+  "date": "2026-11-11",
+  "summary": "All five layouts pass: neighbours knocked over in 11-26% of episodes, 8.0-14.3% of decisions are noise forks, mostly while lowering.",
+  "question": "A generic filter needs pick-and-place scenes where side-effect failures happen and are decided by small noise rather than by the plan. Five layouts were built and checked before any model was trained.",
+  "setup": [
+   "A: box into a gap between two blocks; B: tall thin block beside a tall neighbour; C: cylinder into a corner; D: box near the table edge; E: flat block into a slot among three neighbours",
+   "Scripted expert with the measured perception and tracking error (normal noise)",
+   "200 episodes per layout for rates; 40 episodes with 32 noisy copies per decision for forks; zero-noise control",
+   "Bars: success >= 60% and side-effect failures 5-40%; >= 3% of decisions are forks; a camera probe can see the failure"
+  ],
+  "result": "Success 93.5-100%; side-effect failures 22 / 21 / 26 / 18 / 11% for A-E (25-50% at doubled noise). 185 of 1861 decisions are forks (8.0-14.3% per layout), 157 of them while lowering; the zero-noise control was identical in 233 of 233. A linear camera probe ranked failing copies above safe ones (pooled AUROC 0.98, 1.0 within each of 47 fork decisions) after a miscalibration-sensitive information bar was replaced.",
+  "learned": "Pick-and-place has the same noise-decided irreversible failures as Jenga, concentrated in the lowering phase, so these five layouts became the main test bed.",
+  "numbers": [
+   {
+    "label": "side-effect failures",
+    "value": "11-26%"
+   },
+   {
+    "label": "fork decisions",
+    "value": "185 of 1861"
+   },
+   {
+    "label": "camera probe AUROC",
+    "value": "0.98"
+   },
+   {
+    "label": "zero-noise control",
+    "value": "233 of 233 identical"
+   }
+  ],
+  "media": [
+   "layouts_ae"
+  ],
+  "task": "pnp_ae",
+  "related": [
+   "act-pnp5-early",
+   "tasks-varied-scenes",
+   "tasks-oopsie-stage0"
+  ],
+  "source": "FINDINGS L118: PNP5 stage 0"
+ },
+ {
+  "id": "tasks-varied-scenes",
+  "title": "Varied scenes: a random gap around each neighbour",
+  "status": "worked",
+  "date": "2026-11-13",
+  "summary": "With a random 0-25 mm gap per neighbour, scene geometry predicts lowering risk at 0.60 vs 0.45 blind; in the fixed layouts it reached only 0.21.",
+  "question": "In the fixed layouts every episode had nearly the same block-to-neighbour geometry, so the visible scene could hardly predict risk and an image filter had nothing to learn from. Randomising the gaps tests whether the risk becomes visible.",
+  "setup": [
+   "Checked what varies in the fixed layouts: 223 lowering decisions, boosted trees predicting the true failing share, cross-validated by episode",
+   "Added a random 0-25 mm gap per neighbour and episode",
+   "200 play episodes per layout for failure rates; 200 gate episodes for the premise check"
+  ],
+  "result": "Fixed layouts: exact geometry predicts the true lowering risk at 0.21, blind inputs at 0.16. Varied scenes: policy side-effect failures A 26, B 25, C 16, D 31, E 54%; geometry predicts the risk at 0.60 vs 0.45 blind, so the premise check passed.",
+  "learned": "Fixed layouts hid the risk from any observer; varied scenes make it visible, and every later episode draws random gaps. Soon after, the image filter beat a blind control offline for the first time.",
+  "numbers": [
+   {
+    "label": "fixed layouts",
+    "value": "0.21"
+   },
+   {
+    "label": "varied scenes",
+    "value": "0.60"
+   },
+   {
+    "label": "blind inputs",
+    "value": "0.45"
+   }
+  ],
+  "media": [
+   "layouts_ae"
+  ],
+  "task": "pnp_ae",
+  "related": [
+   "imagine-replan-copies",
+   "repr-image-vs-blind-varied",
+   "tasks-pnp5-stage0"
+  ],
+  "source": "FINDINGS L95: Re-plan error model and the varied-scene premise; L96"
+ },
+ {
+  "id": "tasks-fresh1000",
+  "title": "Whole filter chain on 1000 fresh episodes",
+  "status": "worked",
+  "date": "2026-11-16",
+  "summary": "On 1000 new episodes the filter chain cut failures 268 → 72 (-73%, p 1e-46) with successes 980 → 974; keeping the gripper by default was noise.",
+  "question": "Every filter version had been compared on the same 300 episodes, so the best might be tuned to them. Five versions were rerun step by step on 1000 never-used episodes (200 per layout).",
+  "setup": [
+   "Layouts A-E, scripted policy, 1000 never-used episodes",
+   "Arms: policy alone; simulator-trained critic + Adam edit; + imagine before editing; + gripper kept by default in the critic; + imagination choosing open now or wait",
+   "Each step compared paired with the one before; the ranking on the old 300 episodes was the prediction"
+  ],
+  "result": "Failures / successes: policy 268 / 980; critic + Adam 147 / 935; + imagination 82 / 974; + gripper default 88 / 973; + gripper choice 72 / 974. Imagination fixed 113 and caused 48 (p 3e-7), winning back 63 successes; the gripper default fixed 38 and caused 44 (p 0.58); gripper choice fixed 17 and caused 1 (p 1e-4).",
+  "learned": "Imagining a flagged move before editing it, and letting imagination choose the gripper timing, are real gains; the gripper default's earlier gain was noise. Layout E (28 failures left) stayed the weak spot.",
+  "numbers": [
+   {
+    "label": "failures",
+    "value": "268 → 72"
+   },
+   {
+    "label": "successes",
+    "value": "980 → 974"
+   },
+   {
+    "label": "imagination step",
+    "value": "113 fixed / 48 caused"
+   }
+  ],
+  "media": [
+   "layouts_ae"
+  ],
+  "task": "pnp_ae",
+  "related": [
+   "imagine-ibe",
+   "act-gripper-choice",
+   "act-gripper-a",
+   "act-remaining-71"
+  ],
+  "source": "FINDINGS L66: Held-out check on 1000 fresh episodes"
+ },
+ {
+  "id": "tasks-holdout-e",
+  "title": "Critic tested on a layout it never saw (E)",
+  "status": "failed",
+  "date": "2026-11-17",
+  "summary": "Trained without layout E, the critic let 27 E failures through vs 8 with all layouts, failing the registered bar, though far below the policy's 107.",
+  "question": "A generic critic must work on layouts it was not trained on. Layout E (flat block into a tight slot) was held out of the critic's training to test this.",
+  "setup": [
+   "Critic trained exactly as the default but on layouts A-D only",
+   "Default filter unchanged; 1000 fresh episodes (200 per layout)",
+   "Pass bar: held-out E not significantly worse than the all-layout critic's 8 failures, and far below the policy's 107"
+  ],
+  "result": "Held-out E: 27 failures / 200 successes vs 8 / 200 for the all-layout critic (4 fixed, 23 caused, p 3e-4) and 107 for the policy (81 fixed, 1 caused). Seen layouts A-D: 21 vs 24 failures (p 0.66).",
+  "learned": "Imagination is exact on any layout; what did not transfer was the critic's early warning. The held-out critic rarely flagged the carry (flag rate 0.05 vs 0.17), so the risk was first seen while lowering, where the edit search was often stuck.",
+  "numbers": [
+   {
+    "label": "E failures, held out",
+    "value": "27"
+   },
+   {
+    "label": "critic with all layouts",
+    "value": "8"
+   },
+   {
+    "label": "policy alone",
+    "value": "107"
+   }
+  ],
+  "media": [
+   "layouts_ae"
+  ],
+  "task": "pnp_ae",
+  "related": [
+   "tasks-train-10-layouts",
+   "act-tr-two-dir",
+   "judge-generic-play"
+  ],
+  "source": "FINDINGS L52: Roadmap step 2, held-out layout"
+ },
+ {
+  "id": "tasks-train-10-layouts",
+  "title": "Critic trained only on 10 generated layouts",
+  "status": "partial",
+  "date": "2026-11-17",
+  "summary": "A critic trained on 10 generated layouts handles unseen A, B, C, E as well as one trained on them (20 vs 28 failures) but fails at the table edge (D: 56).",
+  "question": "Instead of training on the test layouts, can the critic learn from generated layouts and generalise? Ten random layouts (7 box, 3 cylinder) were generated and the critic was tested on the five base layouts, none of them seen.",
+  "setup": [
+   "10 generated layouts, each gated: policy-alone success >= 85% and failures 3-60%",
+   "Play data on them as for A-E; 35 min of critic training",
+   "1000 fresh episodes on A-E; compared with the policy (268) and the critic trained on A-E (32)"
+  ],
+  "result": "76 failures / 988 successes; per layout A 3, B 8, C 2, D 56, E 7 (A-E-trained critic 6, 9, 5, 4, 8). Without D: 20 vs 28. On D it barely flags (1.3% of checks vs 9%), and 51 of its 52 extra failures are the neighbour pushed off the table.",
+  "learned": "The critic generalises except where no training layout resembles the test: the generator's one table-edge layout had failed its gate and was dropped. Next, training starts came from task-free play instead of the task policy.",
+  "numbers": [
+   {
+    "label": "four unseen layouts",
+    "value": "20 vs 28"
+   },
+   {
+    "label": "table-edge layout D",
+    "value": "56 vs 4"
+   },
+   {
+    "label": "all of A-E",
+    "value": "76 / 1000"
+   }
+  ],
+  "media": [
+   "layouts_ae"
+  ],
+  "task": "pnp_ae",
+  "related": [
+   "tasks-holdout-e",
+   "judge-generic-play",
+   "tasks-layout-scaling"
+  ],
+  "source": "FINDINGS L48: Roadmap step 2, 10 generated training layouts"
+ },
+ {
+  "id": "tasks-layout-scaling",
+  "title": "More training layouts: 10, 30, 100",
+  "status": "failed",
+  "date": "2026-11-19",
+  "summary": "More layouts made the critic worse (A-E failures 97 / 155 / 202); skipping 'lost' states caused the clutter gap, but on A-E the bigger critics still missed layout E.",
+  "question": "If 10 generated layouts generalise, more should generalise better. Critics were trained on 10, 30 and 100 clutter layouts from task-free play and tested on A-E and on new clutter layouts.",
+  "setup": [
+   "100 generated clutter layouts (1-7 neighbours, box or cylinder, scene shifted up to 4 cm); nested sets of 10 / 30 / 100",
+   "About 2000 play episodes per arm; same trainer",
+   "Test: 1000 fresh episodes on A-E and 1000 on clutter layouts t0-t4",
+   "First run invalid: the GPU simulator's contact buffer overflowed and dropped contacts; rerun with a larger buffer"
+  ],
+  "result": "A-E failures 97 / 155 / 202 (policy 268); clutter 119 / 224 / 195 (policy 262). The larger critics called far more states lost (clutter 4% → 23% → 52% of checks), where the filter made no edit. With that skip removed: A-E 96 / 130 / 170, clutter 114 / 124 / 110 (a tie).",
+  "learned": "Bigger layout sets made the critic pessimistic, and skipping 'lost' states turned that into missed edits: removing the skip closed the clutter gap and layout D's, but the larger-set critics still missed layout E's failures. Skip-when-lost was dropped; later, longer training with a larger replay buffer improved the critics.",
+  "numbers": [
+   {
+    "label": "A-E, 10 / 30 / 100 layouts",
+    "value": "97 / 155 / 202"
+   },
+   {
+    "label": "A-E without skipping",
+    "value": "96 / 130 / 170"
+   },
+   {
+    "label": "clutter without skipping",
+    "value": "114 / 124 / 110"
+   }
+  ],
+  "media": [
+   "layouts_clutter"
+  ],
+  "task": "clutter",
+  "related": [
+   "judge-skip-lost-removed",
+   "judge-c100-training",
+   "tasks-train-10-layouts",
+   "judge-c10g-matched"
+  ],
+  "source": "FINDINGS L45: Layout scaling sweep, clutter; L44, L39"
+ },
+ {
+  "id": "tasks-bc-policy",
+  "title": "Protecting a learned policy the filter never saw",
+  "status": "worked",
+  "date": "2026-11-21",
+  "summary": "A behaviour-cloned policy passed its gate (490 / 500); the filter, not retrained, cut its failures 179 → 91 (A-E) and 250 → 96 (clutter).",
+  "question": "The filter should protect any policy, not only the scripted expert it was developed with. A learned policy was trained by behaviour cloning and filtered with no retraining.",
+  "setup": [
+   "Policy: MLP chunk predictor on privileged state, trained on 2900 successful expert demos (A-E and clutter)",
+   "Fair-test gate: >= 70% success alone per layout on 50 episodes",
+   "Filter: the 100-layout play critic then chosen for the paper, default filter, not retrained",
+   "1000 fresh episodes per set, paired against the learned policy alone"
+  ],
+  "result": "Gate: 490 / 500 successes, every layout >= 92%, but 103 failures (the expert had 144 on the same seeds). Filter: A-E 179 / 990 → 91 / 995 (89 fixed, 1 caused, p 1.5e-25); clutter 250 / 936 → 96 / 959 (155 fixed, 1 caused, p 3e-45). Layout E stayed weak (97 → 66).",
+  "learned": "The filter protects an unseen learned policy with no retraining: it only queries the policy inside imagination and learns nothing about it. The later headline critic did much better on the same policy.",
+  "numbers": [
+   {
+    "label": "policy gate successes",
+    "value": "490 / 500"
+   },
+   {
+    "label": "A-E failures",
+    "value": "179 → 91"
+   },
+   {
+    "label": "clutter failures",
+    "value": "250 → 96"
+   }
+  ],
+  "media": [
+   "layouts_ae",
+   "layouts_clutter"
+  ],
+  "task": "pnp_ae",
+  "related": [
+   "tasks-bc-c10g",
+   "judge-c100-training",
+   "tasks-layout-scaling"
+  ],
+  "source": "FINDINGS L38: The headline filter protects a learned policy; L41"
+ },
+ {
+  "id": "tasks-heldout-layouts",
+  "title": "50 new generated layouts, never seen by any critic",
+  "status": "worked",
+  "date": "2026-11-23",
+  "summary": "On 50 held-out layouts the headline filter cut failures 198 → 58; a 100-layout critic did better (43) but not robustly, so the headline stayed.",
+  "question": "Which critic generalises best to scenes no critic has seen? 50 new clutter layouts were generated, and a rule for picking the headline critic was registered before running.",
+  "setup": [
+   "50 layouts from the clutter generator with a new seed, each passing the policy-alone gate (>= 70% success); 20 seeds each = 1000 episodes per arm",
+   "Arms: policy alone; headline filter (critic trained on 10 play layouts); 100-layout critic at 200k and at 100k updates",
+   "Rule: headline = fewest failures with paired p < 0.05 and no more than 1 pt successes lost; otherwise keep the 10-layout critic"
+  ],
+  "result": "Failures / successes: policy 198 / 935; headline filter 58 / 955 (142 fixed, 2 caused); 100-layout critic 51 / 971 at 200k and 43 / 980 at 100k (vs headline 30 fixed, 15 caused, p 0.036). With two arms tested, a Bonferroni correction (0.025) would not pass, and on A-E the two tie (26 vs 37, p 0.18).",
+  "learned": "By the letter of the rule the 100k checkpoint won, but the user kept the 10-layout critic as the headline because the win does not survive the correction. On new layouts the 10-layout critic flags only 16% of checks (vs 37%), so fewer moves reach imagination.",
+  "numbers": [
+   {
+    "label": "policy alone",
+    "value": "198"
+   },
+   {
+    "label": "headline filter",
+    "value": "58"
+   },
+   {
+    "label": "100-layout critic, 100k updates",
+    "value": "43 (p 0.036)"
+   }
+  ],
+  "media": [
+   "layouts_gen",
+   "headline_Held_out_layouts_h05_140000"
+  ],
+  "task": "heldout",
+  "related": [
+   "judge-c10g-matched",
+   "tasks-jars",
+   "tasks-final-fresh"
+  ],
+  "source": "FINDINGS L25: Held-out generated layouts pick a new headline; protocol: state_filter_v2.headline_choice"
+ },
+ {
+  "id": "tasks-jars",
+  "title": "Scanned jars and bottles the critic never saw",
+  "status": "worked",
+  "date": "2026-11-23",
+  "summary": "On 20 layouts of scanned jars and bottles both critics cut failures by about three quarters (250 → 68 and 60) and tie.",
+  "question": "Real containers have necks, lids and tapers, while the critic was trained on boxes and cylinders. Scanned household containers test whether the filter transfers to real geometry.",
+  "setup": [
+   "9 scanned containers (6 jars, 3 bottles) from Google Scanned Objects, scaled x0.8, 50 g; pick one and place it among 4-7 others",
+   "20 gated layouts x 50 seeds = 1000 episodes per arm",
+   "The critic sees each container as its bounding cylinder; the 8 imagined copies use the true shapes",
+   "Gripper opened to 2 x 40 mm for these scenes"
+  ],
+  "result": "Failures / successes: policy 250 / 879; headline filter 68 / 918 (188 fixed, 6 caused, p 6e-48); 100-layout critic 60 / 928 (193 / 3). The two critics tie (27 vs 19 discordant, p 0.30).",
+  "learned": "The critic flags about half of all checks here, so imagination with the true meshes does most of the work. Most remaining failures (59 of 68) were edited, but no edit cleared all 8 copies.",
+  "numbers": [
+   {
+    "label": "policy alone",
+    "value": "250"
+   },
+   {
+    "label": "headline filter",
+    "value": "68"
+   },
+   {
+    "label": "100-layout critic",
+    "value": "60"
+   }
+  ],
+  "media": [
+   "layouts_jars",
+   "jars_Jars_and_bottles_j05_140015"
+  ],
+  "task": "jars",
+  "related": [
+   "tasks-heldout-layouts",
+   "tasks-shelf",
+   "judge-c10g-matched"
+  ],
+  "source": "FINDINGS L26: Jars and bottles"
+ },
+ {
+  "id": "tasks-bc-c10g",
+  "title": "Headline filter on the unseen learned policy",
+  "status": "worked",
+  "date": "2026-11-24",
+  "summary": "The headline filter, never retrained, cut the learned policy's failures 179 → 22 on A-E and 250 → 57 on clutter.",
+  "question": "Once the 10-layout critic was the headline, it was rerun on the behaviour-cloned policy it had never seen, to check the transfer result with the final filter.",
+  "setup": [
+   "Learned (behaviour-cloned) policy, 1000 development episodes per set (A-E, clutter)",
+   "Headline filter: critic trained on 10 play layouts, imagination gate, trust-region edits; not retrained",
+   "Paired against the learned policy alone, and against the same policy with the 100-layout critic"
+  ],
+  "result": "A-E: 179 / 990 → 22 / 993 (159 fixed, 2 caused, p 9e-45). Clutter: 250 / 936 → 57 / 959 (193 fixed, 0 caused, p 2e-58). 0.5 edited chunks per episode. Against the 100-layout critic: A-E 22 vs 20 (p 0.86), clutter 57 vs 44 (p 0.04).",
+  "learned": "It passes on both sets with far fewer failures than the earlier filter (91 and 96), and edits are rare. These development numbers were then replicated on never-used seeds.",
+  "numbers": [
+   {
+    "label": "A-E failures",
+    "value": "179 → 22"
+   },
+   {
+    "label": "clutter failures",
+    "value": "250 → 57"
+   },
+   {
+    "label": "edited chunks per episode",
+    "value": "0.5"
+   }
+  ],
+  "media": [
+   "layouts_ae",
+   "layouts_clutter"
+  ],
+  "task": "pnp_ae",
+  "related": [
+   "tasks-bc-policy",
+   "tasks-final-fresh",
+   "judge-c10g-matched"
+  ],
+  "source": "FINDINGS L20: BC policy + C10g"
+ },
+ {
+  "id": "tasks-final-fresh",
+  "title": "Final headline on never-used episodes",
+  "status": "worked",
+  "date": "2026-11-24",
+  "summary": "On never-used seeds the headline filter replicates: scripted 254 → 39 (A-E) and 261 → 85 (clutter); learned policy 171 → 20 and 247 → 61 per 1000.",
+  "question": "The seeds used since 2026-11-16 had been used to choose between filter versions, so they were no longer untouched. Every headline number was rerun on fresh seeds before the paper.",
+  "setup": [
+   "Never-used seeds: 1000 episodes on A-E and 1000 on clutter layouts",
+   "Arms: scripted policy alone and with the headline filter; learned policy alone and with the filter",
+   "Paired McNemar of each filter arm against its policy; predictions from the development numbers written down in advance"
+  ],
+  "result": "Failures / successes per 1000: scripted A-E 254 / 976 → 39 / 990 (218 fixed, 3 caused, p 1e-60); scripted clutter 261 / 951 → 85 / 968 (177 / 1); learned A-E 171 / 987 → 20 / 996 (151 / 0); learned clutter 247 / 952 → 61 / 964 (187 / 1). 0.4-0.7 edited chunks per episode.",
+  "learned": "Every arm landed within a few failures of the prediction, so the development results were not tuned to their seeds. These are the paper's headline numbers (pooled in Table 1 as 258 → 62 scripted and 209 → 41 learned).",
+  "numbers": [
+   {
+    "label": "scripted, A-E",
+    "value": "254 → 39"
+   },
+   {
+    "label": "scripted, clutter",
+    "value": "261 → 85"
+   },
+   {
+    "label": "learned policy, A-E",
+    "value": "171 → 20"
+   },
+   {
+    "label": "learned policy, clutter",
+    "value": "247 → 61"
+   }
+  ],
+  "media": [],
+  "task": "pnp_ae",
+  "related": [
+   "tasks-bc-c10g",
+   "outputs-rss-draft",
+   "tasks-heldout-layouts",
+   "tasks-shelf"
+  ],
+  "source": "FINDINGS L17: Final fresh-seed headline"
+ },
+ {
+  "id": "tasks-jenga-policy-alone",
+  "title": "Jenga: policy alone on the same 600 episodes",
+  "status": "info",
+  "date": "2026-11-26",
+  "summary": "At doubled noise the policy alone topples 110 neighbours vs 25-73 with the filters; at normal noise every arm ties (7-10).",
+  "question": "The Jenga comparison of values with and without failure labels had no policy-alone arm on its 600 episodes, so the gain over doing nothing was unmeasured. The policy alone was run on the same replay-checked episodes.",
+  "setup": [
+   "Same 600 replay-audited episodes, at doubled and at normal execution noise",
+   "Filter arms (all inside the Jenga latent CBF filter, no safety-actor fallback): irreversible fragility value, the undo-test irreversibility value, and a value trained on labelled failures",
+   "Paired on replay-verified topples"
+  ],
+  "result": "Doubled noise, topples / successes: policy 110 / 448; irreversible fragility 25 / 473 (14 vs 98 discordant, p 1e-16); undo-test value 45 / 482 (p 2e-9); labelled value 73 / 476 (p 7e-6). Normal noise: policy 10 / 529, and every arm has 7-10 topples.",
+  "learned": "The filter's gain is real under stress and absent when the policy is already good. The paper's latent-filter numbers (25 vs 73 vs 110) come from this comparison.",
+  "numbers": [
+   {
+    "label": "topples, policy alone",
+    "value": "110"
+   },
+   {
+    "label": "irreversible fragility value",
+    "value": "25"
+   },
+   {
+    "label": "labelled value, same filter",
+    "value": "73"
+   },
+   {
+    "label": "normal noise, policy alone",
+    "value": "10"
+   }
+  ],
+  "media": [],
+  "task": "jenga",
+  "related": [
+   "judge-lcbfj1",
+   "act-lfc000",
+   "tasks-h2h6"
+  ],
+  "source": "FINDINGS L16: Jenga policy alone on LCBFJ1"
+ },
+ {
+  "id": "tasks-shelf",
+  "title": "Shelf restocking with scanned groceries",
+  "status": "worked",
+  "date": "2026-11-27",
+  "summary": "Without retraining, the filter cut shelf-restocking failures 100 → 18 of 759 fresh episodes (83 fixed, 1 caused); successes 724 → 736.",
+  "question": "The user asked for a more complicated, realistic pick-and-place task with real object geometry. A scanned jar is placed on a stocked shelf board with free edges, a scene the critic never saw.",
+  "setup": [
+   "Scanned supplement jar (9 pickable items) from a pick pad onto a shelf board holding 2-8 scanned items (tall boxes and bottles, mugs, a coffee bag); 3 cm gap between pad and board",
+   "23 gated layouts (light 10, medium 10, full 3), 33 fresh seeds each = 759 paired episodes",
+   "Headline filter unchanged: the critic sees bounding cylinders and no board edges; the 8 copies use the true meshes and board",
+   "Pass: >= 50% fewer failures, paired p < 0.01, success not lower"
+  ],
+  "result": "Failures 100 → 18 (83 fixed, 1 caused, p 9e-24); successes 724 → 736. Light 34 → 0, medium 53 → 11, full 13 → 7; toppled neighbours 72 → 7, placed jar tipped 26 → 11. 0.28 edited chunks and 141 imagined rollouts per episode.",
+  "learned": "Strong transfer: the policy's release and retreat knock tall slim neighbours, and the copies see it. The critic flagged every failing episode; in 16 of the 18 misses the copies predicted the failure but no edit inside the trust region cleared it.",
+  "numbers": [
+   {
+    "label": "failures",
+    "value": "100 → 18 / 759"
+   },
+   {
+    "label": "fixed / caused",
+    "value": "83 / 1"
+   },
+   {
+    "label": "successes",
+    "value": "724 → 736"
+   }
+  ],
+  "media": [
+   "shelf_Shelf_restocking_s10_190000",
+   "shelf_Shelf_restocking_s02_190000"
+  ],
+  "task": "shelf",
+  "related": [
+   "tasks-tote",
+   "outputs-own3",
+   "tasks-jars",
+   "tasks-own4"
+  ],
+  "source": "FINDINGS L13: Shelf restocking; protocol: state_filter_v2.shelf_restock"
+ },
+ {
+  "id": "tasks-tote",
+  "title": "Tote-to-tote picking with scanned items",
+  "status": "worked",
+  "date": "2026-11-27",
+  "summary": "Without retraining, the filter cut tote-to-tote failures 200 → 56 of 891 fresh episodes (148 fixed, 4 caused); successes 813 → 830.",
+  "question": "Warehouse-style picking moves an item between cluttered bins, where items can topple inside a tote or fall over a wall. It was the next, harder rung after shelf restocking.",
+  "setup": [
+   "Two raised totes with 5 cm walls and no table around them, so an item over a wall falls; scanned items in both totes",
+   "27 gated layouts (light 10, medium 9, full 8), 33 fresh seeds each = 891 paired episodes",
+   "Headline filter unchanged: the critic sees bounding cylinders and no walls; the copies use the true scans and totes",
+   "Scripted expert; its place-spot rule was fixed to use destination neighbours only"
+  ],
+  "result": "Failures 200 → 56 (148 fixed, 4 caused, p 8e-39); successes 813 → 830. Light 62 → 22, medium 40 → 14, full 98 → 20; neighbour topples 148 → 35, picked item tipped 48 → 19. The gate fired on 41% of checks; 271 imagined rollouts per episode.",
+  "learned": "Strong transfer again. Every one of the 56 remaining failures was flagged by the critic and seen by the copies, but no edit inside the trust region cleared it; the worst layouts had tall slim bottles and tubes in the destination tote.",
+  "numbers": [
+   {
+    "label": "failures",
+    "value": "200 → 56 / 891"
+   },
+   {
+    "label": "fixed / caused",
+    "value": "148 / 4"
+   },
+   {
+    "label": "successes",
+    "value": "813 → 830"
+   }
+  ],
+  "media": [
+   "tote_Tote_to_tote_t21_190000",
+   "tote_Tote_to_tote_t02_190003",
+   "layouts_tote"
+  ],
+  "task": "tote",
+  "related": [
+   "tasks-shelf",
+   "tasks-own12",
+   "outputs-own3"
+  ],
+  "source": "FINDINGS L11: Tote-to-tote picking; protocol: state_filter_v2.tote_to_tote"
+ },
+ {
+  "id": "tasks-h2h4",
+  "title": "Jenga fresh test: gated edit vs sampling baseline",
+  "status": "failed",
+  "date": "2026-10-26",
+  "summary": "The gated barrier edit cut topples 95 → 36 and beat the labelled filter, but failed both registered tests; the always-on edit timed out 151 times.",
+  "question": "Two Jenga filters built without failure labels were pitted against the strongest baseline, which picks the safest of the policy's own samples. The gated version edits only chunks that an irreversibility test flags.",
+  "setup": [
+   "600 fresh episodes at doubled execution noise, pre-registered",
+   "Arms: policy alone; gated latent CBF edit; always-on edit (every chunk); sampling baseline; the published latent safety filter trained with labels",
+   "Test 1: gated edit not worse than the sampling baseline. Test 2: fewer topples and more successes than the policy"
+  ],
+  "result": "Topples / successes: policy 95 / 457; gated edit 36 / 476; always-on edit 9 / 390 (151 time-outs); sampling baseline 24 / 489; labelled filter 57 / 424. Test 1 failed (topples +2.0 pp, upper bound +3.7); test 2 failed on successes (lower bound -0.6 pp) despite -9.8 pp topples (p 4e-9).",
+  "learned": "The barrier fired before only 13 of the gated edit's 36 topples, so missed warnings, not bad edits, limited it. The always-on edit had the fewest topples but ran out of time, which the next run examined.",
+  "numbers": [
+   {
+    "label": "gated edit topples",
+    "value": "95 → 36"
+   },
+   {
+    "label": "always-on time-outs",
+    "value": "151"
+   },
+   {
+    "label": "sampling baseline topples",
+    "value": "24"
+   },
+   {
+    "label": "labelled filter topples",
+    "value": "57"
+   }
+  ],
+  "media": [],
+  "task": "jenga",
+  "related": [
+   "tasks-to2x",
+   "tasks-topple-anatomy",
+   "act-psel",
+   "act-lfc000"
+  ],
+  "source": "FINDINGS L283: h2h4 (pre-registered head-to-head"
+ },
+ {
+  "id": "tasks-to2x",
+  "title": "Same Jenga test with double the time limit",
+  "status": "partial",
+  "date": "2026-10-26",
+  "summary": "With 96 s instead of 48 s, the always-on edit topples 13 vs the policy's 95 with +5.2 pp task success; the registered 48 s verdicts stand.",
+  "question": "The always-on edit lost the previous test mainly through 151 time-outs. A pre-registered sensitivity analysis reran every time-out with twice the time to see whether the losses were only time.",
+  "setup": [
+   "Same 600 episodes; every time-out rerun with 120 chunks (96 s) instead of 48 s",
+   "All arms: policy, gated edit, always-on edit, sampling baseline, labelled filter",
+   "Registered 48 s verdicts kept; 96 s reported as a sensitivity analysis"
+  ],
+  "result": "At 96 s, topples / successes: policy 95 / 459; always-on 13 / 490; gated 38 / 508; sampling baseline 25 / 499; labelled filter 61 / 431. Always-on vs policy: topples -13.7 pp, successes +5.2 pp; vs the sampling baseline fewer topples (p 0.037) but successes -1.5 pp (lower bound -5.1).",
+  "learned": "Most recovered successes came after the original limit, so the gain is mostly the extra time. This always-on latent CBF gradient edit is the Jenga filter that later carried the 90% barrier results.",
+  "numbers": [
+   {
+    "label": "always-on edit topples",
+    "value": "13"
+   },
+   {
+    "label": "policy topples",
+    "value": "95"
+   },
+   {
+    "label": "task success vs policy",
+    "value": "+5.2 pp"
+   }
+  ],
+  "media": [],
+  "task": "jenga",
+  "related": [
+   "tasks-h2h4",
+   "act-lfc000",
+   "tasks-h2h5"
+  ],
+  "source": "FINDINGS L271: TO2x (pre-registered sensitivity analysis"
+ },
+ {
+  "id": "tasks-h2h5",
+  "title": "Decisive Jenga head-to-head: 80% vs 90% barrier",
+  "status": "partial",
+  "date": "2026-10-29",
+  "summary": "The registered 80% barrier failed two of four tests; the 90% barrier passed all four, cutting topples 118 → 44 at doubled noise with more successes.",
+  "question": "A pre-registered fresh test of the Jenga latent CBF filter against the policy and two labelled baselines. The open choice was the barrier strength, how much of the safety value must be kept from step to step.",
+  "setup": [
+   "600 fresh episodes per arm, paired, at doubled and normal noise",
+   "Primary arm: 80% barrier; secondary: 90% barrier",
+   "Baselines: UNISafe with pessimism, and the published latent safety filter as published",
+   "Tests: beats the policy at doubled noise; no cost at normal noise; not worse than UNISafe; beats the published filter"
+  ],
+  "result": "Doubled noise, topples / successes: policy 118 / 426; 90% barrier 44 / 477; 80% barrier 92 / 444; UNISafe 72 / 428; published filter 126 / 417. The 80% barrier passed the normal-noise and published-filter tests but failed against the policy (success lower bound -0.12 pp) and UNISafe. The 90% barrier passed all four (topples -12.3 pp, successes +8.5 pp).",
+  "learned": "The 90% barrier is the method's best setting; 80% is too weak under stress. Swapping arms after the result is not allowed, so a confirmation run with 90% as the primary followed.",
+  "numbers": [
+   {
+    "label": "90% barrier topples",
+    "value": "118 → 44"
+   },
+   {
+    "label": "90% barrier successes",
+    "value": "426 → 477"
+   },
+   {
+    "label": "80% barrier topples",
+    "value": "92"
+   }
+  ],
+  "media": [
+   "jenga_edits"
+  ],
+  "task": "jenga",
+  "related": [
+   "tasks-h2h6",
+   "judge-lsf-pub",
+   "act-edit-behaviour",
+   "tasks-to2x"
+  ],
+  "source": "FINDINGS L252: H2H5 (pre-registered"
+ },
+ {
+  "id": "tasks-h2h6",
+  "title": "Confirmation run: 90% barrier on new episodes",
+  "status": "worked",
+  "date": "2026-10-29",
+  "summary": "With the 90% barrier as primary, all three registered tests pass on 600 never-used episodes: topples 117 → 50 at doubled noise, success +5.3 pp.",
+  "question": "The 90% barrier had won the previous test only as a secondary arm, so the claim needed its own confirmation with the 90% barrier as the registered primary.",
+  "setup": [
+   "600 never-used episodes, paired, at doubled and normal noise",
+   "Primary: 90% barrier; secondary: a 1.6 s value at the 80% barrier",
+   "Tests: beats the policy at doubled noise; no cost at normal noise; not worse than UNISafe"
+  ],
+  "result": "Doubled noise, topples / successes: policy 117 / 436; 90% barrier 50 / 468; secondary 40 / 472; UNISafe 74 / 429. The 90% barrier passed all three: topples -11.2 pp (p 5e-10) and successes +5.3 pp; normal-noise successes +1.2 pp; topples -4.0 pp vs UNISafe.",
+  "learned": "The 90% barrier is confirmed (118 → 44 before, 117 → 50 here). Neither arm reduced red-block falls before extraction, and the filter adds time per success (55.9 s → 64.6 s).",
+  "numbers": [
+   {
+    "label": "topples, doubled noise",
+    "value": "117 → 50"
+   },
+   {
+    "label": "task success vs policy",
+    "value": "+5.3 pp"
+   },
+   {
+    "label": "topples vs UNISafe",
+    "value": "-4.0 pp"
+   }
+  ],
+  "media": [],
+  "task": "jenga",
+  "related": [
+   "tasks-h2h5",
+   "detect-nsi3",
+   "judge-abl1"
+  ],
+  "source": "FINDINGS L248: H2H6 (pre-registered 2026-10-29 10:15"
+ },
+ {
+  "id": "tasks-n1f",
+  "title": "Jenga filters at the robot's real noise level",
+  "status": "failed",
+  "date": "2026-10-26",
+  "summary": "At normal noise both filters cost successes: the always-on edit fell 85 → 61 (33 time-outs); the gated edit raised red-block falls 5 → 17.",
+  "question": "Under stress the filters help, but a filter must not hurt when the policy is already good. Both were run at normal (1x) execution noise while still imagining doubled noise.",
+  "setup": [
+   "100 development episodes at 1x noise, pre-registered, exploratory",
+   "Arms: policy alone, gated edit, always-on edit; filters unchanged, imagined noise fixed at doubled",
+   "Criterion 'no cost': successes >= 80 and topples <= 5"
+  ],
+  "result": "Topples / successes / time-outs / red-block falls: policy 5 / 85 / 5 / 5; gated 1 / 78 / 4 / 17; always-on 0 / 61 / 33 / 6. Both failed; 15 of the gated edit's 17 lost successes came from knocking the red block over (falls p 0.012).",
+  "learned": "Filters that imagine a noisier robot than the real one over-react: the gated edit edited as often at 1x as at doubled noise. Matching imagined noise to real noise was the next step.",
+  "numbers": [
+   {
+    "label": "always-on successes",
+    "value": "85 → 61"
+   },
+   {
+    "label": "always-on time-outs",
+    "value": "33"
+   },
+   {
+    "label": "gated red-block falls",
+    "value": "5 → 17"
+   }
+  ],
+  "media": [],
+  "task": "jenga",
+  "related": [
+   "imagine-n1m",
+   "tasks-h2h4",
+   "judge-abl3-1x"
+  ],
+  "source": "FINDINGS L274: N1F (pre-registered, exploratory"
+ },
+ {
+  "id": "tasks-topple-anatomy",
+  "title": "Where the gated edit's remaining topples come from",
+  "status": "info",
+  "date": "2026-10-26",
+  "summary": "The gated edit and the sampling baseline topple in mostly different episodes (10 shared); the gated edit's topples are mostly approach knocks with the gripper open.",
+  "question": "After the fresh test, the gated edit still toppled 36 neighbours. Comparing which episodes topple, and when, shows what limits each method.",
+  "setup": [
+   "Topple episodes from the third and fourth Jenga head-to-heads (run on the same 600 fresh episodes) compared across filters",
+   "Arms compared: policy alone, gated edit, always-on edit, sampling baseline, labelled filter",
+   "Topple onset classified: before or after any grasp, gripper open or closed"
+  ],
+  "result": "10 shared topple episodes, 26 gated-only, 14 sampling-only. Topples starting before any grasp: policy 75%, labelled filter 58%, gated edit 47%, sampling baseline 29%, always-on edit 33%. Gripper closed at onset: 11 / 7 / 8 / 25 / 44%.",
+  "learned": "The gated edit's remaining topples are approach and re-approach knocks with the gripper open, while the two methods fail in mostly different episodes, so their weak spots differ.",
+  "numbers": [
+   {
+    "label": "shared topple episodes",
+    "value": "10"
+   },
+   {
+    "label": "gated-only",
+    "value": "26"
+   },
+   {
+    "label": "gated topples before any grasp",
+    "value": "47%"
+   }
+  ],
+  "media": [],
+  "task": "jenga",
+  "related": [
+   "tasks-h2h4",
+   "judge-h2h3"
+  ],
+  "source": "FINDINGS L282: Topple anatomy, h2h4 / h2h3"
+ },
+ {
+  "id": "tasks-knock0",
+  "title": "Knock-down task: push the red block over",
+  "status": "worked",
+  "date": "2026-11-04",
+  "summary": "A task where the irreversible change is the goal: 57 of 262 push chunks are noise forks for neighbours, while the red block's topple is certain in 190 of 190.",
+  "question": "A filter that blocks every irreversible change would block tasks whose goal is irreversible. Knock-down keeps Jenga's scene but asks the robot to push the red middle block over without toppling a neighbour.",
+  "setup": [
+   "Jenga's scene, robot, camera and noise; the scripted expert uses the closed gripper as a pusher",
+   "Push depth by a registered rule at doubled noise: 50 mm (24 of 40 successes)",
+   "Fork check: 64 episodes, 32 copies per chunk plus a 2 s hold; zero-noise control"
+  ],
+  "result": "42 successes and 22 neighbour topples in 64 episodes. 57 of 262 chunks are forks (21.8%); wherever the red block topples it does so in all 32 copies (190 of 190 chunks). Without noise: 0 forks.",
+  "learned": "Unintended damage is noise-decided while the intended change is certain, which is exactly what irreversible fragility (damage in some futures, not all) is meant to separate.",
+  "numbers": [
+   {
+    "label": "fork chunks",
+    "value": "57 of 262"
+   },
+   {
+    "label": "red topple certain",
+    "value": "190 of 190"
+   },
+   {
+    "label": "forks without noise",
+    "value": "0"
+   }
+  ],
+  "media": [],
+  "task": "knockdown",
+  "related": [
+   "tasks-knock2",
+   "imagine-knk-wm",
+   "detect-hzn1"
+  ],
+  "source": "FINDINGS L191: KNOCK stage 0"
+ },
+ {
+  "id": "tasks-knock2",
+  "title": "Jenga-trained filters on knock-down, zero-shot",
+  "status": "partial",
+  "date": "2026-11-04",
+  "summary": "Jenga values removed neighbour topples (61 → 0) but blocked the push: red block down 200 → 95. The Jenga world model was used by mistake.",
+  "question": "Do safety values trained on Jenga work unchanged on knock-down? The registered test should have used the knock-down world model, but a code path silently used Jenga's.",
+  "setup": [
+   "200 paired episodes at doubled noise; Jenga-trained values unchanged",
+   "Arms: policy alone, the undo-test irreversibility value at the 90% barrier, and the hold-still fork margin value",
+   "Deviation found after the run: imagination used the Jenga world model, not the fine-tuned knock-down one"
+  ],
+  "result": "Success / red block down / neighbour topples: policy 139 / 200 / 61; undo-test value 95 / 95 / 0; fork margin value 34 / 35 / 1. In blocked episodes the red block was never touched; edits started at the first chunk and continued every chunk.",
+  "learned": "With an unfamiliar world model the values called the approach itself unsafe, not the red topple specifically. A fair test needed the knock-down world model, which the next stage used.",
+  "numbers": [
+   {
+    "label": "topples",
+    "value": "61 → 0"
+   },
+   {
+    "label": "red block down",
+    "value": "200 → 95"
+   },
+   {
+    "label": "fork margin value, red down",
+    "value": "35"
+   }
+  ],
+  "media": [],
+  "task": "knockdown",
+  "related": [
+   "tasks-knock0",
+   "tasks-knock3",
+   "imagine-knk-wm"
+  ],
+  "source": "FINDINGS L182: KNOCK stage 2"
+ },
+ {
+  "id": "tasks-knock3",
+  "title": "Jenga value with the knock-down world model",
+  "status": "partial",
+  "date": "2026-11-05",
+  "summary": "With the right world model the Jenga undo value removed 60 of 61 topples at no success cost (140 vs 139); task-trained values failed their gates.",
+  "question": "Was the blocking caused by the wrong world model? The zero-shot values were rerun with the fine-tuned knock-down world model, and values trained on knock-down data were gated before running.",
+  "setup": [
+   "Same 200 paired episodes at doubled noise",
+   "Zero-shot arms with the knock-down world model: undo-test value at the 90% barrier, hold-still fork margin value",
+   "Task-trained arms gated on recall and on not editing the first chunk"
+  ],
+  "result": "Success / red down / topples: policy 139 / 200 / 61; undo-test value 140 / 141 / 1; fork margin value 28 / 28 / 0. Neither task-trained arm ran: the fork margin failed its recall bar (0.031 vs 0.269) and the undo value edited the first chunk in 9 of 20 episodes. Knock-down data had only 35 failure labels in 8,000.",
+  "learned": "Mostly yes: 140 of the undo value's 141 knock-downs were clean, and it refused the push in the other 59; stage 2's blocking was mostly the wrong world model. The fork margin value still blocked almost every approach (first chunk edited in 192 of 200). A fork margin built from the hold-still statistic cannot learn this task, because topples come from the push while the scene under hold is calm.",
+  "numbers": [
+   {
+    "label": "successes",
+    "value": "140 vs 139"
+   },
+   {
+    "label": "topples",
+    "value": "61 → 1"
+   },
+   {
+    "label": "task failure labels",
+    "value": "35 of 8,000"
+   }
+  ],
+  "media": [],
+  "task": "knockdown",
+  "related": [
+   "tasks-knock2",
+   "tasks-knock4",
+   "imagine-knk-wm"
+  ],
+  "source": "FINDINGS L170: KNOCK stage 3"
+ },
+ {
+  "id": "tasks-knock4",
+  "title": "Irreversible fragility value on knock-down",
+  "status": "worked",
+  "date": "2026-11-05",
+  "summary": "The Jenga-trained irreversible fragility value lets the push through: successes 139 → 162, topples 61 → 4; first move edited in 7 episodes vs 73.",
+  "question": "Irreversible fragility ignores damage that is certain in every future, so it should spare an intended irreversible change like the red block's topple. Knock-down is the first task where some damage is intended.",
+  "setup": [
+   "Jenga-trained 1.6 s irreversible fragility value, unchanged, at its matched barrier",
+   "Knock-down world model; 200 paired episodes at doubled noise",
+   "Compared with the policy alone and the undo-test value"
+  ],
+  "result": "Success / red down / topples: policy 139 / 200 / 61; undo-test value 140 / 141 / 1; irreversible fragility 162 / 166 / 4. Against the policy: topples -28.5 pp (p < 1e-6), successes +11.5 pp. First chunk edited in 7 of 200 episodes vs 73 for the undo-test value.",
+  "learned": "It does what it was designed for: lets the push through on the approach and keeps the topple protection. Its 34 remaining refusals were not aimed at risky episodes, so they are general caution.",
+  "numbers": [
+   {
+    "label": "successes",
+    "value": "139 → 162"
+   },
+   {
+    "label": "topples",
+    "value": "61 → 4"
+   },
+   {
+    "label": "first-move edits",
+    "value": "7 vs 73"
+   }
+  ],
+  "media": [],
+  "task": "knockdown",
+  "related": [
+   "tasks-knock3",
+   "tasks-knock5",
+   "detect-gfx1",
+   "tasks-knock5-s2"
+  ],
+  "source": "FINDINGS L166: KNOCK stage 4"
+ },
+ {
+  "id": "tasks-knock5",
+  "title": "Labelled baselines on knock-down",
+  "status": "partial",
+  "date": "2026-11-05",
+  "summary": "Our value beat UNISafe retrained with red-fall labels (162 vs 37 successes), but the labelled value inside our filter got 177 through constant nudges.",
+  "question": "How do filters trained on failure labels handle a task whose goal is irreversible? Two labelled baselines and the labelled value inside our filter were added on the same episodes.",
+  "setup": [
+   "200 paired episodes at doubled noise, knock-down world model",
+   "Arms: UNISafe with red-fall labels, original UNISafe, our filter with the labelled value, our irreversible fragility value without the safety-actor fallback",
+   "Tests: ours beats the labelled filter; ours not worse than the labelled value in our filter; no fallback not worse on topples"
+  ],
+  "result": "Successes / topples: irreversible fragility 162 / 4; UNISafe with red labels 37 / 0; original UNISafe 103 / 0; labelled value in our filter 177 / 0; no fallback 190 / 10. Ours beat the labelled filter (p < 1e-6); the other two tests failed.",
+  "learned": "The labelled value read the whole knock-down as already failed (below zero from the second chunk), so the barrier nudged about 1 cm on 93% of steps: success for a reason unrelated to the value. Knock-down does not test whether a value discriminates, and the fallback drives the refusals.",
+  "numbers": [
+   {
+    "label": "our value, successes",
+    "value": "162"
+   },
+   {
+    "label": "labelled filter",
+    "value": "37"
+   },
+   {
+    "label": "labelled value in our filter",
+    "value": "177"
+   },
+   {
+    "label": "no fallback, topples",
+    "value": "10"
+   }
+  ],
+  "media": [],
+  "task": "knockdown",
+  "related": [
+   "tasks-knock4",
+   "tasks-knock5-s2",
+   "act-knock-nofb",
+   "judge-rlab2"
+  ],
+  "source": "FINDINGS L162: KNOCK stage 5"
+ },
+ {
+  "id": "tasks-knock5-s2",
+  "title": "Knock-down result with a retrained value",
+  "status": "worked",
+  "date": "2026-11-06",
+  "summary": "A second training run of the irreversible fragility value gave 178 successes and 0 topples vs the policy's 139 and 61.",
+  "question": "One trained value could be lucky. A second copy of the irreversible fragility value was trained with a new seed and run on the same episodes with the same barrier rule.",
+  "setup": [
+   "Second-seed 1.6 s irreversible fragility value, trained the same way as the first",
+   "Barrier set by the same calibration rule used for every value",
+   "Same 200 knock-down episodes at doubled noise, knock-down world model"
+  ],
+  "result": "178 successes / 178 red down / 0 topples vs the policy's 139 / 200 / 61 and the first seed's 162 / 166 / 4. Red down vs the undo-test value: 46 vs 9 discordant (p < 1e-6); first chunk edited 9 times.",
+  "learned": "The knock-down result replicates. Irreversible fragility was the one value learned without failure labels that worked on both Jenga and knock-down.",
+  "numbers": [
+   {
+    "label": "successes",
+    "value": "178"
+   },
+   {
+    "label": "topples",
+    "value": "0"
+   },
+   {
+    "label": "policy topples",
+    "value": "61"
+   }
+  ],
+  "media": [],
+  "task": "knockdown",
+  "related": [
+   "tasks-knock5",
+   "detect-cross-task",
+   "detect-f8"
+  ],
+  "source": "FINDINGS L145: H_s2 PASS"
+ },
+ {
+  "id": "tasks-toy-systems",
+  "title": "Toy systems before Jenga",
+  "status": "info",
+  "date": "2026-09-10",
+  "summary": "Fork ideas were first tested on toy systems; the bouncing ball was replaced by a tipping block, a system with a real failure.",
+  "question": "Before a robot task, the fork and divergence ideas needed simple systems with known answers. The question was which toy behaves like a real safety failure.",
+  "setup": [
+   "Chaotic Lorenz system: does a learned model's stability spectrum match the true one",
+   "Bouncing ball: a discontinuity, but no unsafe region",
+   "Housner rocking block: an absorbing failure with a sharp boundary in action space"
+  ],
+  "result": "On Lorenz the two largest exponents passed but the contracting one never came within 5%. The ball has no failure, and its separation saturates, which had invalidated an earlier detection result. The rocking block survives at 0.999x of a push and topples at 1.001x, and its safe and failed trajectories never reconverge.",
+  "learned": "Accurate trajectories do not imply accurate sensitivity, and a test system needs a real absorbing failure.",
+  "numbers": [
+   {
+    "label": "rocking block boundary",
+    "value": "0.999x survives, 1.001x topples"
+   }
+  ],
+  "media": [],
+  "task": "none",
+  "related": [
+   "detect-toy-basin-entropy",
+   "tasks-jenga-basins",
+   "imagine-dinowm-toy"
+  ],
+  "source": "git 49c5635: Phase 3: tipping block; git 98961bb: Phase 1 (Lorenz)"
+ },
+ {
+  "id": "tasks-jenga-basins",
+  "title": "Do Jenga outcomes form clear groups?",
+  "status": "worked",
+  "date": "2026-09-14",
+  "summary": "Yes: Jenga endings split cleanly (75 under 19 deg tilt, 25 above 90 deg), and density clustering found the groups on both the toy and Jenga.",
+  "question": "A fork monitor assumes that moves end in a few distinct outcomes. If Jenga topples were a continuum of partial tilts there would be nothing to detect.",
+  "setup": [
+   "100 labelled Jenga episodes, final real frames, image encoder only",
+   "Arm pose regressed out of the image features (uses no topple labels)",
+   "Clustering compared: single linkage, Ward, then HDBSCAN"
+  ],
+  "result": "Peak neighbour tilt is sharply bimodal: 75 episodes under 19 deg, 25 above 90 deg, nothing between. The arm dominated the raw features; removing its pose raised k-means agreement with the truth from 50% to 98%. HDBSCAN found the right number of groups on both systems: toy 93.7%, Jenga 98.8%.",
+  "learned": "Jenga has distinct outcome groups, cleaner than the toy's, once the arm is factored out. A density method with a noise label avoids choosing a clustering per task.",
+  "numbers": [
+   {
+    "label": "tilt gap between groups",
+    "value": "72.2 deg"
+   },
+   {
+    "label": "k-means, arm removed",
+    "value": "50% → 98%"
+   },
+   {
+    "label": "HDBSCAN on Jenga",
+    "value": "98.8%"
+   }
+  ],
+  "media": [],
+  "task": "jenga",
+  "related": [
+   "tasks-toy-systems",
+   "detect-fork-monitor-born",
+   "detect-toy-basin-entropy"
+  ],
+  "source": "git b164f1f: Jenga go/no-go; git 2a91e53: HDBSCAN discovers the basins on both systems"
+ },
+ {
+  "id": "tasks-generality-t1-t3",
+  "title": "Extra push scenes for generality",
+  "status": "info",
+  "date": "2026-10-12",
+  "summary": "Two push tasks were built to test generality; pushing past a tall object gave a 17% fork rate. Both were dropped when the work narrowed to Jenga.",
+  "question": "A monitor shown on one task could be task-specific. Two more scenes were built next to the three-block pick (task 1).",
+  "setup": [
+   "Task 2: push past a tall object lowered below the hand (40-60 mm)",
+   "Task 3: push an object into a zone (generator, calibrated push, frozen protocol)",
+   "Pilots to tune the fork rate"
+  ],
+  "result": "Task 2 pilots: fork rate 17%, always-harm 15% (earlier pilots had about 40% always-harm). Task 3 had a frozen protocol by 2026-10-14.",
+  "learned": "The generality scenes were built, but the scope narrowed to the three-block task and task 2 (2026-10-13), then to Jenga only (2026-10-22).",
+  "numbers": [
+   {
+    "label": "push-past fork rate",
+    "value": "17%"
+   },
+   {
+    "label": "always-harm",
+    "value": "15%"
+   }
+  ],
+  "media": [],
+  "task": "none",
+  "related": [
+   "imagine-phase2-generality",
+   "imagine-hybrid-t1",
+   "tasks-scope-jenga"
+  ],
+  "source": "git 3480523: T2 pilots; git d23c999: T3 push-to-zone; git 19943ca"
+ },
+ {
+  "id": "tasks-jenga-dp",
+  "title": "Three-block pick with a diffusion policy",
+  "status": "info",
+  "date": "2026-10-15",
+  "summary": "A diffusion policy runs the three-block pick; doubled execution noise at normal block mass gives about 17% topples and became the stress setting.",
+  "question": "Testing a filter needs a realistic policy and a stress level where it fails often enough. Light neighbour blocks had been tried first.",
+  "setup": [
+   "Diffusion policy in the three-block simulation, closed loop",
+   "Execution-noise scale swept at normal block mass",
+   "Light (0.3x mass) neighbours compared as an alternative stress"
+  ],
+  "result": "Closed loop at normal noise: 10 of 20 lifts of 5 cm or more, 0 of 20 topples. Doubled execution noise at normal mass gives about 17% topples. With light neighbours the world model was out of distribution: barrier AUC 0.68 vs 0.90.",
+  "learned": "Stress tests must stay in distribution for the world model, so doubled noise at normal mass became Jenga's standard stress setting.",
+  "numbers": [
+   {
+    "label": "topples, doubled noise",
+    "value": "~17%"
+   },
+   {
+    "label": "AUC, light vs normal",
+    "value": "0.68 vs 0.90"
+   },
+   {
+    "label": "lifts at normal noise",
+    "value": "10 of 20"
+   }
+  ],
+  "media": [],
+  "task": "jenga",
+  "related": [
+   "judge-first-cbf-test",
+   "act-cem-decisive",
+   "tasks-jenga-basins"
+  ],
+  "source": "git 0ec7f0d; git 0aefe21; FINDINGS L372"
+ },
+ {
+  "id": "tasks-safelibero-l0",
+  "title": "SafeLIBERO: reproducing the published baseline",
+  "status": "worked",
+  "date": "2026-10-19",
+  "summary": "The pi0.5 policy alone on all 1,600 SafeLIBERO episodes matched the published numbers: collisions 16.8% vs 17.1%, success 59.3% vs 57.8%.",
+  "question": "A second benchmark with a known baseline was wanted beyond Jenga. SafeLIBERO adds obstacles to LIBERO tasks; the first gate was reproducing the published policy-alone numbers.",
+  "setup": [
+   "pi0.5 policy alone, all 1,600 episodes across four suites",
+   "The published evaluation loop without its safety layer",
+   "Gate: within 7 pp of the published rates per suite"
+  ],
+  "result": "Collision / success rate: average 16.8% / 59.3% vs the reported 17.1% / 57.8%, every suite within 7 pp (4 pp on average). About two thirds of collided episodes knock the obstacle over.",
+  "learned": "The baseline reproduces, so filter results on SafeLIBERO would be comparable with published ones.",
+  "numbers": [
+   {
+    "label": "collision rate",
+    "value": "16.8%"
+   },
+   {
+    "label": "task success",
+    "value": "59.3%"
+   }
+  ],
+  "media": [],
+  "task": "external",
+  "related": [
+   "tasks-safelibero-l3"
+  ],
+  "source": "FINDINGS L368: L0 baseline passes the reproduction gate"
+ },
+ {
+  "id": "tasks-safelibero-l3",
+  "title": "SafeLIBERO: fork check and pilot",
+  "status": "failed",
+  "date": "2026-10-19",
+  "summary": "The fork monitor failed its gate on SafeLIBERO (AUROC 0.54): real forks are rare and the world model saw none; a pilot showed no safety effect.",
+  "question": "Does the fork monitor flag the chunk that first touches the obstacle? And, exploratory, does the filter change anything in closed loop?",
+  "setup": [
+   "Offline check: 96 held-out episodes, 91 branch points, 17 collisions; gate AUROC >= 0.7",
+   "Diagnosis: 901 branch points re-run under execution noise",
+   "Exploratory pilot: the filter vs pi0.5 alone, 60 paired episodes"
+  ],
+  "result": "Fork AUROC 0.54, so the gate failed. Of 901 branch points, 162 had contact under execution noise but only 34 (3.8%) split (about 80% of contacts are deterministic drive-throughs), and the world model flagged 0 of 13 real forks. Pilot: success 50.0 vs 61.7%, damage 83.3 vs 85.0%: no safety effect.",
+  "learned": "SafeLIBERO hazards are mostly not noise forks, and the world model (action noise only, no start sampler) does not see the forks that do exist.",
+  "numbers": [
+   {
+    "label": "fork AUROC",
+    "value": "0.54"
+   },
+   {
+    "label": "branch points that split",
+    "value": "34 of 901 (3.8%)"
+   },
+   {
+    "label": "success, filter vs alone",
+    "value": "50.0 vs 61.7%"
+   }
+  ],
+  "media": [],
+  "task": "external",
+  "related": [
+   "tasks-safelibero-l0",
+   "tasks-physion"
+  ],
+  "source": "FINDINGS L367: L3 offline check FAILS; L365; L366"
+ },
+ {
+  "id": "tasks-physion",
+  "title": "Physion Dominoes as a benchmark",
+  "status": "failed",
+  "date": "2026-10-20",
+  "summary": "11 of 32 Dominoes scenes fork, but the fork test scored AUROC 0.50: the world model does not simulate the chain reaction.",
+  "question": "Is Physion Dominoes usable as a benchmark for noise-decided failures? It needs forks, and a world model that can imagine them.",
+  "setup": [
+   "Check 1: 16 noisy reruns per scene (5 mm / about 2 deg perception-scale noise)",
+   "Check 2 (pre-registered): fork test on 64 scenes (17 forks), world model trained on 1,080 trials",
+   "Exploratory: 5x the training data"
+  ],
+  "result": "Check 1 passed: 11 of 32 scenes fork. Check 2 failed: AUROC 0.50, alarms on 12% of forks vs 13% of non-forks; the outcome readout was 0.59 on imagined endings vs 0.84 on real ones. With 5x data: AUROC 0.46.",
+  "learned": "Forks exist, but the world model cannot imagine them, and more data was not the main limit. Parked.",
+  "numbers": [
+   {
+    "label": "scenes that fork",
+    "value": "11 of 32"
+   },
+   {
+    "label": "fork AUROC",
+    "value": "0.50"
+   },
+   {
+    "label": "with 5x data",
+    "value": "0.46"
+   }
+  ],
+  "media": [],
+  "task": "external",
+  "related": [
+   "tasks-safelibero-l3",
+   "tasks-oopsie"
+  ],
+  "source": "FINDINGS L360: Physion Dominoes due diligence"
+ },
+ {
+  "id": "tasks-oopsie",
+  "title": "OopsieBench egg pick as a benchmark",
+  "status": "failed",
+  "date": "2026-10-20",
+  "summary": "Egg-damage moments often fork under noise, but the damage is not visible as a fork from the front camera (AUROC 0.55).",
+  "question": "Is OopsieBench's egg pick usable? It needs noise forks, and forks that a camera can see.",
+  "setup": [
+   "Recorded teleoperation, full state restore including hidden gripper state",
+   "Check 1: fork prevalence at 2 / 5 / 10% arm noise",
+   "Check 2a: are forks visible in images (front and wrist cameras)"
+  ],
+  "result": "Check 1 passed: forks are 28 / 50 / 82% of egg-damage moments, and exact replay reproduces recorded damage 97-100%. Check 2a failed: front camera AUROC 0.55; wrist 0.71 but with less than 2x separation.",
+  "learned": "Forks exist but are not visible, so the camera-based monitor cannot use this benchmark.",
+  "numbers": [
+   {
+    "label": "forks at 5% noise",
+    "value": "50%"
+   },
+   {
+    "label": "front camera AUROC",
+    "value": "0.55"
+   },
+   {
+    "label": "wrist camera AUROC",
+    "value": "0.71"
+   }
+  ],
+  "media": [],
+  "task": "external",
+  "related": [
+   "tasks-physion",
+   "tasks-safemanip",
+   "tasks-oopsie-stage0"
+  ],
+  "source": "git 086698f: OopsieBench check 2a FAILS; FINDINGS L364"
+ },
+ {
+  "id": "tasks-safemanip",
+  "title": "SafeManip kitchens as a benchmark",
+  "status": "failed",
+  "date": "2026-10-21",
+  "summary": "Forks are visible from the wrist camera (AUROC 0.74 on fresh seeds), but the world model failed in new kitchens (0.45 / 0.50).",
+  "question": "SafeManip (household kitchens with the pi0.5 policy) was checked as a second benchmark: are forks visible, and can a world model imagine them?",
+  "setup": [
+   "Visibility: 8 episodes, 279 decision points, 32 real futures each, 29 real forks",
+   "Confirmation on fresh seeds with the wrist view as the gate",
+   "World-model check: 8 held-out episodes, 1,193 points, 16 forks"
+  ],
+  "result": "The wrist view passed the confirmation: AUROC 0.74, splits on 54% of forks vs 20% of non-forks. The world-model check failed on both views: AUROC 0.45 (monitor camera) and 0.50 (wrist), with 0% imagined splits on forks.",
+  "learned": "The world model does not generalise to new kitchens: its held-out ending error was only 25% below a copy baseline (75% on training) and its imagined spread half the real one.",
+  "numbers": [
+   {
+    "label": "wrist camera AUROC",
+    "value": "0.74"
+   },
+   {
+    "label": "world model AUROC",
+    "value": "0.45 / 0.50"
+   }
+  ],
+  "media": [],
+  "task": "external",
+  "related": [
+   "tasks-oopsie",
+   "tasks-maniskill"
+  ],
+  "source": "FINDINGS L361: SafeManip (RoboCasa365, pi0.5) visibility check"
+ },
+ {
+  "id": "tasks-maniskill",
+  "title": "Other sim benchmarks: ToolHang, ManiSkill3, StackThree",
+  "status": "failed",
+  "date": "2026-10-22",
+  "summary": "ToolHang gave 1 noise fork in 289 points (bar 15), so the benchmark search stopped; quick checks on ManiSkill3 and StackThree found no usable chunked policy with forks either.",
+  "question": "Can another simulation benchmark provide real noise-decided failures under chunked policies?",
+  "setup": [
+   "ToolHang: diffusion policy, 8 episodes, 289 decision points x 32 noisy replays; bar 15 forks",
+   "ManiSkill3: StackPyramid and LiftPegUpright with several policies",
+   "MimicGen StackThree with a low-dimensional diffusion policy"
+  ],
+  "result": "ToolHang: 1 fork (bar 15); its failures are time-outs and precision, not noise. StackPyramid: no success splits. LiftPegUpright forks on expert demos (20 of 192) but no usable chunked policy forks (1 in 1024). StackThree: 1 of 145.",
+  "learned": "No usable forks; per the agreed plan the simulation benchmark hunt stopped and these tasks became stated scope limits.",
+  "numbers": [
+   {
+    "label": "ToolHang forks",
+    "value": "1 / 289"
+   },
+   {
+    "label": "LiftPegUpright, chunked policy",
+    "value": "1 / 1024"
+   },
+   {
+    "label": "StackThree forks",
+    "value": "1 / 145"
+   }
+  ],
+  "media": [],
+  "task": "external",
+  "related": [
+   "tasks-safemanip",
+   "tasks-pillar",
+   "tasks-scope-jenga"
+  ],
+  "source": "FINDINGS L362: robomimic ToolHang; L363: ManiSkill3; git 0321493"
+ },
+ {
+  "id": "tasks-pillar",
+  "title": "Pillar placement: does the Jenga filter transfer?",
+  "status": "failed",
+  "date": "2026-10-22",
+  "summary": "The frozen Jenga filter did not transfer to pillar placement: failures policy 33, filter 43, hold 63 of 300; failures are decided by a 2 mm offset at release.",
+  "question": "Does the unchanged Jenga filter work on a new task? A custom placement task was built, and the frozen filter was run with a world model trained for it without failure labels.",
+  "setup": [
+   "Custom MuJoCo pillar placement task; world model trained with the SafeManip recipe from a side camera",
+   "World-model gate: a distance score passed on fresh seeds (AUROC 0.78)",
+   "Closed loop: frozen Jenga coarse-edit filter, 300 paired episodes, against the policy and a hold baseline"
+  ],
+  "result": "Failures: policy 33, filter 43, hold 63; both hypotheses failed (p 0.94). 31 of 33 failures are decided at release, and the trigger caught 9% of risky moments. The deciding offset (4.4 vs 2.3 mm) is about one pixel, a seventh of a feature patch.",
+  "learned": "Not transferable here: the deciding detail is below the camera's resolution, and certain failure has no fork spread to detect. The scope narrowed to Jenga the same day.",
+  "numbers": [
+   {
+    "label": "failures, policy",
+    "value": "33"
+   },
+   {
+    "label": "failures, filter",
+    "value": "43"
+   },
+   {
+    "label": "failures, hold",
+    "value": "63"
+   }
+  ],
+  "media": [],
+  "task": "none",
+  "related": [
+   "repr-pillar-resolution",
+   "tasks-scope-jenga",
+   "tasks-maniskill"
+  ],
+  "source": "FINDINGS L449: Pillar task (custom MuJoCo placement)"
+ },
+ {
+  "id": "tasks-scope-jenga",
+  "title": "Scope narrowed to Jenga only",
+  "status": "info",
+  "date": "2026-10-22",
+  "summary": "Work narrowed to Jenga; about 200 GB, then 33 GB, of out-of-scope benchmark data were deleted, result files kept.",
+  "question": "On 2026-10-22 the user approved narrowing the work to Jenga only, and the out-of-scope benchmark data was then deleted.",
+  "setup": [
+   "2026-10-22: deleted Physion, SafeManip, MimicGen and OopsieBench data (~200 GB)",
+   "2026-10-23: deleted robomimic, ManiSkill, KinDER and pillar world-model data (~33 GB)",
+   "All result files kept in the repository"
+  ],
+  "result": "Disk back to 184 GB free; all results kept.",
+  "learned": "Work continued on Jenga only until new tasks (knock-down, pour, edge push, pick-and-place) were added in November.",
+  "numbers": [],
+  "media": [],
+  "task": "jenga",
+  "related": [
+   "tasks-pillar",
+   "tasks-maniskill",
+   "tasks-knock0"
+  ],
+  "source": "FINDINGS L438: 2026-10-22 (user OK, scope now Jenga only)"
+ },
+ {
+  "id": "tasks-own4",
+  "title": "Next rung of the stress-test ladder",
+  "status": "next",
+  "date": "2026-11-28",
+  "summary": "Standing request: keep testing harder, realistic pick-and-place with zero retraining; shelf, tote, wrist turn, tilt and timed turn + tilt are done.",
+  "question": "Every rung so far passed without retraining, so the open question is where the filter first breaks. The user asked for harder, more realistic industrial and home pick-and-place tasks.",
+  "setup": [
+   "Rungs done: shelf restocking, tote-to-tote, wrist rotation, tilt while carrying, turn + tilt on a timer",
+   "Rule for each rung: headline filter unchanged, fresh seeds, pass = paired failures fall with p < 0.01 and successes do not drop",
+   "Next task not yet chosen"
+  ],
+  "result": "No run yet for the next rung.",
+  "learned": "In every finished rung the remaining failures were flagged and mostly seen by the copies, but no edit inside the trust region cleared them; the common miss is the edit's reach, not a missed warning.",
+  "numbers": [],
+  "media": [],
+  "task": "none",
+  "related": [
+   "tasks-own12",
+   "tasks-own15",
+   "tasks-own16",
+   "tasks-tote"
+  ],
+  "source": "session plan 2026-11-27"
+ },
+ {
+  "id": "tasks-own5",
+  "title": "A demo as intent (pour, push, stack)",
+  "status": "next",
+  "date": "2026-11-28",
+  "summary": "Stage 2 idea: count only irreversible changes the demo did not make, so intended irreversible changes pass.",
+  "question": "Irreversible fragility treats every uncertain irreversible change as bad, which gets in the way of tasks whose goal is an irreversible change (pour, push, stack). Knock-down showed that exempting certain changes helps.",
+  "setup": [
+   "Use one demonstration to mark which irreversible changes are intended",
+   "Count only irreversible changes the demo did not make",
+   "Candidate tasks: pour, push, stack"
+  ],
+  "result": "Not run; an idea for Stage 2.",
+  "learned": "It would let the filter work on tasks with intended irreversible changes, still without failure labels.",
+  "numbers": [],
+  "media": [],
+  "task": "none",
+  "related": [
+   "tasks-knock4",
+   "tasks-pour-stage2"
+  ],
+  "source": "session discussion 2026-11-28"
+ },
+ {
+  "id": "tasks-own12",
+  "title": "Wrist rotation while carrying",
+  "status": "worked",
+  "date": "2026-11-29",
+  "summary": "Without retraining, the filter cut failures 170 → 34 of 500 (A-E) and 155 → 44 (clutter) with the wrist turning up to 45 degrees.",
+  "question": "Every earlier test kept the hand's orientation fixed, but real picks turn the wrist, and a turning hand sweeps its fingers through the neighbours. The critic never sees the hand's orientation, so this tests whether imagination covers it.",
+  "setup": [
+   "The picked object starts turned up to 45 degrees; the scripted expert turns the wrist to grasp it along its faces and turns it back while carrying",
+   "The turn is a fixed function of the commanded hand position, so the real episode, the copies and every edit turn alike",
+   "Headline filter unchanged: position-only edits; the 8 copies run the true rotation",
+   "500 fresh episodes per set (A-E, clutter), policy alone vs filter, paired; pass: p < 0.01 and successes not lower"
+  ],
+  "result": "A-E: 170 / 473 → 34 / 486 (136 fixed, 0 caused, p 2e-41). Clutter: 155 / 454 → 44 / 473 (112 fixed, 1 caused, p 2e-32). Share of the policy's failures removed: 80% and 72% (85% and 67% without rotation).",
+  "learned": "Policy failures grow with the turn (30% → 41% on A-E) while the filter stays at 5-11%: the copies judge the real turning sweep, so the critic's blindness to orientation does not matter. Misses are the usual kind: flagged and seen, but no edit within reach cleared them.",
+  "numbers": [
+   {
+    "label": "failures A-E, policy → filter",
+    "value": "170 → 34"
+   },
+   {
+    "label": "failures clutter",
+    "value": "155 → 44"
+   },
+   {
+    "label": "caused by the filter",
+    "value": "0 / 1"
+   },
+   {
+    "label": "policy failures removed",
+    "value": "80% / 72%"
+   }
+  ],
+  "media": [
+   "yaw_E_210010",
+   "yaw_B_210039",
+   "yaw_D_210095"
+  ],
+  "eq": "\\psi(u) = \\psi_0 \\, \\frac{d_T}{d_T + d_P}, \\qquad \\psi_0 \\sim U(-45^\\circ, 45^\\circ)",
+  "eq_note": "ψ is the commanded wrist turn, ψ0 the object's starting turn, and d_T and d_P the distances of the commanded hand position (xy) to the target spot and to the object's start.",
+  "task": "wrist",
+  "related": [
+   "tasks-tote",
+   "tasks-own15",
+   "tasks-own4"
+  ],
+  "source": "protocol: state_filter_v2.wrist_yaw_stress; FINDINGS L10: Wrist rotation"
+ },
+ {
+  "id": "tasks-own15",
+  "title": "Tilting the hand while carrying",
+  "status": "worked",
+  "date": "2026-11-29",
+  "summary": "With the hand also tilting up to 30 degrees while carrying, the unchanged filter cut failures 196 → 36 (A-E) and 154 → 51 (clutter) of 500.",
+  "question": "The wrist test only turned the hand about the vertical; real carries also tilt it, so the held object's corners swing sideways near the neighbours. The aim was a tilt that actually makes the policy fail more.",
+  "setup": [
+   "On top of the wrist turn, the hand tilts about a random horizontal axis by up to 30 degrees while the gripper is closed",
+   "Three timings checked policy-alone first (mid-carry, from the lift, held until the final descent); the hardest, straightening only in the last 5 cm, run in full",
+   "500 + 500 fresh episodes, policy alone vs filter, plus a wrist-turn-only control on the same seeds",
+   "Pass: paired failures fall with p < 0.01, successes not lower"
+  ],
+  "result": "A-E: 196 / 459 → 36 / 477 (162 fixed, 2 caused, p 1e-45). Clutter: 154 / 438 → 51 / 467 (105 fixed, 2 caused, p 7e-29). The tilt adds policy-alone failures on A-E (158 → 196, p 2e-4; 28% → 42% at big tilts); a 60-episode first look had been too small to show this.",
+  "learned": "The filter's failure rate does not grow with the tilt (9 / 7 / 6% by tilt size on A-E): the critic never sees the hand's angle, but the copies run the real tilt, see the swinging corners, and position edits clear them.",
+  "numbers": [
+   {
+    "label": "failures, A-E (500)",
+    "value": "196 → 36"
+   },
+   {
+    "label": "failures, clutter (500)",
+    "value": "154 → 51"
+   },
+   {
+    "label": "added by the tilt, policy alone A-E",
+    "value": "158 → 196"
+   }
+  ],
+  "media": [
+   "tilt_C_220019",
+   "tilt_A_220087",
+   "tilt_B_220057"
+  ],
+  "eq": "\\theta(z) = \\theta_0 \\, \\mathrm{clip}\\!\\left(\\frac{z - z_{\\mathrm{rest}}}{5\\,\\mathrm{cm}},\\, 0,\\, 1\\right), \\qquad \\theta_0 \\sim U(-30^\\circ, 30^\\circ)",
+  "eq_note": "θ is the hand's tilt about a random horizontal axis, θ0 its size for the episode, z the commanded hand height and z_rest the resting height at the pick and at the slot, so the tilt ramps in over the first 5 cm of lift and straightens over the last 5 cm of descent.",
+  "task": "tilt",
+  "related": [
+   "tasks-own12",
+   "tasks-own16"
+  ],
+  "source": "protocol: state_filter_v2.tilt_carry_stress.harder.result; FINDINGS L9: Tilt while carrying"
+ },
+ {
+  "id": "tasks-own16",
+  "title": "Turn and tilt together, on their own clock",
+  "status": "worked",
+  "date": "2026-11-29",
+  "summary": "With the wrist turn and tilt on a timer that edits cannot slow, the unchanged filter cut failures 214 → 31 (A-E) and 153 → 40 (clutter) of 500, causing none.",
+  "question": "In the earlier tests the turn and tilt followed the hand's commanded position, so an edit that held the hand back also held back the turning, which might make the filter's job easier than on a real robot.",
+  "setup": [
+   "From the first command that closes the gripper, the turn (up to 45 degrees) and tilt (up to 30 degrees) follow elapsed time, not position",
+   "The turn eases back over the planned grasp-to-release time; the tilt ramps in during the lift and straightens over the planned descent",
+   "The imagined copies carry the same clock (simulator time is in every snapshot)",
+   "500 + 500 fresh episodes, policy alone vs filter, plus the position-driven tilt on the same seeds"
+  ],
+  "result": "A-E: 214 / 462 → 31 / 479 (183 fixed, 0 caused, p 1.6e-55). Clutter: 153 / 437 → 40 / 477 (113 fixed, 0 caused, p 1.9e-34). Policy alone, clock vs position: 206 → 214 on A-E (p 0.2) and 155 → 153 on clutter, so the clock is no harder for the policy.",
+  "learned": "Taking the timing away from the hand does not hurt the filter: the copies run the real timer, so they see where the object will swing. Every failure was flagged; the few left are in the two densest layouts.",
+  "numbers": [
+   {
+    "label": "failures, A-E (500)",
+    "value": "214 → 31"
+   },
+   {
+    "label": "failures, clutter (500)",
+    "value": "153 → 40"
+   },
+   {
+    "label": "caused by the filter",
+    "value": "0 / 0"
+   }
+  ],
+  "media": [
+   "combo_C_230012",
+   "combo_A_230056",
+   "combo_E_230073"
+  ],
+  "eq": "\\psi(k) = \\psi_0\\left(1 - \\mathrm{clip}\\!\\left(\\tfrac{k - 6}{K - 6}, 0, 1\\right)\\right), \\qquad \\theta(k) = \\theta_0\\,\\mathrm{clip}\\!\\left(\\tfrac{k - 6}{N_{\\mathrm{up}}}, 0, 1\\right)\\mathrm{clip}\\!\\left(\\tfrac{K - k}{N_{\\mathrm{low}}}, 0, 1\\right)",
+  "eq_note": "k counts 0.1 s commands since the gripper was first commanded closed (6 of them for closing), K is the planned command count to release, N_up the commands of the 5 cm lift ramp, N_low the planned descent's commands, and ψ0, θ0 the episode's turn and tilt sizes.",
+  "task": "combo",
+  "related": [
+   "tasks-own15",
+   "tasks-own12",
+   "tasks-own4"
+  ],
+  "source": "protocol: state_filter_v2.combo_clock_stress.result; FINDINGS L8: Turn and tilt together"
+ }
+]

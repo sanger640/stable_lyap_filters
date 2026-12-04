@@ -69,21 +69,37 @@ The previous handoffs (Jenga phase) are in `docs/history/`.
 
 ## 4. Where things live
 
-- **World-model code:** `eval/wm_v3.py` (base model), `eval/wm_icwm*.py` (general / in-context models, bake, plain, scale,
-  contact), `eval/wm_points.py` (hull points, contact features, per-object fit), `eval/icwm_scenes*.py` (scene generators).
-- **Results:** `results/program_b/wm_gso/` (`icwm/`, `icwm_scale/`, `points_wm/`, `shapecheck/`, `site/`).
-  - Big `.npz` / `.pt` files are not in git; they are on this disk only.
-- **Session tools:** `scripts/session_tools/` holds this session's chain scripts (`fitdiag/`), the closed-loop WM runner and
-  analysis (`wmi/`: `wmt_icwm_replay.py`, `icwm_an2.py`), and the sources of the dashboard and map (`dash/`, `map/v2/`).
-  - They contain absolute paths to the old session scratchpad (`/tmp/claude-1000/.../scratchpad`), which a reboot clears.
-  - A full copy of that scratchpad (data included) is at `/home/corey/wksp/scratchpad_backup/a018206d/`.
-- **Research reports:** `reports/` (In-context world model adaptation, Surface point shape world models) and `research_notes/`.
-- **Pages:**
-  - **Dashboard:** https://claude.ai/artifact/SLYfzDh75p5P6w46HPZ4JK. Source `scripts/session_tools/dash/index.html`.
-    - Keep it minimal: headline, one-line takeaway; detail stays in FINDINGS.
-  - **Safety Filter Map:** https://claude.ai/artifact/WPeCvHbRyYEV5u1fdXN8pm. Source `scripts/session_tools/map/v2/`.
-    - Workflow: append an entry to `updates.json`, run `build_v2.py`, publish `index.html` with `map_data.json`.
-  - Both are updated after every result.
+- **Code:** `eval/`. World models: `wm_v3.py`, `wm_icwm*.py`, `wm_points.py`. Filter: `pnp_ibe.py` + `scripts/best_filter_env.sh`.
+  Scene generators: `icwm_scenes*.py`.
+- **In git:**
+  - code, docs, result summaries (json / log / rollouts);
+  - the key weights (C10g critic + margin + `wm_state*.pt`, `wm_v3.pt`, v1 `wm_icwm.pt`, the 0.64 model `icwm_nocontext.pt`,
+    `start_ctx0_v3fmt.pt`);
+  - the 9 held-out site windows (`results/program_b/wm_gso/site/*_held.npz`, the offline benchmark);
+  - the simulator archive (`vendor/panda_express_sim.tar`).
+- **Not in git (regenerate):**
+  - scanned meshes: `bash scripts/fetch_gso.sh` (pinned, sha256-checked);
+  - training scenes: `scripts/session_tools/fitdiag/icwm_record.sh` (`eval/icwm_scenes.py gen`, then `record 20 <procs>`; ~3.4 GB);
+  - site data: `SITE_LAYOUT=<L> python3 eval/wm_site.py record <L> 300000 200 8`.
+- **Lab website:** `site/`, readable by any agent without claude.ai. See `site/README.md`. Live copies: dashboard
+  https://claude.ai/artifact/SLYfzDh75p5P6w46HPZ4JK, map https://claude.ai/artifact/WPeCvHbRyYEV5u1fdXN8pm.
+  After each result, update `site/` and republish both.
+- **Session tools:** `scripts/session_tools/` holds the chain scripts and closed-loop WM runner (`wmi/`). They contain old
+  absolute paths: point them at your repo before rerunning.
+- **Research reports:** `reports/` and `research_notes/`.
+
+## 4b. Run on another machine (RTX 5090 / MacBook)
+
+```bash
+pip install -r requirements-pnp.txt      # 5090: torch from the cu128 index
+bash scripts/fetch_gso.sh                # 44 scanned objects -> external/gso
+export PNP_NOBJ=8 PNP_VARY=1
+python3 eval/wm_points.py fit ctrl start /tmp/check.json
+```
+
+- The last line is a check: the 0.64 model on the 9 held-out site layouts should give mean recall 0.6586 (as
+  `points_wm/fit_start.json`). Small last-digit differences across platforms are possible.
+- **Mac:** set `WM_DEV=mps` (or `cpu`) for training. In `run.sh`, set `ICC_SKIP_CUDA=1` to skip the wait for CUDA.
 
 ## 5. After each result (the user's process)
 

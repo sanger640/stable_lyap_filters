@@ -17,14 +17,14 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, "/home/corey/wksp/stable_lyap_filters/eval")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import wm_v2  # noqa: E402
 import wm_gso as G  # noqa: E402
 
 R = wm_v2.install()                          # module level, so spawn workers install it too
 IB, P = R.I, R.P
 FW = R.J.Filter
-OUT = Path("/home/corey/wksp/stable_lyap_filters/results/program_b/wm_gso/a2")
+OUT = Path(__file__).resolve().parent.parent / "results/program_b/wm_gso/a2"
 REC = {"on": False, "trajs": [], "call": -1}
 NSTATE, NCMD = 11, 20
 

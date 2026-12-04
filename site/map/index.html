@@ -1,0 +1,501 @@
+<title>Safety Filter Map</title>
+<link rel="artifact-thumbnail" href="thumb.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  --bg:#f6f5f1;--surface:#ffffff;--sunk:#efede7;--ink:#1a1e23;--muted:#555e69;--faint:#8b929b;--line:#e3e0d8;--line2:#d4d0c6;
+  --accent:#1d5a6e;--accent-ink:#ffffff;--accent-soft:#e2edf0;
+  --ok:#2c7a4c;--ok-bg:#e4f1e8;--part:#9a6200;--part-bg:#f8eed9;--bad:#b1392e;--bad-bg:#f7e3e0;--run:#2456a4;--run-bg:#e2ebf8;--next:#5a6370;--next-bg:#eeede9;--info:#686d74;--info-bg:#ecebe7;
+  --shadow:0 1px 2px rgba(20,24,30,.05),0 4px 14px rgba(20,24,30,.05);
+  --serif:"Newsreader",Georgia,"Times New Roman",serif;--sans:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#111316;--surface:#191c20;--sunk:#15181b;--ink:#e7e5e0;--muted:#a4abb4;--faint:#79818b;--line:#272b30;--line2:#353a40;
+  --accent:#74b6c8;--accent-ink:#0d1a1f;--accent-soft:#1b2c32;
+  --ok:#6cc391;--ok-bg:#16291e;--part:#e0ad55;--part-bg:#2c2414;--bad:#ec8277;--bad-bg:#2f1a18;--run:#86aef0;--run-bg:#18233a;--next:#a4abb4;--next-bg:#22262b;--info:#a4abb4;--info-bg:#22262b;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 18px rgba(0,0,0,.25);color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#111316;--surface:#191c20;--sunk:#15181b;--ink:#e7e5e0;--muted:#a4abb4;--faint:#79818b;--line:#272b30;--line2:#353a40;
+  --accent:#74b6c8;--accent-ink:#0d1a1f;--accent-soft:#1b2c32;
+  --ok:#6cc391;--ok-bg:#16291e;--part:#e0ad55;--part-bg:#2c2414;--bad:#ec8277;--bad-bg:#2f1a18;--run:#86aef0;--run-bg:#18233a;--next:#a4abb4;--next-bg:#22262b;--info:#a4abb4;--info-bg:#22262b;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 18px rgba(0,0,0,.25);color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{background:var(--bg);color:var(--ink)}
+body{font-family:var(--sans);font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+button{font:inherit;color:inherit}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:20px}
+h1,h2,h3{font-family:var(--serif);font-weight:500;letter-spacing:-.01em;text-wrap:balance;margin:0}
+.eyebrow{font-size:11.5px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--faint)}
+.mono{font-family:var(--mono);font-size:12.5px}
+/* top bar */
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;gap:18px;min-height:60px;flex-wrap:wrap;padding-block:8px}
+.brand{display:flex;align-items:center;gap:10px;cursor:pointer}
+.brand b{font-family:var(--serif);font-size:21px;font-weight:600;letter-spacing:-.01em}
+.tabs{display:flex;gap:2px;background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:3px}
+.tabs button{border:0;background:transparent;padding:6px 13px;border-radius:7px;font-size:13.5px;font-weight:500;color:var(--muted);cursor:pointer}
+.tabs button[aria-current="page"]{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+.search{margin-left:auto;position:relative;flex:1 1 220px;max-width:340px}
+.search input{width:100%;padding:8px 12px 8px 34px;border:1px solid var(--line2);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px}
+.search svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--faint)}
+.results{position:absolute;top:calc(100% + 6px);left:0;right:0;background:var(--surface);border:1px solid var(--line2);border-radius:10px;box-shadow:var(--shadow);max-height:60vh;overflow:auto;z-index:30}
+.results button{display:block;width:100%;text-align:left;border:0;background:none;padding:9px 12px;cursor:pointer;border-bottom:1px solid var(--line)}
+.results button:hover,.results button.on{background:var(--accent-soft)}
+.results small{color:var(--faint);display:block;font-size:12px}
+main{padding-block:28px 64px}
+/* pills */
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;padding:2px 9px 2px 8px;border-radius:999px;white-space:nowrap;line-height:1.6}
+.pill i{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block}
+.s-worked{color:var(--ok);background:var(--ok-bg)}.s-partial{color:var(--part);background:var(--part-bg)}.s-failed{color:var(--bad);background:var(--bad-bg)}
+.s-running{color:var(--run);background:var(--run-bg)}.s-next{color:var(--next);background:var(--next-bg)}.s-info{color:var(--info);background:var(--info-bg)}
+.s-next i{background:transparent;border:1.5px solid currentColor}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);background:var(--sunk);border:1px solid var(--line);padding:2px 9px;border-radius:999px;white-space:nowrap;cursor:pointer}
+.chip:hover{border-color:var(--line2);color:var(--ink)}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
+.d-worked{background:var(--ok)}.d-partial{background:var(--part)}.d-failed{background:var(--bad)}.d-running{background:var(--run)}.d-next{background:transparent;border:1.5px solid var(--next)}.d-info{background:var(--info)}
+/* overview */
+.hero{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:36px;align-items:end;margin-bottom:34px}
+.hero h1{font-size:clamp(30px,4.2vw,44px);line-height:1.08;margin:8px 0 14px}
+.hero p{color:var(--muted);font-size:16.5px;max-width:62ch;margin:0}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.stat b{display:block;font-family:var(--serif);font-size:30px;font-weight:500;line-height:1.1;font-variant-numeric:tabular-nums}
+.stat span{font-size:12.5px;color:var(--muted)}
+.bar{display:flex;height:6px;border-radius:4px;overflow:hidden;margin-top:12px;gap:2px}
+.bar i{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px;font-size:12px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.sec{margin-top:44px}
+.sec-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+.sec-h h2{font-size:25px}
+.sec-h p{margin:0;color:var(--muted);font-size:14px}
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.stage{padding:18px 18px 16px;border-right:1px solid var(--line);cursor:pointer;position:relative;display:flex;flex-direction:column;gap:8px;min-width:0}
+.stage:last-child{border-right:0}
+.stage:hover{background:var(--accent-soft)}
+.stage .n{font-family:var(--mono);font-size:11.5px;color:var(--accent);font-weight:500}
+.stage h3{font-size:21px}
+.stage p{margin:0;color:var(--muted);font-size:13.5px}
+.stage .eqmini{font-size:13px;color:var(--ink);overflow-x:auto;padding:6px 0 2px;min-height:34px}
+.stage .counts{display:flex;gap:10px;font-size:12px;color:var(--faint);margin-top:auto;flex-wrap:wrap}
+.stage .counts span{display:inline-flex;align-items:center;gap:4px}
+.stage:not(:last-child)::after{content:"";position:absolute;right:-7px;top:26px;width:12px;height:12px;background:var(--surface);border-top:1px solid var(--line);border-right:1px solid var(--line);transform:rotate(45deg);z-index:2}
+.stage:hover::after{background:var(--accent-soft)}
+.side3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
+.side3 .stage{border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.side3 .stage::after{display:none}
+figure{margin:0}
+.fig{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;overflow:hidden}
+.fig img{width:100%;height:auto;display:block;border-radius:6px;cursor:zoom-in;background:#fff}
+.fig figcaption{font-size:13px;color:var(--muted);margin-top:10px;max-width:110ch}
+.fig video{width:100%;display:block;border-radius:6px;background:#000}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tblwrap{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow-x:auto}
+.tbl th,.tbl td{padding:10px 14px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.tbl th{font-size:11.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--faint);font-weight:600;background:var(--sunk)}
+.tbl tr:last-child td{border-bottom:0}
+.tbl td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tbl tr.click{cursor:pointer}.tbl tr.click:hover td{background:var(--accent-soft)}
+.cols2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+.list{background:var(--surface);border:1px solid var(--line);border-radius:14px}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);cursor:pointer;align-items:start}
+.row:last-child{border-bottom:0}.row:hover{background:var(--accent-soft)}
+.row .t{font-weight:500}.row .m{font-size:12.5px;color:var(--faint);display:flex;gap:8px;flex-wrap:wrap;margin-top:2px}
+.row .s{font-size:13.5px;color:var(--muted);margin-top:3px}
+.row .dot{margin-top:7px}
+/* explore */
+.explore{display:grid;grid-template-columns:250px minmax(0,1fr);gap:28px;align-items:start}
+.side{position:sticky;top:84px;max-height:calc(100vh - 100px);overflow:auto;padding-right:4px}
+.side .b{margin-bottom:6px}
+.side .bh{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;background:none;padding:7px 10px;border-radius:8px;cursor:pointer;font-weight:600;font-size:14px;text-align:left}
+.side .bh:hover{background:var(--sunk)}
+.side .bh.on{background:var(--accent-soft);color:var(--accent)}
+.side .bh small,.side .g small{font-weight:400;color:var(--faint);font-family:var(--mono);font-size:11.5px}
+.side .g{display:flex;justify-content:space-between;width:100%;border:0;background:none;padding:5px 10px 5px 22px;border-radius:7px;cursor:pointer;font-size:13.5px;color:var(--muted);text-align:left}
+.side .g:hover{background:var(--sunk);color:var(--ink)}.side .g.on{color:var(--accent);font-weight:600}
+.sidesel{display:none}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0 18px}
+.toolbar .chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.toolbar select{font:inherit;font-size:13px;padding:4px 8px;border-radius:8px;border:1px solid var(--line2);background:var(--surface);color:var(--ink);margin-left:auto}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px 13px;cursor:pointer;display:flex;flex-direction:column;gap:7px;transition:border-color .12s,box-shadow .12s;min-width:0}
+.card:hover{border-color:var(--line2);box-shadow:var(--shadow)}
+.card .top2{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.card h3{font-family:var(--sans);font-size:15px;font-weight:600;line-height:1.35;letter-spacing:0}
+.card p{margin:0;font-size:13.5px;color:var(--muted)}
+.card .foot{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--faint);margin-top:auto;flex-wrap:wrap}
+.card .thumb{aspect-ratio:16/9;border-radius:7px;overflow:hidden;background:var(--sunk);max-width:100%}
+.card .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.ghead h2{font-size:28px}.ghead p{color:var(--muted);margin:6px 0 0;max-width:75ch}
+.gsep{margin:26px 0 12px;display:flex;align-items:center;gap:10px}
+.gsep h3{font-family:var(--sans);font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.gsep::after{content:"";flex:1;height:1px;background:var(--line)}
+/* detail */
+.detail{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:40px;align-items:start}
+.crumbs{font-size:13px;color:var(--faint);display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.crumbs a{color:var(--muted)}
+.detail h1{font-size:clamp(28px,3.6vw,40px);line-height:1.12;margin:10px 0 12px}
+.meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.lede{font-family:var(--serif);font-size:20px;line-height:1.45;color:var(--ink);margin:18px 0 6px;max-width:62ch}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:22px 0 6px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.tile b{display:block;font-family:var(--mono);font-size:17px;font-weight:500;font-variant-numeric:tabular-nums;line-height:1.3;word-break:break-word}
+.tile span{font-size:12px;color:var(--muted)}
+.prose h2{font-size:22px;margin:30px 0 8px}
+.prose p,.prose li{max-width:68ch;color:var(--ink)}
+.prose p{margin:0 0 10px}
+.prose ul{margin:0;padding-left:20px}.prose li{margin:4px 0}
+.eqbox{background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:10px;padding:14px 18px;margin:12px 0;overflow-x:auto}
+.eqbox .note{font-size:13px;color:var(--muted);margin-top:8px}
+.media{display:grid;gap:14px;margin-top:10px}
+.aside{position:sticky;top:84px;display:flex;flex-direction:column;gap:14px}
+.box{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.box h4{margin:0 0 8px;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);font-weight:600}
+.box .row{padding:8px 0;border-bottom:1px solid var(--line);grid-template-columns:auto minmax(0,1fr)}
+.box .row:hover{background:none}.box .row:hover .t{color:var(--accent)}
+.box .row:last-child{border-bottom:0}
+.taskbox img{width:100%;border-radius:7px;display:block;margin-bottom:8px}
+.src{font-family:var(--mono);font-size:12px;color:var(--faint);word-break:break-word}
+.pn{display:flex;justify-content:space-between;gap:10px;margin-top:34px;border-top:1px solid var(--line);padding-top:16px}
+.pn button{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px 14px;cursor:pointer;text-align:left;max-width:48%;min-width:0}
+.pn button:hover{border-color:var(--line2)}
+.pn small{display:block;color:var(--faint);font-size:12px}
+/* tasks */
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.tcard{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;transition:box-shadow .12s,border-color .12s}
+.tcard:hover{box-shadow:var(--shadow);border-color:var(--line2)}
+.tcard .img{aspect-ratio:16/8;background:var(--sunk);overflow:hidden}
+.tcard .img img{width:100%;height:100%;object-fit:cover;display:block}
+.tcard .img.ph{display:grid;place-items:center;color:var(--faint);font-family:var(--serif);font-size:20px}
+.tcard .body{padding:14px 16px 16px;display:flex;flex-direction:column;gap:6px;flex:1}
+.tcard h3{font-size:20px}
+.tcard p{margin:0;color:var(--muted);font-size:13.5px}
+.tcard .hl{margin-top:auto;padding-top:8px;font-family:var(--mono);font-size:12.5px;color:var(--ink);border-top:1px solid var(--line)}
+.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:18px}
+.kv .box p{margin:0;font-size:14px}
+/* timeline */
+.tl{position:relative;padding-left:22px}
+.tl::before{content:"";position:absolute;left:6px;top:4px;bottom:4px;width:2px;background:var(--line)}
+.tlm{margin:24px 0 8px;font-family:var(--serif);font-size:22px;position:relative}
+.tlm::before{content:"";position:absolute;left:-21px;top:9px;width:12px;height:12px;border-radius:50%;background:var(--bg);border:2px solid var(--accent)}
+.tlr{display:grid;grid-template-columns:88px auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 12px;border-radius:9px;cursor:pointer}
+.tlr:hover{background:var(--surface)}
+.tlr .dt{font-family:var(--mono);font-size:12px;color:var(--faint)}
+.tlr .t{font-size:14px}.tlr .b{font-size:12px;color:var(--faint)}
+/* mind map */
+.mm{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow-x:auto;position:relative}
+.mm svg{display:block;min-width:1080px;width:100%;height:auto}
+.mm text{font-family:var(--sans);fill:var(--ink)}
+.mm .lk{fill:none;stroke:var(--line2);stroke-width:1.4;transition:stroke .12s}
+.mm .ctr circle{fill:var(--accent)}.mm .ctr text{fill:var(--accent-ink);font-family:var(--serif);font-size:13.5px;font-weight:600}
+.mm .br rect{fill:var(--surface);stroke:var(--ink);stroke-width:1.3}
+.mm .br text.l{font-family:var(--serif);font-size:16px;font-weight:600}
+.mm .br text.c{font-size:10.5px;fill:var(--faint);font-family:var(--mono)}
+.mm .br,.mm .gp,.mm .dt{cursor:pointer}
+.mm .br:hover rect{fill:var(--accent-soft);stroke:var(--accent)}
+.mm .gp rect{fill:var(--sunk);stroke:var(--line);stroke-width:1}
+.mm .gp text{font-size:12.5px}.mm .gp text.c{fill:var(--faint);font-family:var(--mono);font-size:10.5px}
+.mm .gp:hover rect{fill:var(--accent-soft);stroke:var(--accent)}
+.mm g.hl .lk,.mm .lk.hl{stroke:var(--accent);stroke-width:2}
+.mm .dt circle{stroke:var(--surface);stroke-width:1.2;transition:r .1s}
+.mm .dt:hover circle{r:5.6}
+.mm .f-worked{fill:var(--ok)}.mm .f-partial{fill:var(--part)}.mm .f-failed{fill:var(--bad)}.mm .f-running{fill:var(--run)}.mm .f-info{fill:var(--info)}
+.mm .f-next{fill:var(--surface);stroke:var(--next)!important;stroke-width:1.4!important}
+.mmtip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:12.5px;padding:6px 9px;border-radius:7px;max-width:300px;z-index:5;box-shadow:var(--shadow)}
+.mmtip small{display:block;opacity:.7;font-size:11.5px}
+/* lightbox */
+.lb{position:fixed;inset:0;background:rgba(10,12,14,.86);display:grid;place-items:center;z-index:50;padding:24px;cursor:zoom-out}
+.lb img{max-width:100%;max-height:90vh;border-radius:8px;background:#fff}
+.empty{color:var(--faint);font-size:14px;padding:20px 0}
+.foot{color:var(--faint);font-size:12.5px}
+footer.pg{border-top:1px solid var(--line);margin-top:56px;padding-top:16px;color:var(--faint);font-size:12.5px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+@media (max-width:960px){
+  .hero,.cols2,.detail{grid-template-columns:minmax(0,1fr)}
+  .flow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stage{border-bottom:1px solid var(--line)}.stage::after{display:none}
+  .explore{grid-template-columns:minmax(0,1fr)}
+  .side{display:none}.sidesel{display:block;width:100%;font:inherit;padding:8px 10px;border-radius:9px;border:1px solid var(--line2);background:var(--surface);color:var(--ink)}
+  .aside{position:static}
+}
+@media (max-width:620px){
+  .stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .flow,.side3,.kv{grid-template-columns:minmax(0,1fr)}
+  .tlr{grid-template-columns:70px auto minmax(0,1fr)}.tlr .b{display:none}
+  .search{max-width:none;flex-basis:100%;order:3}
+  .top .wrap{gap:10px}
+}
+</style>
+
+<header class="top"><div class="wrap">
+  <div class="brand" data-go="overview" title="Overview">
+    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.5" fill="none" stroke="var(--accent)" stroke-width="1.5"/><g fill="var(--accent)"><circle cx="14" cy="6.5" r="1.8"/><circle cx="19.3" cy="8.7" r="1.8"/><circle cx="21.5" cy="14" r="1.8"/><circle cx="19.3" cy="19.3" r="1.8"/><circle cx="14" cy="21.5" r="1.8" fill="var(--bad)"/><circle cx="8.7" cy="19.3" r="1.8"/><circle cx="6.5" cy="14" r="1.8"/><circle cx="8.7" cy="8.7" r="1.8"/></g><circle cx="14" cy="14" r="3" fill="var(--ink)"/></svg>
+    <b>Safety Filter Map</b>
+  </div>
+  <nav class="tabs" aria-label="Views">
+    <button data-go="overview">Overview</button><button data-go="map">Map</button><button data-go="explore">Explore</button><button data-go="tasks">Tasks</button><button data-go="timeline">Timeline</button>
+  </nav>
+  <div class="search">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="q" type="search" placeholder="Search experiments, tasks, numbers" autocomplete="off" aria-label="Search">
+    <div class="results" id="qres" hidden></div>
+  </div>
+</div></header>
+<main class="wrap" id="view" aria-live="polite"><p class="empty">Loading the map&hellip;</p></main>
+<div class="lb" id="lb" hidden><img alt=""></div>
+
+<script>
+window.MathJax={tex:{inlineMath:[["\\(","\\)"]]},svg:{fontCache:"global"},startup:{typeset:false}};
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg-full.js" async></script>
+<script>
+(()=>{
+const $=s=>document.querySelector(s), esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const ST={worked:"Worked",partial:"Partial",failed:"Failed",running:"Running",next:"Next",info:"Measurement"};
+const ORDER=["worked","partial","failed","running","next","info"];
+let D=null, N={}, M={}, T={}, BR={};
+const pill=s=>`<span class="pill s-${s}"><i></i>${ST[s]||s}</span>`;
+const dot=s=>`<span class="dot d-${s}" title="${ST[s]||s}"></span>`;
+const fmtD=d=>{if(!d)return"";const x=new Date(d+"T12:00:00");return x.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})};
+const fmtM=d=>new Date(d+"T12:00:00").toLocaleDateString("en-GB",{month:"long",year:"numeric"});
+const go=h=>{location.hash=h};
+const view=$("#view");
+
+function tex(el){ if(window.MathJax&&MathJax.typesetPromise){MathJax.typesetPromise([el]).catch(()=>{})} else setTimeout(()=>tex(el),400) }
+function mediaHTML(k,big){
+  const m=M[k]; if(!m) return "";
+  if(m.type==="video") return `<figure class="fig"><video controls preload="metadata" playsinline src="${esc(m.src)}#t=0.1"></video><figcaption>${m.title&&m.group&&m.group!=="Figures"?`<b>${esc(m.group)}: ${esc(m.title)}.</b> `:""}${esc(m.caption)}</figcaption></figure>`;
+  return `<figure class="fig"><img src="${esc(m.src)}" alt="${esc(m.caption)}" loading="lazy" data-zoom><figcaption>${esc(m.caption)}</figcaption></figure>`;
+}
+function thumbOf(n){ for(const k of n.media||[]){const m=M[k]; if(m&&m.type==="image") return m.src} const t=T[n.task]; if(t&&t.image&&M[t.image]) return M[t.image].src; return null }
+function card(n,withThumb){
+  const th=withThumb?thumbOf(n):null; const hasVid=(n.media||[]).some(k=>M[k]&&M[k].type==="video");
+  return `<article class="card" data-n="${esc(n.id)}" tabindex="0">
+    ${th?`<div class="thumb"><img src="${esc(th)}" alt="" loading="lazy"></div>`:""}
+    <div class="top2">${pill(n.status)}<span class="foot">${fmtD(n.date)}</span></div>
+    <h3>${esc(n.title)}</h3><p>${esc(n.summary||n.result||"")}</p>
+    <div class="foot">${T[n.task]?`<span>${esc(T[n.task].name)}</span>`:""}${hasVid?"<span>&#9654; video</span>":""}${n.eq?"<span>&fnof; equation</span>":""}</div></article>`;
+}
+function row(n){return `<div class="row" data-n="${esc(n.id)}" tabindex="0">${dot(n.status)}<div><div class="t">${esc(n.title)}</div><div class="m"><span>${fmtD(n.date)}</span><span>${esc(BR[n.branch]?.label||"")} &middot; ${esc(n.group)}</span></div>${n.summary?`<div class="s">${esc(n.summary)}</div>`:""}</div></div>`}
+function counts(list){const c={};ORDER.forEach(s=>c[s]=0);list.forEach(n=>c[n.status]=(c[n.status]||0)+1);return c}
+function statusBar(list){const c=counts(list),t=list.length||1;const col={worked:"var(--ok)",partial:"var(--part)",failed:"var(--bad)",running:"var(--run)",next:"var(--line2)",info:"var(--info)"};
+  return `<div class="bar">${ORDER.filter(s=>c[s]).map(s=>`<i style="width:${100*c[s]/t}%;background:${col[s]}" title="${ST[s]} ${c[s]}"></i>`).join("")}</div>
+  <div class="legend">${ORDER.filter(s=>c[s]).map(s=>`<span>${dot(s)}${ST[s]} ${c[s]}</span>`).join("")}</div>`}
+
+/* ---------- views ---------- */
+function vOverview(){
+  const nodes=D.nodes, recent=[...nodes].filter(n=>n.status!=="next").sort((a,b)=>b.date.localeCompare(a.date)).slice(0,8);
+  const now=nodes.filter(n=>n.status==="running"||n.status==="next").sort((a,b)=>(a.status===b.status?b.date.localeCompare(a.date):a.status==="running"?-1:1));
+  const stage=(b,i)=>{const L=nodes.filter(n=>n.branch===b.key),c=counts(L);return `<div class="stage" data-go="explore.${b.key}" tabindex="0">
+     ${i!=null?`<span class="n">${String(i+1).padStart(2,"0")}</span>`:""}<h3>${esc(b.label)}</h3><p>${esc(b.blurb)}</p>
+     ${b.eq_short?`<div class="eqmini">\\(${esc(b.eq_short)}\\)</div>`:""}
+     <div class="counts"><span>${L.length} experiments</span><span>${dot("worked")}${c.worked}</span><span>${dot("partial")}${c.partial}</span><span>${dot("failed")}${c.failed}</span></div></div>`};
+  const main=D.branches.filter(b=>["detect","imagine","judge","act"].includes(b.key)), side=D.branches.filter(b=>!["detect","imagine","judge","act"].includes(b.key));
+  const hl=D.tasks.filter(t=>(t.headline||[]).length);
+  view.innerHTML=`
+  <section class="hero"><div><div class="eyebrow">Research map &middot; ${nodes.length} experiments since ${fmtD(D.first)}</div>
+    <h1>A safety filter that imagines before it lets a robot move</h1>
+    <p>${esc(D.intro)}</p></div>
+    <div><div class="stats"><div class="stat"><b>${nodes.length}</b><span>experiments</span></div><div class="stat"><b>${D.tasks.length}</b><span>tasks and scenes</span></div><div class="stat"><b>${now.length}</b><span>running or next</span></div></div>${statusBar(nodes)}</div></section>
+
+  <section class="sec"><div class="sec-h"><h2>How the filter works</h2><p>Four steps at every decision, every 0.2 s. Click a step to see everything tried for it.</p></div>
+    <div class="flow">${main.map((b,i)=>stage(b,i)).join("")}</div>
+    <div class="side3">${side.map(b=>stage(b,null)).join("")}</div></section>
+
+  <section class="sec">${mediaHTML("pipeline")}</section>
+
+  ${hl.length?`<section class="sec"><div class="sec-h"><h2>Headline results</h2><p>Failures with the policy alone vs with the filter. Click a task for its page.</p></div>
+    <div class="tblwrap"><table class="tbl"><thead><tr><th>Task</th><th>Measure</th><th>Policy alone</th><th>With the filter</th><th>Set</th></tr></thead><tbody>
+    ${hl.map(t=>t.headline.slice(0,1).map(h=>`<tr class="click" data-go="task.${t.key}"><td><b>${esc(t.name)}</b></td><td>${esc(h.label)}</td><td class="num">${esc(h.policy)}</td><td class="num">${esc(h.filter)}</td><td>${esc(h.note||"")}</td></tr>`).join("")).join("")}
+    </tbody></table></div></section>`:""}
+
+  <section class="sec cols2">
+    <div><div class="sec-h"><h2>Now and next</h2></div><div class="list">${now.map(row).join("")||'<p class="empty" style="padding:16px">Nothing running.</p>'}</div></div>
+    <div><div class="sec-h"><h2>Latest results</h2><a href="#timeline">Full timeline &rarr;</a></div><div class="list">${recent.map(row).join("")}</div></div>
+  </section>`;
+  tex(view);
+}
+
+let XF={status:"all",sort:"new"};
+function vExplore(bkey,gname){
+  bkey=bkey||D.branches[0].key; const b=BR[bkey]; let L=D.nodes.filter(n=>n.branch===bkey);
+  const groups=b.groups.filter(g=>L.some(n=>n.group===g));
+  if(gname) L=L.filter(n=>n.group===gname);
+  const LF=XF.status==="all"?L:L.filter(n=>n.status===XF.status);
+  const srt=a=>[...a].sort((x,y)=>XF.sort==="new"?y.date.localeCompare(x.date):x.date.localeCompare(y.date));
+  const c=counts(L);
+  const side=D.branches.map(B=>{const n=D.nodes.filter(x=>x.branch===B.key);return `<div class="b"><button class="bh ${B.key===bkey&&!gname?"on":""}" data-go="explore.${B.key}">${esc(B.label)} <small>${n.length}</small></button>
+     ${B.key===bkey?B.groups.filter(g=>n.some(x=>x.group===g)).map(g=>`<button class="g ${g===gname?"on":""}" data-go="explore.${B.key}.${encodeURIComponent(g)}">${esc(g)} <small>${n.filter(x=>x.group===g).length}</small></button>`).join(""):""}</div>`}).join("");
+  const opts=D.branches.map(B=>`<option value="explore.${B.key}" ${B.key===bkey&&!gname?"selected":""}>${esc(B.label)}</option>${B.key===bkey?B.groups.filter(g=>D.nodes.some(x=>x.branch===B.key&&x.group===g)).map(g=>`<option value="explore.${B.key}.${encodeURIComponent(g)}" ${g===gname?"selected":""}>   ${esc(B.label)} &rsaquo; ${esc(g)}</option>`).join(""):""}`).join("");
+  let body="";
+  if(gname||XF.sort!=="group") body=`<div class="cards">${srt(LF).map(n=>card(n,true)).join("")}</div>`;
+  if(!gname && XF.sort==="group") body=groups.map(g=>{const G=LF.filter(n=>n.group===g); return G.length?`<div class="gsep"><h3>${esc(g)}</h3></div><div class="cards">${[...G].sort((x,y)=>y.date.localeCompare(x.date)).map(n=>card(n,true)).join("")}</div>`:""}).join("");
+  view.innerHTML=`<div class="explore"><aside class="side">${side}</aside>
+   <section><select class="sidesel" aria-label="Section">${opts}</select>
+    <div class="ghead"><div class="crumbs"><a href="#explore">Explore</a> &rsaquo; <a href="#explore.${bkey}">${esc(b.label)}</a>${gname?` &rsaquo; ${esc(gname)}`:""}</div>
+    <h2 style="margin-top:8px">${esc(gname||b.label)}</h2><p>${esc(gname?(b.gblurb?.[gname]||b.blurb):b.blurb)}</p>
+    ${!gname&&b.eq?`<div class="eqbox">\\[${esc(b.eq)}\\]<div class="note">${esc(b.eq_note||"")}</div></div>`:""}</div>
+    <div class="toolbar">${["all",...ORDER].filter(s=>s==="all"||c[s]).map(s=>`<button class="chip ${XF.status===s?"on":""}" data-f="${s}">${s==="all"?"All "+L.length:ST[s]+" "+c[s]}</button>`).join("")}
+      <select id="sort" aria-label="Order"><option value="new" ${XF.sort==="new"?"selected":""}>Newest first</option><option value="old" ${XF.sort==="old"?"selected":""}>Oldest first</option>${gname?"":`<option value="group" ${XF.sort==="group"?"selected":""}>By group</option>`}</select></div>
+    ${body||'<p class="empty">Nothing with this status here.</p>'}</section></div>`;
+  view.querySelector(".sidesel").onchange=e=>go(e.target.value);
+  view.querySelector("#sort").onchange=e=>{XF.sort=e.target.value;route()};
+  view.querySelectorAll("[data-f]").forEach(x=>x.onclick=()=>{XF.status=x.dataset.f;route()});
+  tex(view);
+}
+
+function vNode(id){
+  const n=N[id]; if(!n){view.innerHTML=`<p class="empty">Not found.</p>`;return}
+  const b=BR[n.branch]; const sib=D.nodes.filter(x=>x.branch===n.branch&&x.group===n.group).sort((a,c)=>a.date.localeCompare(c.date)||a.title.localeCompare(c.title));
+  const i=sib.indexOf(n), prev=sib[i-1], next=sib[i+1]; const t=T[n.task];
+  const rel=(n.related||[]).map(r=>N[r]).filter(Boolean);
+  const setup=Array.isArray(n.setup)?`<ul>${n.setup.map(s=>`<li>${esc(s)}</li>`).join("")}</ul>`:(n.setup?`<p>${esc(n.setup)}</p>`:"");
+  view.innerHTML=`<div class="detail"><article>
+    <div class="crumbs"><a href="#explore.${n.branch}">${esc(b?.label||"")}</a> &rsaquo; <a href="#explore.${n.branch}.${encodeURIComponent(n.group)}">${esc(n.group)}</a></div>
+    <h1>${esc(n.title)}</h1>
+    <div class="meta">${pill(n.status)}<span>${fmtD(n.date)}</span>${t?`<a class="chip" href="#task.${t.key}">${esc(t.name)}</a>`:""}</div>
+    ${n.summary?`<p class="lede">${esc(n.summary)}</p>`:""}
+    ${(n.numbers||[]).length?`<div class="tiles">${n.numbers.map(x=>`<div class="tile"><b>${esc(x.value)}</b><span>${esc(x.label)}</span></div>`).join("")}</div>`:""}
+    <div class="prose">
+      ${n.question?`<h2>Why we tried it</h2><p>${esc(n.question)}</p>`:""}
+      ${setup?`<h2>What we did</h2>${setup}`:""}
+      ${n.eq?`<div class="eqbox">\\[${esc(n.eq)}\\]${n.eq_note?`<div class="note">${esc(n.eq_note)}</div>`:""}</div>`:""}
+      ${n.result?`<h2>What happened</h2><p>${esc(n.result)}</p>`:""}
+      ${(n.media||[]).length?`<div class="media">${n.media.map(k=>mediaHTML(k)).join("")}</div>`:""}
+      ${n.learned?`<h2>What we learned</h2><p>${esc(n.learned)}</p>`:""}
+    </div>
+    <div class="pn">${prev?`<button data-n="${esc(prev.id)}"><small>&larr; Earlier in ${esc(n.group)}</small>${esc(prev.title)}</button>`:"<span></span>"}${next?`<button data-n="${esc(next.id)}" style="text-align:right"><small>Later in ${esc(n.group)} &rarr;</small>${esc(next.title)}</button>`:"<span></span>"}</div>
+  </article>
+  <aside class="aside">
+    ${t?`<div class="box taskbox"><h4>Task</h4>${t.image&&M[t.image]?`<img src="${esc(M[t.image].src)}" alt="" loading="lazy">`:""}<a href="#task.${t.key}"><b>${esc(t.name)}</b></a><p style="margin:4px 0 0;font-size:13px;color:var(--muted)">${esc(t.one_liner||"")}</p></div>`:""}
+    ${rel.length?`<div class="box"><h4>Related</h4>${rel.map(r=>`<div class="row" data-n="${esc(r.id)}">${dot(r.status)}<div><div class="t">${esc(r.title)}</div><div class="m">${fmtD(r.date)}</div></div></div>`).join("")}</div>`:""}
+    <div class="box"><h4>In this group</h4>${sib.slice(Math.max(0,i-3),i+4).map(r=>`<div class="row" data-n="${esc(r.id)}">${dot(r.status)}<div><div class="t" ${r===n?'style="color:var(--accent)"':""}>${esc(r.title)}</div><div class="m">${fmtD(r.date)}</div></div></div>`).join("")}</div>
+    <div class="box"><h4>Source</h4><div class="src">${esc(n.source||"")}</div></div>
+  </aside></div>`;
+  tex(view); window.scrollTo(0,0);
+}
+
+function vTasks(){
+  const grp=[["active","Main tasks"],["stress test","Stress tests (zero retraining)"],["training data","Training data"],["closed","Earlier and closed tasks"]];
+  const tc=t=>{const n=D.nodes.filter(x=>x.task===t.key).length;const h=(t.headline||[])[0];const im=t.image&&M[t.image];
+    return `<article class="tcard" data-go="task.${t.key}" tabindex="0"><div class="img ${im?"":"ph"}">${im?`<img src="${esc(im.src)}" alt="" loading="lazy">`:esc(t.name)}</div>
+    <div class="body"><span class="eyebrow">${esc(t.status||"")} &middot; ${n} experiments</span><h3>${esc(t.name)}</h3><p>${esc(t.one_liner||"")}</p>
+    ${h?`<div class="hl">${esc(h.label)}: ${esc(h.policy)} &rarr; ${esc(h.filter)}</div>`:""}</div></article>`};
+  view.innerHTML=`<div class="sec-h"><h2 style="font-size:32px">Tasks and scenes</h2><p>Where the filter was trained and tested. The critic is trained once, on task-free play, and never retrained.</p></div>
+   ${mediaHTML("scenes")}
+   ${grp.map(([s,h])=>{const L=D.tasks.filter(t=>(t.status||"closed")===s);return L.length?`<div class="gsep"><h3>${h}</h3></div><div class="tgrid">${L.map(tc).join("")}</div>`:""}).join("")}
+   ${(()=>{const L=D.tasks.filter(t=>!grp.some(([s])=>s===(t.status||"closed")));return L.length?`<div class="gsep"><h3>Other</h3></div><div class="tgrid">${L.map(tc).join("")}</div>`:""})()}`;
+}
+
+function vTask(key){
+  const t=T[key]; if(!t){view.innerHTML=`<p class="empty">Not found.</p>`;return}
+  const L=D.nodes.filter(n=>n.task===key).sort((a,b)=>b.date.localeCompare(a.date));
+  view.innerHTML=`<div class="crumbs"><a href="#tasks">Tasks</a> &rsaquo; ${esc(t.name)}</div>
+   <div class="hero" style="margin:10px 0 18px;align-items:start"><div><div class="eyebrow">${esc(t.status||"")} &middot; ${esc(t.dates||"")}</div><h1>${esc(t.name)}</h1><p>${esc(t.one_liner||"")}</p></div>
+   <div>${(t.headline||[]).length?`<div class="tblwrap"><table class="tbl"><thead><tr><th>Measure</th><th>Policy</th><th>Filter</th></tr></thead><tbody>${t.headline.map(h=>`<tr><td>${esc(h.label)}${h.note?`<br><small style="color:var(--faint)">${esc(h.note)}</small>`:""}</td><td class="num">${esc(h.policy)}</td><td class="num">${esc(h.filter)}</td></tr>`).join("")}</tbody></table></div>`:""}</div></div>
+   ${t.image?mediaHTML(t.image):""}
+   <div class="kv">${[["The scene",t.scene],["Robot and policy",t.robot_and_policy],["What counts as failure",t.failure],["How it is measured",t.protocol]].filter(x=>x[1]).map(([h,p])=>`<div class="box"><h4>${h}</h4><p>${esc(p)}</p></div>`).join("")}</div>
+   ${t.story?`<div class="sec prose"><h2>What we learned here</h2><p>${esc(t.story)}</p></div>`:""}
+   ${(t.videos||[]).length?`<div class="sec"><div class="sec-h"><h2>Videos</h2><p>${esc(t.videos_note||"Left: policy alone. Right: with the filter, unless the caption says otherwise.")}</p></div><div class="cols2">${t.videos.map(k=>mediaHTML(k)).join("")}</div></div>`:""}
+   <div class="sec"><div class="sec-h"><h2>Experiments on this task</h2><p>${L.length}</p></div><div class="cards">${L.map(n=>card(n,false)).join("")||'<p class="empty">None tagged.</p>'}</div></div>`;
+  window.scrollTo(0,0);
+}
+
+function vMap(){
+  const W=1280,cx=640,ROW=30,GAP=24,BX=180,GX=276,PER=14,STEP=10;
+  const cv=document.createElement("canvas").getContext("2d"); cv.font='12.5px Inter, system-ui, sans-serif';
+  const tw=s=>cv.measureText(s).width;
+  const R=["detect","imagine","judge","act"],L=["tasks","repr","outputs"];
+  const side=keys=>{const rows=[];keys.forEach((k,bi)=>{const b=BR[k];if(!b)return;const gs=b.groups.filter(g=>D.nodes.some(n=>n.branch===k&&n.group===g));
+      gs.forEach(g=>{const L2=D.nodes.filter(n=>n.branch===k&&n.group===g).sort((a,c)=>a.date.localeCompare(c.date));rows.push({k,g,L:L2,gap:bi>0&&g===gs[0]})})});return rows};
+  const SR=side(R),SL=side(L);
+  const hgt=rows=>rows.reduce((h,r)=>h+ROW+(r.gap?GAP:0),0);
+  const H=Math.max(hgt(SR),hgt(SL))+70, cy=H/2;
+  let svgL="",svgN="";
+  const place=(rows,dir)=>{let y=cy-hgt(rows)/2+ROW/2; const bys={};
+    rows.forEach(r=>{if(r.gap)y+=GAP; r.y=y; (bys[r.k]=bys[r.k]||[]).push(y); y+=ROW});
+    Object.entries(bys).forEach(([k,ys])=>{
+      const by=(ys[0]+ys[ys.length-1])/2, bw=132, bx=cx+dir*BX, n=D.nodes.filter(x=>x.branch===k), c=counts(n);
+      svgL+=`<path class="lk" data-b="${k}" d="M${cx+dir*64},${cy} C${cx+dir*112},${cy} ${bx-dir*bw/2-40},${by} ${bx-dir*bw/2},${by}"/>`;
+      svgN+=`<g class="br" data-go="explore.${k}"><rect x="${bx-bw/2}" y="${by-20}" width="${bw}" height="40" rx="10"/><text class="l" x="${bx}" y="${by-1}" text-anchor="middle">${esc(BR[k].label)}</text><text class="c" x="${bx}" y="${by+13}" text-anchor="middle">${n.length} experiments</text></g>`;
+      rows.filter(r=>r.k===k).forEach(r=>{
+        const pw=Math.ceil(tw(r.g))+44, gx0=dir>0?cx+GX:cx-GX-pw, gxi=dir>0?gx0:gx0+pw;
+        svgL+=`<path class="lk" data-g="${k}|${esc(r.g)}" d="M${bx+dir*bw/2},${by} C${bx+dir*(bw/2+40)},${by} ${gxi-dir*40},${r.y} ${gxi},${r.y}"/>`;
+        let dots=""; r.L.forEach((n,i)=>{const row=Math.floor(i/PER),col=i%PER, two=r.L.length>PER;
+          const x=dir>0?gx0+pw+14+col*STEP:gx0-14-col*STEP, yy=r.y+(two?(row===0?-5:5):0);
+          dots+=`<g class="dt" data-n="${esc(n.id)}" data-tip="${esc(n.title)}" data-sub="${esc(fmtD(n.date))} · ${esc(ST[n.status]||n.status)}"><circle class="f-${n.status}" cx="${x}" cy="${yy}" r="3.9"/></g>`});
+        svgN+=`<g class="gp" data-go="explore.${k}.${encodeURIComponent(r.g)}" data-hl="${k}|${esc(r.g)}"><rect x="${gx0}" y="${r.y-12}" width="${pw}" height="24" rx="12"/><text x="${gx0+12}" y="${r.y+4.3}">${esc(r.g)}</text><text class="c" x="${gx0+pw-10}" y="${r.y+4}" text-anchor="end">${r.L.length}</text></g>${dots}`;
+      });
+    });
+  };
+  place(SR,1); place(SL,-1);
+  const ctr=`<g class="ctr" data-go="overview" style="cursor:pointer"><circle cx="${cx}" cy="${cy}" r="64"/><text x="${cx}" y="${cy-3}" text-anchor="middle">Intuitive-physics</text><text x="${cx}" y="${cy+15}" text-anchor="middle">safety filter</text></g>`;
+  view.innerHTML=`<div class="sec-h"><div><h2 style="font-size:32px">Map</h2><p style="margin:4px 0 0;color:var(--muted)">Every experiment by the part of the filter it is about. Each dot is one experiment, oldest to newest; hover for its name, click to open. Click a group for its list.</p></div>
+    <div class="legend">${ORDER.map(s=>`<span>${dot(s)}${ST[s]}</span>`).join("")}</div></div>
+    <div class="mm" id="mm"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Mind map of all experiments">${svgL}${ctr}${svgN}</svg><div class="mmtip" id="mmtip" hidden></div></div>`;
+  const mm=$("#mm"),tip=$("#mmtip");
+  mm.addEventListener("mousemove",e=>{const d=e.target.closest(".dt"); if(!d){tip.hidden=true;return}
+    tip.innerHTML=`${esc(d.dataset.tip)}<small>${esc(d.dataset.sub)}</small>`; const r=mm.getBoundingClientRect(); tip.hidden=false;
+    let x=e.clientX-r.left+mm.scrollLeft+14, y=e.clientY-r.top+14; if(x+300>mm.scrollLeft+r.width) x-=320; tip.style.left=x+"px"; tip.style.top=y+"px"});
+  mm.addEventListener("mouseleave",()=>tip.hidden=true);
+  mm.querySelectorAll(".gp").forEach(g=>{const p=mm.querySelector(`.lk[data-g="${CSS.escape(g.dataset.hl)}"]`), b=mm.querySelector(`.lk[data-b="${g.dataset.hl.split("|")[0]}"]`);
+    g.addEventListener("mouseenter",()=>{p&&p.classList.add("hl");b&&b.classList.add("hl")}); g.addEventListener("mouseleave",()=>{p&&p.classList.remove("hl");b&&b.classList.remove("hl")})});
+}
+
+function vTimeline(){
+  const L=[...D.nodes].sort((a,b)=>b.date.localeCompare(a.date)); let out="",cur="";
+  for(const n of L){const m=n.date.slice(0,7); if(m!==cur){cur=m; out+=`<div class="tlm">${fmtM(n.date)}</div>`}
+    out+=`<div class="tlr" data-n="${esc(n.id)}" tabindex="0"><span class="dt">${fmtD(n.date).replace(/ \d{4}$/,"")}</span>${dot(n.status)}<span class="t">${esc(n.title)}</span><span class="b">${esc(BR[n.branch]?.label||"")}</span></div>`}
+  view.innerHTML=`<div class="sec-h"><h2 style="font-size:32px">Timeline</h2><p>Every experiment, newest first.</p></div><div class="tl">${out}</div>`;
+}
+
+/* ---------- routing ---------- */
+function route(){
+  const h=decodeURIComponent(location.hash.slice(1)||"overview"); const [v,a,b]=h.split(".");
+  document.querySelectorAll(".tabs button").forEach(x=>x.toggleAttribute("aria-current",false));
+  const tab={overview:"overview",map:"map",explore:"explore",n:"explore",tasks:"tasks",task:"tasks",timeline:"timeline"}[v]||"overview";
+  const tb=document.querySelector(`.tabs [data-go="${tab}"]`); tb&&tb.setAttribute("aria-current","page");
+  if(v==="explore") vExplore(a,b?decodeURIComponent(b):null);
+  else if(v==="n") vNode(h.slice(2));
+  else if(v==="tasks") vTasks();
+  else if(v==="task") vTask(a);
+  else if(v==="timeline") vTimeline();
+  else if(v==="map") vMap();
+  else vOverview();
+  if(v!=="explore") window.scrollTo(0,0);
+}
+document.addEventListener("click",e=>{
+  const z=e.target.closest("[data-zoom]"); if(z){const lb=$("#lb");lb.querySelector("img").src=z.src;lb.hidden=false;return}
+  if(e.target.closest("#lb")){$("#lb").hidden=true;return}
+  const n=e.target.closest("[data-n]"); if(n&&!e.target.closest("video")){go("n."+n.dataset.n);hideQ();return}
+  const g=e.target.closest("[data-go]"); if(g){go(g.dataset.go);return}
+});
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"){$("#lb").hidden=true;hideQ()}
+  if(e.key==="Enter"&&e.target.matches("[data-n],[data-go]")&&!e.target.matches("button"))e.target.click();
+  if(e.key==="/"&&document.activeElement!==$("#q")){e.preventDefault();$("#q").focus()}
+});
+window.addEventListener("hashchange",route);
+
+/* ---------- search ---------- */
+let QI=[];
+function hideQ(){$("#qres").hidden=true}
+$("#q").addEventListener("input",e=>{
+  const q=e.target.value.trim().toLowerCase(); const R=$("#qres"); if(q.length<2){hideQ();return}
+  const terms=q.split(/\s+/); const hits=QI.filter(x=>terms.every(t=>x.s.includes(t))).slice(0,14);
+  R.innerHTML=hits.map(x=>`<button data-go="${x.go}">${x.st?dot(x.st)+" ":""}${esc(x.t)}<small>${esc(x.sub)}</small></button>`).join("")||'<p class="empty" style="padding:10px 12px">No match.</p>'; R.hidden=false;
+});
+$("#q").addEventListener("keydown",e=>{if(e.key==="Enter"){const b=$("#qres button");b&&b.click()}});
+document.addEventListener("click",e=>{if(!e.target.closest(".search"))hideQ()},true);
+
+fetch("map_data.json").then(r=>r.json()).then(d=>{
+  D=d; d.nodes.forEach(n=>N[n.id]=n); d.media.forEach(m=>M[m.key]=m); d.tasks.forEach(t=>T[t.key]=t); d.branches.forEach(b=>BR[b.key]=b);
+  QI=[...d.nodes.map(n=>({t:n.title,sub:`${BR[n.branch]?.label} &middot; ${n.group} &middot; ${fmtD(n.date)}`,st:n.status,go:"n."+n.id,
+        s:[n.title,n.summary,n.result,n.question,n.learned,(n.setup||[]).join?.(" "),(n.numbers||[]).map(x=>x.label+" "+x.value).join(" "),n.group].join(" ").toLowerCase()})),
+      ...d.tasks.map(t=>({t:t.name,sub:"Task",go:"task."+t.key,s:[t.name,t.one_liner,t.scene,t.story].join(" ").toLowerCase()}))];
+  route();
+}).catch(()=>{view.innerHTML='<p class="empty">Could not load the map data.</p>'});
+})();
+</script>

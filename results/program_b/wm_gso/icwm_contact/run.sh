@@ -2,8 +2,8 @@
 # From-scratch contact run (pnp_protocol state_filter_v2.wm_gso.contact_features 'from-scratch run'). Waits for CUDA (driver / library
 # mismatch after the 2026-12-04 06:15 unattended upgrade needs a reboot), trains v1's recipe + contact features (279,932 steps,
 # checkpoints every 69,983), and fits each checkpoint context-zeroed on CPU as it appears (fit_s<step>.json; final fit_sfinal.json).
-# Start after the reboot: cd ~/wksp/stable_lyap_filters && nohup bash results/program_b/wm_gso/icwm_contact/run.sh > /dev/null 2>&1 &
-cd /home/corey/wksp/stable_lyap_filters; export PNP_NOBJ=8 PNP_VARY=1 PYTHONWARNINGS=ignore
+# Start (from anywhere): nohup bash results/program_b/wm_gso/icwm_contact/run.sh > /dev/null 2>&1 &
+cd "$(dirname "$0")/../../../.."; export PNP_NOBJ=8 PNP_VARY=1 PYTHONWARNINGS=ignore
 D=${ICC_DIR:-results/program_b/wm_gso/icwm_contact}; L=$D/run.log; N=${ICC_STEPS:-279932}; E=${ICC_EVERY:-69983}
 log() { echo "[$(date '+%F %T')] $*" >> $L; }
 grep -q "TRAIN_START" $L 2>/dev/null && { log "already started once; not restarting (delete run.log lines to rerun)"; exit 0; }

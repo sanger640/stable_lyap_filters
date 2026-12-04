@@ -1,0 +1,2073 @@
+[
+ {
+  "id": "imagine-kone1",
+  "title": "One recorded future per start is enough (edge push)",
+  "status": "worked",
+  "date": "2026-11-09",
+  "summary": "A world model trained on 24000 starts with one future each matched one trained on 3000 starts with 8 futures at spotting forks (AUROC 0.90 vs 0.92).",
+  "question": "The world models were trained on 8 noisy futures recorded from every start state, which a real robot cannot collect: it gets one trajectory per start. This tested whether single recorded trajectories (with the robot's own execution noise) are enough for the world model to see forks, states where small errors decide whether something falls.",
+  "setup": [
+   "Edge-push task: a block near the table edge.",
+   "One-future model: 24000 starts x 1 future; reference: 3000 starts x 8 futures; same total futures and the same training recipe.",
+   "Primary gate: 235 held-out decisions with 56 forks; non-inferior if AUROC is at most 0.05 below the reference.",
+   "Pre-registered; one seed per arm."
+  ],
+  "result": "AUROC 0.90 vs 0.92 (bar: at most 0.05 lower), forks flagged 96.4% vs 96.4%, clean pushes flagged 18.4% vs 18.4%: non-inferior. On the secondary gate AUROC 0.91 vs 0.95, forks flagged 98% vs 97%, clean pushes 7% vs 7%.",
+  "learned": "Single recorded trajectories with execution noise are a usable data recipe for a real robot. Inside the edge filters the one-future model gave a mixed result (the irreversibility filter got worse), so the offline match did not fully carry through the value pipeline.",
+  "numbers": [
+   {
+    "label": "AUROC, 1 vs 8 futures",
+    "value": "0.90 vs 0.92"
+   },
+   {
+    "label": "forks flagged",
+    "value": "96.4% vs 96.4%"
+   },
+   {
+    "label": "clean pushes flagged",
+    "value": "18.4% vs 18.4%"
+   }
+  ],
+  "media": [],
+  "task": "edge",
+  "related": [
+   "detect-edge-wm-gate",
+   "judge-kone1-stage2"
+  ],
+  "source": "FINDINGS L132: KONE1 PASS; L128: KONE1 stage 2 MIXED"
+ },
+ {
+  "id": "imagine-replan-copies",
+  "title": "Noisy copies that re-plan like the real robot",
+  "status": "worked",
+  "date": "2026-11-13",
+  "summary": "Making each noisy copy re-plan from a fresh perception draw, instead of shifting the world, tracked the true failure risk at 0.86 vs 0.49.",
+  "question": "Imagined copies are only useful if their noise produces failures the way real episodes do. The old copies shifted object positions; in reality the world is where it is and the policy acts on a noisy perception of it. This checked which error model reproduces the true risk of a lowering move.",
+  "setup": [
+   "Fixed-layout gate decisions while lowering, pick-and-place layouts A-E.",
+   "Re-plan model: world as recorded, the driver re-plans from a fresh perception draw in each copy. Shift model: objects shifted by the perception error.",
+   "Score: rank correlation (Spearman) within lowering between each label and the true failing share of copies.",
+   "Same night: varied scenes (a random 0-25 mm gap per neighbour) checked as a premise."
+  ],
+  "result": "Ground truth under the re-plan model tracks the true failing share at 0.86 (shift model 0.49); the resting-state failure label at 0.62 (shift model 0.38; layout A rose from -0.08 to 0.37). In varied scenes the policy's side-effect failures were 16-54% per layout, and exact block-to-neighbour geometry predicted lowering risk at 0.60 (0.21 on fixed layouts): premise check passed.",
+  "learned": "Copies should re-create the robot's own perception error and let the policy re-plan, not move the world. The imagined copies in the later filter give the policy a fresh perception draw in each copy.",
+  "numbers": [
+   {
+    "label": "re-plan copies",
+    "value": "0.86"
+   },
+   {
+    "label": "world shifts",
+    "value": "0.49"
+   },
+   {
+    "label": "failure label, re-plan vs shift",
+    "value": "0.62 vs 0.38"
+   }
+  ],
+  "media": [],
+  "task": "pnp_ae",
+  "related": [
+   "detect-label-v3",
+   "imagine-ibe"
+  ],
+  "source": "FINDINGS L95: Re-plan error model; protocol: replan_error_model_result"
+ },
+ {
+  "id": "imagine-horizon-30",
+  "title": "Longer imagined rollouts (6 s instead of 3 s)",
+  "status": "failed",
+  "date": "2026-11-15",
+  "summary": "Doubling the imagined horizon to 30 actions (6 s) gave 59 failures vs 53 with 15 actions (policy 77); the shorter horizon stayed.",
+  "question": "The state filter checks the policy's next move with a critic and edits risky ones. Some failures show up seconds after the move that caused them, so a longer look-ahead might catch more of them.",
+  "setup": [
+   "Critic-check filter (the critic scores the policy's next move; flagged moves are edited), pick-and-place layouts A-E.",
+   "One change: imagined rollouts of 30 actions (6 s) instead of 15 (3 s).",
+   "300 episodes (60 per layout), paired with the policy alone on the same seeds."
+  ],
+  "result": "Failures 77 → 59 (25 prevented, 7 caused, p 1e-3), successes 295 → 293. The 15-action version on the same episodes: 77 → 53 with 295 successes, so it stays the best.",
+  "learned": "Looking further ahead did not help and cost successes; the 15-action horizon was kept.",
+  "numbers": [
+   {
+    "label": "failures, 30 actions",
+    "value": "77 → 59"
+   },
+   {
+    "label": "failures, 15 actions",
+    "value": "77 → 53"
+   },
+   {
+    "label": "successes, 30 actions",
+    "value": "295 → 293"
+   }
+  ],
+  "media": [],
+  "task": "pnp_ae",
+  "related": [
+   "judge-hj-q-filter",
+   "act-edit-analysis"
+  ],
+  "source": "FINDINGS L88: State filter v2, option a with 30-action"
+ },
+ {
+  "id": "imagine-ibe",
+  "title": "Imagine before editing: copies veto false alarms",
+  "status": "worked",
+  "date": "2026-11-16",
+  "summary": "When the critic flags a move, 8 simulator copies decide; failures 41 → 25 (p 0.005) as 79% of flags were cleared and approach edits fell 237 → 10.",
+  "question": "The critic flagged many moves that were actually safe, and every flag became an edit, which itself knocked neighbours over during the approach. The idea: before editing, imagine the flagged move in copies of the scene and edit only if a copy actually goes wrong.",
+  "setup": [
+   "Frozen best filter unchanged (simulator-trained critic flags a move if Q ≤ 0.9 V(s); Adam edit), plus one step: on a flag, 8 copies in the real simulator from the exact state.",
+   "Each copy runs the flagged move, then the task policy for 1 s (its own re-plans, fresh execution noise and perception draw), then holds 1 s.",
+   "A copy goes wrong if a failure is present at the end that was not at the start; 0 of 8 → pass unedited.",
+   "300 closed-loop episodes on layouts A-E (seeds 130000+), vs the frozen best (41 failures) and the policy (79)."
+  ],
+  "result": "25 failures / 293 successes vs frozen best 41 / 282 and policy 79 / 295; vs frozen best 23 better, 7 worse (p 0.005). 2388 flags imagined, 1891 cleared (79%) at 0.74 s each; edits fell to 0.77 chunks per episode (from 3.2), approach edits 237 → 10, release edits 263 → 7.",
+  "learned": "The copies veto the critic's false alarms, so edits happen only where the danger is real: 17 of the 23 fixed runs had their first frozen-best edit during the approach, the knock-over mechanism. This became a core part of the method. 5 of the 7 worse runs were layout B, where edits left the tall block leaning on its neighbour.",
+  "numbers": [
+   {
+    "label": "failures",
+    "value": "41 → 25 (policy 79)"
+   },
+   {
+    "label": "flags cleared",
+    "value": "79%"
+   },
+   {
+    "label": "approach edits",
+    "value": "237 → 10"
+   },
+   {
+    "label": "paired vs frozen best",
+    "value": "23 better / 7 worse, p 0.005"
+   }
+  ],
+  "media": [
+   "pipeline"
+  ],
+  "eq": "k=\\sum_{i=1}^{8}\\mathbb{1}\\big[\\text{copy } i \\text{ ends with a new failure}\\big],\\qquad \\text{edit only if } Q(s,a_\\pi)\\le 0.9\\,V(s)\\ \\text{and}\\ k\\ge 1",
+  "eq_note": "Q(s, a_π) is the critic's score of the policy's move a_π in state s, V(s) = Q(s, μ(s)) its score under the critic's own actor μ, and k the number of the 8 imagined copies that end with a failure not present at the start.",
+  "task": "pnp_ae",
+  "related": [
+   "imagine-replan-copies",
+   "imagine-consistent",
+   "imagine-rss-batch",
+   "judge-baselines-rss"
+  ],
+  "source": "FINDINGS L70: Imagine before editing; protocol: state_filter_v2.imagine_before_editing"
+ },
+ {
+  "id": "imagine-consistent",
+  "title": "Consistent imagination for the first check",
+  "status": "failed",
+  "date": "2026-11-17",
+  "summary": "Running the first imagined check with the filter acting inside, as the trust region does, changed nothing (5 vs 4 failures in 300) and was 36% slower.",
+  "question": "After a critic flag, a first imagination decides whether to edit; the trust-region edit search then judges candidates with the filter acting inside the copies. The two judged differently: 128 of 466 trust-region calls recounted zero failing copies and passed the move unedited. Making them consistent might remove wasted or wrong decisions.",
+  "setup": [
+   "Default filter plus one change: the first imagination runs with the filter acting inside the copies (all 8, no early stop), and its count is reused by the trust region.",
+   "The gripper's 'keep' option is also imagined with the filter on.",
+   "10-episode trial, then 300 new episodes (layouts A-E, seeds 150000+), paired vs the default filter (4 failures / 298 successes) and the policy (79 / 296)."
+  ],
+  "result": "5 failures / 298 successes vs the default's 4 / 298 (0 fixed, 1 caused). It edited more (403 vs 318 edited checks) with no safety change and took 28.5 vs 21.0 s of compute per episode (36% slower). The gripper 'keep' option was never chosen in either run.",
+  "learned": "The inconsistency did not cost safety, so the extra compute was not worth it and the default stayed. The one caused failure was a check that stayed 8 of 8 wrong after 5 tries where the default cleared it: a difference in imagination noise.",
+  "numbers": [
+   {
+    "label": "failures in 300",
+    "value": "5 vs 4"
+   },
+   {
+    "label": "compute per episode",
+    "value": "28.5 vs 21.0 s"
+   },
+   {
+    "label": "edited checks",
+    "value": "403 vs 318"
+   }
+  ],
+  "media": [],
+  "task": "pnp_ae",
+  "related": [
+   "imagine-ibe",
+   "act-tr-closed-loop",
+   "act-tr-two-dir"
+  ],
+  "source": "FINDINGS L53: Consistent imagination; protocol: state_filter_v2.consistent_imagination"
+ },
+ {
+  "id": "imagine-rss-batch",
+  "title": "Which parts of imagination matter (cluster ablations)",
+  "status": "info",
+  "date": "2026-11-22",
+  "summary": "Critic alone 509 failures vs 65 for the full filter; 2 copies matched 8 and a 4x coarser step was fine, but wrong friction or mass lost most protection.",
+  "question": "For the paper each part of the filter had to be justified: is imagination needed, how many copies, how accurate must the imagined physics be? This batch removed or degraded one part at a time.",
+  "setup": [
+   "Cluster CPU, 1000 episodes per arm on layouts A-E and on clutter, paired with the reference filter.",
+   "Arms: critic only (edit on every flag), always imagine (no critic gate), majority-vote and split-only copy rules, 2 / 4 / 16 copies, a retract shield in the style of Sim2CBF.",
+   "Wrong imagination (only the 8 copies): 4x coarser time step, heights x0.8 / x1.2, mass and friction x0.5 / x2, position noise 1-2 cm.",
+   "Protection kept = (policy - arm) / (policy - reference)."
+  ],
+  "result": "Reference 65 / 969 failures / successes on A-E and 90 / 948 on clutter (policy 268 / 980 and 262 / 950). Critic only 509 / 697 and 285 / 372. Always imagine 71 | 84 at 1.6x | 1.2x rollouts; 2 copies 78 | 92 (tie, 5x fewer rollouts); the retract shield 34 | 75 failures but only 777 | 548 successes. Protection kept A-E | clutter: coarser step 86 | 100%, mass x0.5 71 | 78%, height x0.8 45 | 17%, mass x2 34 | 12%, friction x0.5 29 | 8%.",
+  "learned": "Imagination is essential and the critic's gate saves compute; the copies tolerate a coarse time step but not wrong friction, mass or height. On A-E most of the reference's own failures (53 of 65; clutter 43 of 90) came from flagged checks where no edit reached 0 of 8 failing copies. Follow-ups tried hedges against wrong physics (random physics per copy, a noise margin) and an online physics adapter.",
+  "numbers": [
+   {
+    "label": "failures, critic only (A-E)",
+    "value": "509"
+   },
+   {
+    "label": "failures, full filter (A-E)",
+    "value": "65 (policy 268)"
+   },
+   {
+    "label": "failures, 2 copies (A-E)",
+    "value": "78"
+   },
+   {
+    "label": "kept with friction x0.5",
+    "value": "29% | 8%"
+   }
+  ],
+  "media": [],
+  "task": "pnp_ae",
+  "related": [
+   "imagine-ibe",
+   "imagine-randphys",
+   "imagine-margin-b",
+   "imagine-c10g-robustness"
+  ],
+  "source": "FINDINGS L32: RSS batch on the cluster; protocol: state_filter_v2.rss_batch"
+ },
+ {
+  "id": "imagine-randphys",
+  "title": "Random physics per imagined copy",
+  "status": "failed",
+  "date": "2026-11-23",
+  "summary": "Giving each copy its own friction, mass and height made the filter too strict: A-E failures 65 → 157; it helped clutter only when the nominal physics was wrong.",
+  "question": "Wrong friction, mass or height in imagination lost most of the filter's protection. If each copy draws its own physics, the worst copy might cover the true physics without the filter knowing it.",
+  "setup": [
+   "Each copy draws friction and mass x 1/2-2 and height x 0.8-1.2.",
+   "Cluster, 1000 episodes per arm on A-E and clutter, paired with the matching arm without randomisation.",
+   "Run with perfect nominal physics and with wrong nominal friction x0.5, mass x2, height x0.8."
+  ],
+  "result": "Perfect nominal: A-E 65 → 157 (28 fixed, 120 caused, p 9e-15), clutter 90 → 126. With a wrong nominal A-E still got worse (friction x0.5 210 → 242) while clutter improved (friction x0.5 248 → 202, height x0.8 233 → 197). Successes dropped by 30-80 per 1000 in all arms but one, with 2.5-4x the rollouts and 2-3x the edits.",
+  "learned": "With the spread, some copy fails for almost any move: flagged checks tripled on A-E (3.6 → 11.5 per episode) and fewer edits reached 0 of 8 (48 → 34%), so failures after 'no edit good enough' rose. Not adopted.",
+  "numbers": [
+   {
+    "label": "A-E failures, perfect nominal",
+    "value": "65 → 157"
+   },
+   {
+    "label": "clutter failures, perfect nominal",
+    "value": "90 → 126"
+   },
+   {
+    "label": "flagged checks per episode (A-E)",
+    "value": "3.6 → 11.5"
+   }
+  ],
+  "media": [],
+  "task": "pnp_ae",
+  "related": [
+   "imagine-rss-batch",
+   "imagine-margin-b",
+   "repr-adapter-loop"
+  ],
+  "source": "FINDINGS L29: Split idea (a), randomised physics; protocol: state_filter_v2.randphys_a"
+ },
+ {
+  "id": "imagine-margin-b",
+  "title": "Safety margin from tripled noise",
+  "status": "failed",
+  "date": "2026-11-23",
+  "summary": "Requiring copies to stay safe also with execution and perception errors tripled was mostly churn: A-E 65 → 79, clutter 90 → 74, about twice the edits.",
+  "question": "Some failures came after the filter edited a move down to 0 of 8 failing copies and it still failed. A margin, where a move counts as safe only if it also survives larger errors, might close that gap.",
+  "setup": [
+   "A move counts as safe only if the same 8 copies also stay safe with their execution and perception errors x3.",
+   "Cluster, 1000 episodes per arm on A-E and clutter, paired with the matching arm.",
+   "Run with perfect imagination and with wrong friction x0.5 or mass x2."
+  ],
+  "result": "Perfect imagination: A-E 65 → 79 (41 fixed, 55 caused, p 0.18), clutter 90 → 74 (51 / 35, p 0.11). Friction x0.5: 210 → 216 and 248 → 268; mass x2: 199 → 179 and 242 → 193 (p 0.001). About 2x the edits and 3-4x the rollouts.",
+  "learned": "It removed its target ('edited to 0 of 8, then failed' fell from 18 to 3 under mass x2 on A-E), but the ~4 extra flagged checks per episode triggered edits that caused about as many failures; with a wrong belief, moves safe at 1x and 3x noise still failed. Not adopted.",
+  "numbers": [
+   {
+    "label": "A-E failures",
+    "value": "65 → 79"
+   },
+   {
+    "label": "clutter failures",
+    "value": "90 → 74"
+   },
+   {
+    "label": "'edited to safe, then failed' (mass x2, A-E)",
+    "value": "18 → 3"
+   }
+  ],
+  "media": [],
+  "task": "pnp_ae",
+  "related": [
+   "imagine-rss-batch",
+   "imagine-randphys"
+  ],
+  "source": "FINDINGS L30: Split idea (b), margin from noise size; protocol: state_filter_v2.margin_b"
+ },
+ {
+  "id": "imagine-c10g-robustness",
+  "title": "Headline filter with wrong imagination",
+  "status": "info",
+  "date": "2026-11-24",
+  "summary": "A 4 ms imagined step kept about all protection, but 20% shorter imagined objects kept only 56% (A-E) and 11% (clutter): optimistic errors hurt most.",
+  "question": "A real robot's imagination will never have exact physics or positions. This measured how much of the headline filter's protection survives each kind of error, to know which ones matter.",
+  "setup": [
+   "Headline filter (critic trained on 10 play layouts, imagination gate, trust-region edits); only the 8 copies' physics or positions are wrong.",
+   "1000 episodes per arm on A-E and clutter (cluster), paired with the reference.",
+   "Errors: 4 ms step, mass and friction x0.5 / x2, heights x0.8 / x1.2, neighbour positions 1-2 cm off; also critic only, always imagine, copy rules and 2 / 4 / 16 copies.",
+   "Protection kept = (policy - arm) / (policy - reference)."
+  ],
+  "result": "Reference 39 failures (A-E) and 83 (clutter), policy 268 / 262. Kept A-E | clutter: 4 ms step ~100 | 98%, mass x0.5 88 | 82%, mass x2 80 | 84%, friction x0.5 64 | 95%, friction x2 50 | 82%, heights x1.2 90 | 58%, heights x0.8 56 | 11%, positions 1 cm off 54 | 54%, 2 cm 31 | 27%. Critic only 299 | 234 failures (worse than the policy on A-E); 4 copies 44 | 79.",
+  "learned": "Rough imagination is enough, but optimistic errors are dangerous: shorter imagined neighbours leave clearance that does not exist, so in 118 of 140 caused clutter failures the filter stayed silent. Without the copies every critic flag becomes a ~14 mm edit that pushes the object into a neighbour. An online physics adapter inferring friction and mass from the robot's motion closes 52-80% of the gap.",
+  "numbers": [
+   {
+    "label": "kept, 4 ms step",
+    "value": "~100 | 98%"
+   },
+   {
+    "label": "kept, heights x0.8",
+    "value": "56 | 11%"
+   },
+   {
+    "label": "kept, friction x0.5",
+    "value": "64 | 95%"
+   },
+   {
+    "label": "critic only vs full filter",
+    "value": "299 | 234 vs 39 | 83"
+   }
+  ],
+  "media": [
+   "fig_robust",
+   "rss_c10g_Imagined_objects_20_shorter_t3_140000",
+   "fig_compute"
+  ],
+  "eq": "\\text{protection kept}=\\frac{F_{\\text{policy}}-F_{\\text{arm}}}{F_{\\text{policy}}-F_{\\text{reference}}}",
+  "eq_note": "F is failures per 1000 paired episodes for the policy alone, for the filter with the wrong imagination (arm), and for the filter with correct imagination (reference).",
+  "task": "pnp_ae",
+  "related": [
+   "imagine-rss-batch",
+   "judge-c10g-matched",
+   "repr-adapter-loop",
+   "imagine-wm-full-c10g"
+  ],
+  "source": "FINDINGS L19: C10g RSS batch on Rorqual; L22; protocol: state_filter_v2.rss_batch_c10g"
+ },
+ {
+  "id": "imagine-wm-full-c10g",
+  "title": "Learned world model replacing the simulator copies",
+  "status": "failed",
+  "date": "2026-11-25",
+  "summary": "With the 8 copies stepped by a learned state world model, the headline filter gave 234 failures per 1000 on A-E vs 32 with simulator copies (policy 253).",
+  "question": "The headline filter imagines with simulator copies, which need the true physics and shapes. A learned world model is the route to a filter built only from what a robot can learn. This was the first test: one change, the copies step a learned model.",
+  "setup": [
+   "One change vs the headline filter: the 8 copies step a learned state world model (object tokens, one step = two 0.1 s commands) instead of simulators.",
+   "Trained on task-free generic play re-recorded on the critic's 10 clutter layouts: no task policy, demonstrations or failure labels.",
+   "The robot itself was still stepped by the simulator in each copy; the world model overwrote the objects every 0.2 s.",
+   "60-episode trial, then 1000 episodes each on A-E and clutter (seeds 140000+), paired with simulator copies and the policy alone; exploratory, no pass bar."
+  ],
+  "result": "A-E: 234 failures per 1000 vs 32 with simulator copies (209 worse, 7 better) and 253 for the policy alone (40 fixed, 21 caused). Clutter: 175 vs 62 with simulator copies and 210 for the policy.",
+  "learned": "The first learned world model gave almost no protection. It freezes leaning objects instead of letting them fall (14% of copies toppled in the tall-block tipping test vs 83% real), which started the world-model diagnosis and data work.",
+  "numbers": [
+   {
+    "label": "A-E failures, world model",
+    "value": "234 / 1000"
+   },
+   {
+    "label": "A-E, simulator copies",
+    "value": "32"
+   },
+   {
+    "label": "A-E, policy alone",
+    "value": "253"
+   },
+   {
+    "label": "clutter, world model vs simulator",
+    "value": "175 vs 62 (policy 210)"
+   }
+  ],
+  "media": [
+   "sep_real_vs_wm"
+  ],
+  "task": "pnp_ae",
+  "related": [
+   "imagine-c10g-robustness",
+   "imagine-wm-stm",
+   "imagine-wm-onset"
+  ],
+  "source": "FINDINGS L15: States that matter; protocol: state_filter_v2.wm_imagination"
+ },
+ {
+  "id": "imagine-wm-stm",
+  "title": "World model retrained on perturbed copies",
+  "status": "failed",
+  "date": "2026-11-26",
+  "summary": "Retraining on 8 perturbed copies per play decision with rare branches oversampled did not help: recall 0.58 vs 0.65, toppled copies 12% vs 14% (real 83%).",
+  "question": "The world model froze leaning blocks. It was retrained on noisy copies of play decisions, oversampling copies with a rare outcome, here found directly from ground truth instead of a split test.",
+  "setup": [
+   "Every 2nd generic-play decision on the 10 training layouts forked into 8 copies (perception shift, fresh execution noise, 2 s, then hold).",
+   "One change vs the first world model: data and batch mix (half uniform, a quarter from decisions with a failing copy, a quarter from the rare branch); same architecture and 20000 steps.",
+   "Checks in order: tall-block tipping test (layout B, never trained on), play validation gate, 60-episode trial on A-E; full test only if the trial improved."
+  ],
+  "result": "Gate recall 0.58 / precision 0.78 vs 0.65 / 0.85 for the first model. Tall-block test: 12% of copies toppled vs 14% (real 83%); 7425 vs 6039 copies frozen at 10-45 degrees (real 0). 60-episode trial: 13 vs 15 failures (policy 16, simulator copies 1); full test not run.",
+  "learned": "Rare-branch data alone did not teach the model to let leaning objects fall. The next step was a direct diagnosis of why it freezes them.",
+  "numbers": [
+   {
+    "label": "failure recall",
+    "value": "0.58 vs 0.65"
+   },
+   {
+    "label": "tall block, copies toppled",
+    "value": "12% vs 14% (real 83%)"
+   },
+   {
+    "label": "trial failures",
+    "value": "13 vs 15 (policy 16)"
+   }
+  ],
+  "media": [],
+  "task": "play",
+  "related": [
+   "imagine-wm-full-c10g",
+   "imagine-wm-onset",
+   "judge-states-that-matter",
+   "imagine-phase1e-us"
+  ],
+  "source": "FINDINGS L15: States that matter; protocol: state_filter_v2.states_that_matter"
+ },
+ {
+  "id": "imagine-wm-onset",
+  "title": "Why the world model freezes leaning blocks",
+  "status": "info",
+  "date": "2026-11-27",
+  "summary": "The world model starts a fall about 4x too slowly (8 vs 36 degrees in the first 0.2 s); leaning data exists, but in play leaning objects are almost always propped up.",
+  "question": "Inside the filter the learned world model left tilted blocks frozen at 10-45 degrees where real blocks topple (14% vs 83% in the tall-block test). Before building anything new, a pre-registered diagnosis asked whether the cause was compounding rollout error, unlearned one-step physics, or missing data.",
+  "setup": [
+   "Real trajectories of a tall block on its edge (layout B, 40 tilts x 40 tilt rates), hand still 2 s, state every 0.2 s (the model's step).",
+   "Coverage: share of training object-states tilted 5-45 degrees.",
+   "One step: predicted vs real tilt change in 0.2 s on falling steps, teacher forced.",
+   "Rollout start: pure model rollouts from t = 0, 0.2, ..., 1.0 s of real topplers; decision rule registered before data."
+  ],
+  "result": "From real states the model gets the start of a fall about 4x too slow (5-15 degrees: real 36 vs model 8 degrees in 0.2 s; 15-30: 59 vs 19) and overshoots past 30 degrees; slope 0.56. Rollouts of real topplers end toppled 16% from 0 s, 64% from 0.2 s (already ~42 degrees) and 93-100% from 0.4 s. 5.4% of training object-states sit at 5-45 degrees, so coverage is not the issue in bulk.",
+  "learned": "Only the onset is wrong. In play a tilted slow object almost always stays put because it leans on something, so the model maps an unsupported leaning block onto 'leaning and supported', and its own slow first step keeps it there. Next: an overfit test to see whether the model can learn a fall at all.",
+  "numbers": [
+   {
+    "label": "tilt change in 0.2 s, real vs model",
+    "value": "36 vs 8 deg"
+   },
+   {
+    "label": "one-step slope",
+    "value": "0.56"
+   },
+   {
+    "label": "toppled, rollouts from 0 s",
+    "value": "16% (real 100%)"
+   },
+   {
+    "label": "training states at 5-45 deg",
+    "value": "5.4%"
+   }
+  ],
+  "media": [
+   "sep_real_vs_wm"
+  ],
+  "task": "pnp_ae",
+  "related": [
+   "imagine-wm-full-c10g",
+   "imagine-wm-overfit",
+   "judge-fig-a-separatrix"
+  ],
+  "source": "FINDINGS L12: World-model route, step 1; protocol: state_filter_v2.wm_topple_diagnosis"
+ },
+ {
+  "id": "imagine-wm-overfit",
+  "title": "Can the world model learn a fall at all? (overfit test)",
+  "status": "worked",
+  "date": "2026-11-27",
+  "summary": "With real toppling trajectories in every batch, the same model reproduced 99.4% of real topples (was 16%): the architecture and the 0.2 s step can learn a fall.",
+  "question": "Before generating new data it had to be clear whether the model could represent the start of a fall at all. If training on the test trajectories themselves failed, the problem would be the architecture or the time step, not data.",
+  "setup": [
+   "One change vs the first world model: a quarter of each batch (64 of 256) from 1600 recorded real tall-block trajectories.",
+   "Same model, loss, optimiser, 20000 steps and seed.",
+   "Pass: pure rollouts from t = 0 of the 1331 real topplers end toppled at least 70%, and the share of toppled cells at least 0.70.",
+   "Explicitly a training-set fit, not generalisation."
+  ],
+  "result": "PASS: rollouts from 0 s of real topplers 99.4% toppled (was 16.3%); share of cells toppled 0.829 vs real 0.832; per-trajectory agreement 99.3% (was 30.4%); real non-topplers kept upright 98.9%; one-step slope 1.00. Cost on play validation: failure recall 0.54 vs 0.65.",
+  "learned": "The architecture and the 0.2 s step can represent the onset of a fall; the gap is data on unsupported leaning objects. Next: generate such data on the training layouts and test on the tall block held out.",
+  "numbers": [
+   {
+    "label": "real topples reproduced",
+    "value": "16% → 99.4%"
+   },
+   {
+    "label": "one-step slope",
+    "value": "0.56 → 1.00"
+   },
+   {
+    "label": "play failure recall",
+    "value": "0.65 → 0.54"
+   }
+  ],
+  "media": [],
+  "task": "pnp_ae",
+  "related": [
+   "imagine-wm-onset",
+   "imagine-wm-lean-shape"
+  ],
+  "source": "FINDINGS L12: World-model route, step 1; protocol: state_filter_v2.wm_topple_diagnosis.overfit_test"
+ },
+ {
+  "id": "imagine-wm-lean-shape",
+  "title": "Hand-made leaning data and reshaped objects",
+  "status": "failed",
+  "date": "2026-11-27",
+  "summary": "Leaning-object data reproduced 23.6% of held-out real topples and resized objects 67.7%; the bar was 70%, and the reshaped data also cut play recall to 0.51.",
+  "question": "The overfit test showed the model can learn a fall given the right data. Could hand-designed data on the training layouts (objects stood on an edge, unsupported) teach it to generalise to the held-out tall block?",
+  "setup": [
+   "Step 2: 4000 trajectories on the 10 training layouts, one object stood on a bottom edge at 0-30 degrees and ±3.5 rad/s, unsupported, hand still 2 s; batch 256 play + 64 new.",
+   "Step 3: the same generator on 50 layouts with one neighbour resized (height / half-width 1.8-7.7).",
+   "Test on the held-out tall block: at least 70% of real topplers toppled, at least 90% of non-topplers upright, play recall at least 0.60."
+  ],
+  "result": "Leaning data: 23.6% of real topples reproduced (was 16%), play recall 0.61; it reproduced only 68% of the topples in its own new data. Reshaped objects: 67.7% (needed 70%), non-topplers upright 100%, but play recall 0.51: fails both bars, the tall block narrowly. It fit 78% of its own topples.",
+  "learned": "The held-out block is thinner than every training object (height / half-width 6.25 vs at most 4.95; it tips at 9 vs at least 11 degrees), so the test asks for shape extrapolation; resizing helped a lot but not enough, and fitting the new data was a common limit. Next: compare with data chosen by the model's own errors.",
+  "numbers": [
+   {
+    "label": "topples reproduced, leaning data",
+    "value": "23.6%"
+   },
+   {
+    "label": "topples reproduced, reshaped objects",
+    "value": "67.7% (bar 70%)"
+   },
+   {
+    "label": "play recall, reshaped",
+    "value": "0.51 (bar 0.60)"
+   }
+  ],
+  "media": [],
+  "task": "play",
+  "related": [
+   "imagine-wm-overfit",
+   "imagine-wm-error-driven"
+  ],
+  "source": "FINDINGS L12: World-model route, step 1; protocol: state_filter_v2.wm_topple_diagnosis.lean_data, shape_data"
+ },
+ {
+  "id": "imagine-wm-error-driven",
+  "title": "World model trained where it is most wrong",
+  "status": "failed",
+  "date": "2026-11-27",
+  "summary": "Picking kicked play states where the model errs most reproduced 79% of held-out topples vs 18% for random picks; after two rounds 85.1%, but with too many false topples.",
+  "question": "Hand-designing data requires knowing what the model gets wrong. A task-agnostic alternative: kick objects in play states, keep the cases where the current model's prediction is furthest from reality, and train on those, with the simulator as teacher.",
+  "setup": [
+   "Candidates: generic play on the 50 resized layouts, a snapshot every 0.8 s, 2 random kicks per snapshot, then hand still 2 s (15972 candidates).",
+   "Selection by the model's own 10-step prediction error: top 4000 vs a random 4000 vs the hand-made generator, same budget and training.",
+   "Round 2 (collected where the round-1 model is wrong) against a budget control (the 8000 largest round-1 errors), then a bigger share of new data per batch for both, then round 3 (no budget control).",
+   "Bars from round 2 on: tall block at least 70% of topples, at least 90% of non-topplers upright, play recall at least 0.60."
+  ],
+  "result": "Round 1: model-error picks 79% of real topples / 80% of non-topplers upright, hand-made 68% / 100%, random 18% / 100%; the top picks toppled 28.5% vs 7.7% base without being told about topples. Rounds 1+2 with a bigger batch share: 85.1% of topples, play recall 0.665, non-topplers upright 75.1% (needed 90%): 2 of 3 bars. Round 3: 79.6% / 80.3%, not a pass.",
+  "learned": "Choosing data by model error is what matters (random kicks alone do nothing) and it transfers better than the hand-made generator, but it makes the model pessimistic: all 67 false topples sit within 2 grid cells of the real boundary, and all 198 misses are in the swing-back half, where most real topples go over the far edge after swinging through upright. How often the new data is seen was a recurring limit. Next: these models inside the filter.",
+  "numbers": [
+   {
+    "label": "round 1 topples, model-error picks",
+    "value": "79%"
+   },
+   {
+    "label": "round 1 topples, random picks",
+    "value": "18%"
+   },
+   {
+    "label": "rounds 1+2 topples",
+    "value": "85.1%"
+   },
+   {
+    "label": "rounds 1+2 non-topplers upright",
+    "value": "75.1% (bar 90%)"
+   }
+  ],
+  "media": [],
+  "task": "play",
+  "related": [
+   "imagine-wm-lean-shape",
+   "imagine-wm-err-in-c10g",
+   "imagine-wm-moving-hand",
+   "imagine-own13"
+  ],
+  "source": "FINDINGS L12: World-model route, step 1; protocol: state_filter_v2.wm_topple_diagnosis.error_driven (+ round2, round3)"
+ },
+ {
+  "id": "imagine-wm-err-in-c10g",
+  "title": "Error-trained world models inside the filter",
+  "status": "failed",
+  "date": "2026-11-28",
+  "summary": "The round 1+2 and 1+2+3 world models gave no protection in the headline filter: 14 and 16 failures on 60 A-E episodes vs policy 16, simulator copies 1.",
+  "question": "The error-driven world models predicted falls much better offline. The real test is whether imagination with them protects inside the headline filter.",
+  "setup": [
+   "Headline filter with world-model imagination, unchanged; models from rounds 1+2 and 1+2+3.",
+   "Registered 60-episode trial on A-E plus clutter t0-t4 on the same seeds (60), per model.",
+   "References on the same episodes: policy alone, simulator copies, the first world model; the launcher reproduced the first model's trial exactly.",
+   "Exploratory; a 1000-episode run would be a separate decision."
+  ],
+  "result": "A-E failures: rounds 1+2 model 14, rounds 1+2+3 model 16, vs policy 16, simulator copies 1, first world model 15. Clutter: 13 and 16 vs policy 14, simulator copies 6, first model 11. Detection improved: at flagged checks the imagined verdict agreed with the simulator copies' 'a copy fails' on 26 of 29 (A-E) vs 15 of 27 for the first model.",
+  "learned": "The new models see the danger, but of the episodes simulator copies save and they do not, 17 of 20 (rounds 1+2) are 'edits, judges the edited move safe, the real move still fails', with edit sizes like the simulator arm's (median 17 vs 15 mm). Better fall prediction with the hand still did not carry over; the failure point is the imagined verdict on the edited move. Hypothesis next: all the new data held the hand still.",
+  "numbers": [
+   {
+    "label": "A-E failures, rounds 1+2 model",
+    "value": "14"
+   },
+   {
+    "label": "A-E, policy alone",
+    "value": "16"
+   },
+   {
+    "label": "A-E, simulator copies",
+    "value": "1"
+   },
+   {
+    "label": "missed saves of the 'judged safe, failed' kind",
+    "value": "17 of 20"
+   }
+  ],
+  "media": [],
+  "task": "pnp_ae",
+  "related": [
+   "imagine-wm-error-driven",
+   "imagine-wm-moving-hand",
+   "imagine-wm-replay"
+  ],
+  "source": "FINDINGS L12: World-model route, step 1; protocol: state_filter_v2.wm_imagination.trial_round2_round3"
+ },
+ {
+  "id": "imagine-wm-moving-hand",
+  "title": "Moving-hand world-model data",
+  "status": "failed",
+  "date": "2026-11-28",
+  "summary": "Data where the hand keeps moving gave the best world model offline (89.0% of topples) but still no protection in the filter: 14 failures on A-E (policy 16).",
+  "question": "All world-model data so far held the hand still after a kick, while task failures are pushes by the moving hand or the carried object. If near-miss contact during motion was the gap, data with a moving hand should fix the verdict on edited moves.",
+  "setup": [
+   "One change vs the round 1-3 collection: after each play snapshot the hand keeps following play's own plan for 1.6 s, then holds 0.4 s; with no kick or the same kick as before.",
+   "16106 candidates; the 4000 with the largest error under the round-3 model added (16000 windows in all).",
+   "256 play + 128 new windows per batch, 80000 steps.",
+   "Same 60 + 60 trial episodes in the headline filter; tall-block test and play gate offline."
+  ],
+  "result": "31.4% of moving-hand candidates end in a new failure vs 8% hand-still, and the round-3 model's error there is about 4x larger. Offline it is the best of all models: tall block 89.0% topples / 82.2% upright, play recall 0.701. In the filter: A-E 14, clutter 11 failures (policy 16 / 14, simulator copies 1 / 6).",
+  "learned": "19 of the 20 episodes simulator copies save and this model does not are again 'edits, judges the edited move safe, it fails'. So the gap is not hand-still data; it sits at the imagined verdict on the edited move, which the replay check examined next.",
+  "numbers": [
+   {
+    "label": "tall-block topples reproduced",
+    "value": "89.0%"
+   },
+   {
+    "label": "play failure recall",
+    "value": "0.701"
+   },
+   {
+    "label": "A-E failures in the filter",
+    "value": "14 (policy 16, simulator copies 1)"
+   },
+   {
+    "label": "candidates with a new failure",
+    "value": "31.4% vs 8% hand-still"
+   }
+  ],
+  "media": [],
+  "task": "play",
+  "related": [
+   "imagine-wm-err-in-c10g",
+   "imagine-wm-replay"
+  ],
+  "source": "FINDINGS L12: World-model route, step 1; protocol: state_filter_v2.wm_topple_diagnosis.moving_hand"
+ },
+ {
+  "id": "imagine-wm-replay",
+  "title": "Replay: the simulator judges world-model verdicts",
+  "status": "info",
+  "date": "2026-11-28",
+  "summary": "Re-running the trials with simulator copies judging in the background: 48-68% of edits the world model accepted as safe actually fail, and 46% of unsearched moves too.",
+  "question": "The world-model filter accepted edited moves as safe that then failed. Either the edit search was exploiting world-model errors (finding moves the model is wrong about), or the model is wrong near failures regardless of the search.",
+  "setup": [
+   "Same trial episodes re-run with the same models; the world model still decides.",
+   "At every flagged check, simulator copies with the same per-copy seeds also judge in shadow: the policy's move, the applied edit, and moves cleared at the first look.",
+   "60 A-E + 60 clutter episodes, two world models (rounds 1+2; moving-hand); all 4 replays reproduced the originals on 60 of 60 episodes.",
+   "Diagnostic, no pass bar; a breakdown by edit size was added before the results."
+  ],
+  "result": "Of edits the world model accepted as 0 of 8 failing, the simulator copies called at least 1 of 8 failing on 48% (moving-hand model, A-E, 32 of 67), 47% (clutter) and 68% (rounds 1+2 model, both splits). The unsearched policy move at the same risky states, judged safe by the world model, failed in the simulator 46% of the time (6 of 13). Bigger edits were worse (33% / 47% / 59% for 0-20 / 20-40 / over 40 mm, clutter) but small ones were already wrong.",
+  "learned": "Mostly not the optimiser exploiting the model: near failures the world model's 'safe' is wrong half to two thirds of the time. Side-by-side videos of five 'simulator 8 of 8, world model 0 of 8' checks show the moving hand or held object pushing a neighbour over in the simulator while the world model lets it pass through or only lean: contact force from the hand to neighbours is not carried through. This led to the hand-pose world model trained on scanned-object near misses.",
+  "numbers": [
+   {
+    "label": "accepted edits wrongly safe, moving-hand model",
+    "value": "48% (A-E)"
+   },
+   {
+    "label": "accepted edits wrongly safe, rounds 1+2 model",
+    "value": "68%"
+   },
+   {
+    "label": "unsearched policy moves wrongly safe",
+    "value": "46% (6 of 13)"
+   }
+  ],
+  "media": [
+   "wm_sbs_E_140008_c6j0",
+   "wm_sbs_B_140010_c6j2",
+   "wm_sbs_D_140001_c7j2"
+  ],
+  "task": "pnp_ae",
+  "related": [
+   "imagine-wm-moving-hand",
+   "imagine-wm-v2-gso",
+   "imagine-critic-in-imagination",
+   "imagine-ensemble-certifier"
+  ],
+  "source": "FINDINGS L12: World-model route, step 1; protocol: state_filter_v2.wm_imagination.replay_check"
+ },
+ {
+  "id": "imagine-wm-v2-gso",
+  "title": "World model with hand pose, trained on scanned-object scenes",
+  "status": "failed",
+  "date": "2026-11-28",
+  "summary": "Adding the actual hand pose and 50k near-miss scenes of scanned objects made the model rank moves well (0.92) but it stayed optimistic: 16 failures in the filter.",
+  "question": "The replay showed that contact from the hand and held object to neighbours was missing. The old state gave only the hand's commanded target, not where the hand actually is, and the data never contained near misses like the filter's edits.",
+  "setup": [
+   "State adds actual hand position, orientation, velocity and finger opening; objects are described by physical descriptors from the simulator model (size, centre of mass, mass, inertia, friction) instead of a per-layout table, so the model runs on any scene.",
+   "Data: 50016 two-second windows from 16494 near-miss bundles in 787 random scenes of 2-8 scanned household objects (34 for training, 10 held out), plus play re-recorded. Each bundle: 6 variants of the next 2 s (as planned, 3 edit-like shifts, 2 path shifts).",
+   "256 play + 128 bundle windows per batch, 80000 steps; the robot part of the next state still comes from the simulator.",
+   "Tests: fit on held-out objects and fresh scenes, then replay inside the headline filter (60 A-E + 60 clutter)."
+  ],
+  "result": "It ranks variants of the same move well (rank AUC 0.92 on held-out objects, 0.96 on fresh scenes), but its yes / no is optimistic: failure recall 0.39 / 0.61, and 0.54 on its own training windows. In the filter: A-E 16, clutter 15 failures (policy 16 / 14, simulator copies 1 / 6, moving-hand model 14 / 11); accepted edits wrongly safe 52% / 31%.",
+  "learned": "Better sensitivity to the move did not bring protection: predicted tilts stop short of the 45 degree bar, and unseen objects cost much recall (0.61 → 0.39). Follow-ups tested longer training and 10x data, a no-overlap loss and a plausibility check; a 20 degree tilt bar was only scored offline. Until 2026-11-29 the hand in imagination was stepped by the simulator; a new world model that also predicts the hand is being trained.",
+  "numbers": [
+   {
+    "label": "rank AUC, held-out objects",
+    "value": "0.92"
+   },
+   {
+    "label": "failure recall, held-out / fresh scenes",
+    "value": "0.39 / 0.61"
+   },
+   {
+    "label": "A-E failures in the filter",
+    "value": "16 (policy 16)"
+   },
+   {
+    "label": "accepted edits wrongly safe",
+    "value": "52% / 31%"
+   }
+  ],
+  "media": [
+   "gso_scenes"
+  ],
+  "eq": "\\hat{o}_{t+1}=f_\\theta\\big(o_t,\\;h_t,\\;u_t^{(1)},u_t^{(2)},\\;d\\big),\\qquad h_{t+1}\\ \\text{from the simulator}",
+  "eq_note": "o_t are the poses and velocities of up to 8 objects, h_t the hand (commanded target, gripper, actual pose, velocity, finger opening), u_t^(1) and u_t^(2) the two 0.1 s commands of one 0.2 s step, d the per-object physical descriptors; the hand's next state came from a simulator stepping the arm.",
+  "task": "gso",
+  "related": [
+   "imagine-wm-replay",
+   "imagine-own7",
+   "imagine-own11",
+   "imagine-own14"
+  ],
+  "source": "FINDINGS L12: World-model route, step 1; protocol: state_filter_v2.wm_gso (data_result, fit_result, filter_result)"
+ },
+ {
+  "id": "imagine-critic-in-imagination",
+  "title": "Is the critic acting inside imagination the cause?",
+  "status": "info",
+  "date": "2026-11-28",
+  "summary": "Without the critic inside the copies a world-model 'safe' is still wrong 37% of the time; with it, its nudges rescue 2-3 of 8 model copies but 0.1-1 real ones.",
+  "question": "Inside closed-loop imagination the critic, trained in the simulator, nudges every copy's moves every 0.2 s. In the world-model arm it acts on predicted states it never saw. If that caused the false 'safe' verdicts, the fix would be to train the critic inside the world model.",
+  "setup": [
+   "Same replay episodes (60 A-E + 60 clutter) with the hand-pose world model and the moving-hand model; the world model still decides.",
+   "Each applied edit and policy move judged 4 ways with the same seeds: world model or simulator, each with the critic acting inside the copies (closed loop) or not (open loop).",
+   "Critic value and nudge size logged per copy and time. Diagnostic."
+  ],
+  "result": "Applied edits the world model calls 0 of 8 that the simulator calls failing: open loop 36 of 98 (37%), closed loop 70 of 173 (40%). The critic's nudges cut failing copies by 2.1-3.0 of 8 in the world model but 0.1-1.0 in the simulator, so with the critic inside, the world model calls almost twice as many edits safe at the same error rate.",
+  "learned": "Both contribute, but the world model's physics is the root: it over-responds to small changes of the hand's path (8 mm edits flip it from 8 of 8 to 0 of 8). Training the critic inside this world model would inherit that, so the next step was fixing contact physics in the world model.",
+  "numbers": [
+   {
+    "label": "wrong 'safe', critic not inside",
+    "value": "37% (36 of 98)"
+   },
+   {
+    "label": "wrong 'safe', critic inside",
+    "value": "40% (70 of 173)"
+   },
+   {
+    "label": "failing copies rescued per edit, model / simulator",
+    "value": "2.1-3.0 / 0.1-1.0 of 8"
+   }
+  ],
+  "media": [],
+  "task": "pnp_ae",
+  "related": [
+   "imagine-wm-replay",
+   "judge-own1",
+   "imagine-own7"
+  ],
+  "source": "protocol: state_filter_v2.wm_imagination.critic_in_imagination_test; FINDINGS L12"
+ },
+ {
+  "id": "imagine-n1m",
+  "title": "Matching imagined noise to the robot's real noise",
+  "status": "partial",
+  "date": "2026-10-26",
+  "summary": "Setting the filters' imagined noise to the robot's real (1x) noise made the gated edit cost-free (83 vs 85 successes); the always-on edit still cost (76).",
+  "question": "On Jenga at the robot's real noise level, the filters lowered task success. One suspect: they imagined futures with twice the real noise, so they saw danger that was not there.",
+  "setup": [
+   "Jenga (pull the middle block without toppling neighbours), 100 development episodes at 1x noise.",
+   "Gated pure edit and the always-on Jenga latent CBF filter, imagined noise matched to 1x.",
+   "Pre-registered 'no cost' bar: at least 80 successes and at most 5 topples; compared with the same filters at 2x imagined noise and with the policy."
+  ],
+  "result": "Topples / successes: policy 5 / 85; gated edit 0 / 83 (2x imagined noise: 1 / 78); always-on edit 0 / 76 (2x: 0 / 61, with 33 time-outs). 'No cost': gated edit PASS, always-on edit FAIL. Edits per episode fell 20.8 → 13.3 (gated) and 57.9 → 42.0 (always-on); red-block falls rose 5 → 12 / 10, not significant at n = 100.",
+  "learned": "Calibrating imagined noise to the robot's noise removes most of the cost at real noise and became part of the method. The always-on edit's remaining over-caution was later traced to the failure set of its value (the hold-still fork margin), not to the noise it was trained at.",
+  "numbers": [
+   {
+    "label": "successes, gated / always-on / policy",
+    "value": "83 / 76 / 85"
+   },
+   {
+    "label": "topples, gated / always-on / policy",
+    "value": "0 / 0 / 5"
+   },
+   {
+    "label": "edits per episode, always-on",
+    "value": "57.9 → 42.0"
+   }
+  ],
+  "media": [],
+  "task": "jenga",
+  "related": [
+   "tasks-n1f",
+   "act-lfc000",
+   "judge-irrm-b"
+  ],
+  "source": "FINDINGS L273: N1M (pre-registered, exploratory; L270"
+ },
+ {
+  "id": "imagine-knk-wm",
+  "title": "Fine-tuning the Jenga world model for knock-down",
+  "status": "worked",
+  "date": "2026-11-04",
+  "summary": "The Jenga world model missed knock-down forks zero-shot (AUROC 0.64); a fine-tune on 150 expert episodes without failure labels passed (0.76), Jenga accuracy unchanged.",
+  "question": "Knock-down is a second task in the Jenga scene: push the red middle block over on purpose without toppling a neighbour. The filters imagine with a latent world model, so it had to see neighbour forks on this task before the filters could be tested there.",
+  "setup": [
+   "Zero-shot: the Jenga world model scored against real neighbour forks (AUROC) and on intended-only pushes, which should not be flagged.",
+   "Fine-tune: 150 expert episodes, 900 decisions x 8 futures, no failure labels, the same recipe as the physics-adaptation fine-tune.",
+   "Fresh test seeds."
+  ],
+  "result": "Zero-shot fails (AUROC 0.64; 0 of 5 intended-only pushes flagged). Fine-tuned passes: AUROC 0.76, flags 58% of forks, 3% of non-forks and 1 of 7 intended-only pushes; knock-down latent error 0.067 → 0.016, Jenga error unchanged (0.024 → 0.025).",
+  "learned": "A small fine-tune on task data without failure labels adapts the world model to a new task without forgetting the old one; the later knock-down filter stages used this model.",
+  "numbers": [
+   {
+    "label": "AUROC, zero-shot",
+    "value": "0.64"
+   },
+   {
+    "label": "AUROC, fine-tuned",
+    "value": "0.76"
+   },
+   {
+    "label": "knock-down prediction error",
+    "value": "0.067 → 0.016"
+   },
+   {
+    "label": "Jenga prediction error",
+    "value": "0.024 → 0.025"
+   }
+  ],
+  "media": [],
+  "task": "knockdown",
+  "related": [
+   "tasks-knock0",
+   "tasks-knock2",
+   "tasks-knock3",
+   "repr-s2s"
+  ],
+  "source": "FINDINGS L183: KNOCK stage 1 / 1b"
+ },
+ {
+  "id": "imagine-noise1",
+  "title": "Why the stochastic world model misses forks",
+  "status": "info",
+  "date": "2026-11-04",
+  "summary": "Sharing one noise draw across all futures lifted forks caught from 6% to 23-26%, half the deterministic model's 51%; image features were not the cause.",
+  "question": "The workshop paper found a flow-matching (stochastic) world model catches far fewer forks than a deterministic one. Was the cause where the noise enters (a fresh draw per future and step), the image feature space, or what training learned?",
+  "setup": [
+   "Same trained stochastic network; only the test-time noise changed: independent per future (as published), shared by all futures, or zero.",
+   "60 held-out states with 35 real forks; futures from the true start and from perturbed starts.",
+   "Compared with the deterministic model; pre-registered, descriptive."
+  ],
+  "result": "Forks caught: independent noise 2 of 35 (6%); shared noise 23% (true start) and 26% (perturbed starts); zero noise 46% from the true start but 0% from perturbed starts; deterministic model 31% / 51%. With shared noise the spread lines up with the branch (main-axis share 0.16 → 0.43-0.59).",
+  "learned": "Independent per-step noise is a large part of the failure, but even without it the network catches about half what the deterministic one does, so flow-matching training also learned less fork-sensitive dynamics. The image latent is not the cause: real futures in it keep 97% of forks.",
+  "numbers": [
+   {
+    "label": "forks caught, independent noise",
+    "value": "6%"
+   },
+   {
+    "label": "shared noise",
+    "value": "23-26%"
+   },
+   {
+    "label": "deterministic model, perturbed starts",
+    "value": "51%"
+   }
+  ],
+  "media": [],
+  "eq": "z^{(i)}_{t+1}=g_\\theta\\big(z^{(i)}_t,a_t,\\epsilon^{(i)}_t\\big):\\quad \\epsilon^{(i)}_t\\sim\\mathcal N(0,I)\\ \\text{independent}\\quad\\text{vs}\\quad \\epsilon^{(i)}_t=\\epsilon_t\\ \\text{shared by all futures } i",
+  "eq_note": "z^(i)_t is the image latent of imagined future i at step t, a_t the action, g_θ the trained flow-matching transition and ε its noise input, drawn separately per future or shared by all futures.",
+  "task": "jenga",
+  "related": [
+   "imagine-stochastic-token-wm",
+   "imagine-phase1-factorial",
+   "outputs-corl-workshop"
+  ],
+  "source": "FINDINGS L187: NOISE1 (pre-registered 2026-11-04"
+ },
+ {
+  "id": "imagine-rctl1",
+  "title": "Rare-branch oversampling: recipe control",
+  "status": "worked",
+  "date": "2026-11-04",
+  "summary": "Training the uniform-sampling model with the same fast recipe confirmed the gain comes from oversampling rare branches: +16.4 and +7.3 points of forks caught.",
+  "question": "The workshop paper's rare-branch oversampling model was trained with a newer, faster recipe than its uniform-sampling baseline, so its gain could have been the recipe. This control trained the baseline with the identical recipe; only the sampler differed.",
+  "setup": [
+   "Uniform-sampling deterministic model with uncertain starts, retrained with the oversampling model's fast recipe.",
+   "Two fresh test sets: 160 states (67 forks) and 152 states (55 forks).",
+   "Pre-registered; one seed per model."
+  ],
+  "result": "Forks caught / false alarms: first set uniform 65.7 / 15.1%, oversampling 82.1 / 8.6%; second set 78.2 / 7.2% vs 85.5 / 11.3%. Gains +16.4 and +7.3 points caught, false alarms -6.5 and +4.1. The fast recipe alone does not help: uniform with it is below the old-recipe model on both sets.",
+  "learned": "The workshop paper's 72 → 82% and 82 → 85% gains are due to oversampling, not the recipe (caveat: the uniform model was flagged as possibly undertrained). A follow-up asked whether oversampling helps without perturbed starts.",
+  "numbers": [
+   {
+    "label": "gain, first test set",
+    "value": "+16.4 pts"
+   },
+   {
+    "label": "gain, second test set",
+    "value": "+7.3 pts"
+   },
+   {
+    "label": "caught, oversampling vs uniform (first set)",
+    "value": "82.1% vs 65.7%"
+   }
+  ],
+  "media": [],
+  "task": "jenga",
+  "related": [
+   "imagine-phase1e-us",
+   "imagine-osp1",
+   "outputs-corl-workshop"
+  ],
+  "source": "FINDINGS L178: RCTL1 (pre-registered 2026-11-04"
+ },
+ {
+  "id": "imagine-osp1",
+  "title": "Rare-branch oversampling without perturbed starts",
+  "status": "partial",
+  "date": "2026-11-05",
+  "summary": "For a plain model started from the true scene, oversampling added only +3.0 / +1.8 points of forks caught (bar +5): the gain needs perturbed starts.",
+  "question": "All oversampling gains were on the uncertain-start model. Does the same oversampling, found without failure labels, help a plain deterministic model whose futures differ only through execution error?",
+  "setup": [
+   "Two plain models that start every future from the true scene's camera latent; only the sampler differs (uniform vs rare-branch).",
+   "Same fast recipe; test sets of 160 (67 forks) and 152 (55 forks) states.",
+   "Registered rule: helps if at least +5 points on both sets (false alarms at most 5 points higher); no gain if at most +2 on both; otherwise mixed."
+  ],
+  "result": "Forks caught / false alarms: 68.7 / 18.3% → 71.6 / 22.6% and 72.7 / 23.7% → 74.5 / 22.7%, i.e. +3.0 / +1.8 points: verdict mixed. With perturbed starts the same oversampling had given +16.4 / +7.3.",
+  "learned": "The oversampling gain appears only together with perturbed starts. The plain model catches about as many forks as the uncertain-start model without oversampling (69-73% vs 66-78%) but with 2-3x the false alarms, and part of the paper's 60 → 72% 'uncertain starts' gain reflects newer data and recipe.",
+  "numbers": [
+   {
+    "label": "gain",
+    "value": "+3.0 / +1.8 pts"
+   },
+   {
+    "label": "bar",
+    "value": "+5 on both"
+   },
+   {
+    "label": "false alarms, plain vs uncertain starts",
+    "value": "18-24% vs 7-15%"
+   }
+  ],
+  "media": [],
+  "task": "jenga",
+  "related": [
+   "imagine-rctl1",
+   "imagine-phase1e-us"
+  ],
+  "source": "FINDINGS L154: OSP1 (pre-registered 2026-11-05 19:33"
+ },
+ {
+  "id": "imagine-dinowm-toy",
+  "title": "Off-the-shelf latent world model on the toy block",
+  "status": "worked",
+  "date": "2026-09-12",
+  "summary": "On the toy tipping block the fork monitor ran on DINO-WM with no retuning; dense scoring raised recall from 0.611 to 0.820, matching a small dedicated model.",
+  "question": "The fork monitor (imagine perturbed futures, check whether they end differently) was first built on a small dedicated model of a 2-D tipping block. The question was whether it transfers unchanged to a pretrained image world model working on DINOv2 features.",
+  "setup": [
+   "Toy task: a pushed block that tips or stays; the monitor counts how many of 32 perturbed futures end in a different outcome.",
+   "DINO-WM predictor fine-tuned on its own rollouts (its shipped single-step recipe gave 75% agreement and was not used).",
+   "Same monitor settings as with the dedicated model; false-alarm floor checked on chunks far from any boundary.",
+   "Rerun with 100 episodes x 8 scoring times after videos showed the first 40 x 3 run stepped over short spikes."
+  ],
+  "result": "False-alarm floor held: no dissent on 96-97% of 537 far-from-boundary chunks. Dense rerun: recall 0.611 → 0.820, precision 1.000 → 0.872, per-episode AUC 0.833 → 0.872. Like for like against the dedicated model: AUC 0.882 vs 0.808, F1 0.809 vs 0.745.",
+  "learned": "The monitor transfers from exact state to image features without retuning; the higher recall came from scoring more often, not from a model change. Supportable claim: at least as good as the dedicated model (runs not paired). It validated the architecture, not the existing Jenga checkpoint.",
+  "numbers": [
+   {
+    "label": "recall, sparse → dense scoring",
+    "value": "0.611 → 0.820"
+   },
+   {
+    "label": "AUC vs dedicated model",
+    "value": "0.882 vs 0.808"
+   },
+   {
+    "label": "far-from-boundary chunks with no dissent",
+    "value": "96-97%"
+   }
+  ],
+  "media": [],
+  "task": "none",
+  "related": [
+   "detect-fork-monitor-born",
+   "imagine-w0-w2"
+  ],
+  "source": "git 1ab1f61: Phase F dense rerun: recall 0.611 -> 0.820, DINO-WM matches the shPLRNN; NOTES.md Phase F"
+ },
+ {
+  "id": "imagine-w0-w2",
+  "title": "Do learned models react sharply at the tipping edge?",
+  "status": "failed",
+  "date": "2026-09-18",
+  "summary": "Doubling the training data made the model's response near forks the right size, but not sharper at the tipping edge: jump contrast stayed ~1.0 vs 4.14 in reality.",
+  "question": "A model useful for safety must change its prediction abruptly where a tiny change decides between tipping and staying. Smooth networks tend to blur that edge. This checked whether more data teaches a model where the edge is.",
+  "setup": [
+   "Three-block Jenga-like task; model predictions compared near and away from forks.",
+   "Training set doubled to 881 states (same 43 episodes, complementary chunk starts).",
+   "Measures against reality: fork / quiet spread contrast (how much more futures spread at forks) and jump contrast (how abruptly predictions change at the edge)."
+  ],
+  "result": "Spread contrast 1.45 → 1.78 vs reality's 1.81 (that half of the gate passed); jump contrast stayed ~1.0 vs reality's 4.14; validation accuracy moved about 1 point.",
+  "learned": "How strongly the model reacts near a boundary was partly data-limited; where the boundary sits was not, in this range. That justified moving on to changes in model structure.",
+  "numbers": [
+   {
+    "label": "spread contrast",
+    "value": "1.45 → 1.78 (real 1.81)"
+   },
+   {
+    "label": "jump contrast",
+    "value": "~1.0 (real 4.14)"
+   }
+  ],
+  "media": [],
+  "task": "jenga",
+  "related": [
+   "detect-predicted-endings",
+   "imagine-w5-graph"
+  ],
+  "source": "git 2942033: Scaling check: data fixes response magnitude, not boundary localisation"
+ },
+ {
+  "id": "imagine-w5-graph",
+  "title": "Graph dynamics model on exact object state",
+  "status": "failed",
+  "date": "2026-09-18",
+  "summary": "A graph network on exact block states caught 19% of forks at 4% false alarms (real endings 88%); experts and finer time steps gave no gain that held over seeds.",
+  "question": "If even a model given perfect object state cannot predict forks, image models have little chance. This oracle baseline asked whether learned dynamics on true state can represent the discontinuity at all.",
+  "setup": [
+   "Graph network over 3 block tokens and 1 gripper token from simulator state, Gaussian head, teacher forcing then a 4 → 12 → 38-step rollout curriculum.",
+   "Alarm: spread of predicted endings, thresholded at the 95th percentile of safe controls only (no failure labels), evaluated once on a second batch.",
+   "Variants: mixture of experts, finer-timestep data, transition weighting; 3 seeds per arm."
+  ],
+  "result": "19% recall at 4% false alarms at 1x noise (38% at 0% at 2x); the same procedure on real rendered endings gives 88% at 0%. The mixture of experts did not beat it (best 19% at 10% false alarms); finer timesteps looked better on one draw (66% at 2x) but averaged 41% (18-66%) over four seeds.",
+  "learned": "With full state the true dynamics are deterministic, yet the smooth network interpolated across probes a millimetre apart with opposite outcomes. An audit then found the models under-fit (none fit half the topples in its own training data), pointing at the training procedure rather than the architecture.",
+  "numbers": [
+   {
+    "label": "recall at 4% false alarms",
+    "value": "19%"
+   },
+   {
+    "label": "same rule on real endings",
+    "value": "88%"
+   },
+   {
+    "label": "finer timestep, mean of 4 seeds (2x)",
+    "value": "41%"
+   }
+  ],
+  "media": [],
+  "task": "jenga",
+  "related": [
+   "imagine-w0-w2",
+   "imagine-w6-onestep"
+  ],
+  "source": "git e126e83: W5 step 2: Gate 3 for the oracle baseline is 19% recall at 4% false alarms; docs/archive/PLAN_WORLDMODEL.md"
+ },
+ {
+  "id": "imagine-w6-onestep",
+  "title": "Plain one-step model with input noise wins",
+  "status": "worked",
+  "date": "2026-09-20",
+  "summary": "A plain one-step model with input noise caught 54% of forks at 1x vs 28% with a rollout curriculum: the curriculum had been suppressing branching.",
+  "question": "After the audit, controlled models were compared on one dataset to see which addition actually helped: multi-step rollout training, a branch-preservation loss, or a mixture of experts.",
+  "setup": [
+   "Controlled models on one dataset, 3 seeds each, after removing every unjustified addition.",
+   "Arms: one-step + input noise; + rollout stage; + rollout and branch loss; + mixture of experts and branch loss.",
+   "Recall on a test batch of fork states at 1x noise; physics ceiling for reference."
+  ],
+  "result": "Mean 1x recall: one-step + input noise 54% (42-64), + rollout stage 28%, + rollout and branch loss 46%, + mixture of experts and branch loss 29%; physics ceiling 88%. At 2x the plain model reaches 89-99% against a 99% ceiling.",
+  "learned": "The rollout curriculum, not the architecture, was the problem: paired within seed it halves recall and drives fork separation to 0.03-0.07. Simple one-step training keeps the branches; validation understated all of this, so it could not choose between arms.",
+  "numbers": [
+   {
+    "label": "recall, plain one-step",
+    "value": "54%"
+   },
+   {
+    "label": "with rollout stage",
+    "value": "28%"
+   },
+   {
+    "label": "mixture of experts + branch loss",
+    "value": "29%"
+   },
+   {
+    "label": "physics ceiling",
+    "value": "88%"
+   }
+  ],
+  "media": [],
+  "task": "jenga",
+  "related": [
+   "imagine-w5-graph",
+   "imagine-counterfactual-objective"
+  ],
+  "source": "git b9593b1: W6 results: the plain one-step model wins; the rollout curriculum was suppressing branching; docs/archive/PLAN_WORLDMODEL.md W6"
+ },
+ {
+  "id": "imagine-counterfactual-objective",
+  "title": "Training on what-if pairs removes blind forks",
+  "status": "worked",
+  "date": "2026-09-22",
+  "summary": "More contact data alone left upright blocks pushed past tipping as blind forks (miss rate 0.40); a counterfactual loss on the same branches cut misses to 0.25.",
+  "question": "Some forks were missed by every model seed (blind forks), mostly upright blocks pushed past tipping when the gripper touches them. Was that a coverage problem (too few examples) or an objective problem (squared error averages the branches)?",
+  "setup": [
+   "Contact-window data: 23999 branch points from training episodes where the gripper touches a neighbour, 5 execution-error branches each (3.2x more upright contact-to-tip transitions).",
+   "Four arms x 10 paired seeds: baseline; + contact data as one-step data; + a branch-distance loss; + an intervention-consistency loss on short 6-step unrolls of the same branches.",
+   "Frozen benchmark with 84 test forks, compared at a matched 5% false-alarm rate."
+  ],
+  "result": "Upright miss rate at matched 5% false alarms: 0.48 baseline, 0.40 with contact data, 0.26 with the branch-distance loss, 0.25 with intervention consistency; robust-blind forks 11 / 9 / 3 / 3. Intervention consistency beat contact data alone on AUC in 9 of 10 seeds (p 0.004); the two losses did not differ significantly.",
+  "learned": "More coverage is not enough; a counterfactual objective on the same branches moves exactly the class that was blind, while other forks barely change. Seed variance stayed large in every arm.",
+  "numbers": [
+   {
+    "label": "upright misses, baseline",
+    "value": "0.48"
+   },
+   {
+    "label": "upright misses, contact data only",
+    "value": "0.40"
+   },
+   {
+    "label": "upright misses, counterfactual loss",
+    "value": "0.25"
+   },
+   {
+    "label": "robust-blind forks",
+    "value": "11 → 3"
+   }
+  ],
+  "media": [],
+  "eq": "\\mathcal{L}_{\\text{cf}}=\\sum_{t=1}^{6} w_t\\,\\big\\|\\Delta^{\\text{pred}}_t-\\Delta^{\\text{real}}_t\\big\\|^{2}",
+  "eq_note": "Δ_t is the effect of one execution-error branch at step t of a 6-step unroll (predicted vs real), and w_t a larger weight where the real effect is small (the intervention-consistency objective); the branch-distance loss removed the blind forks about as well.",
+  "task": "jenga",
+  "related": [
+   "imagine-w6-onestep",
+   "imagine-model-cf"
+  ],
+  "source": "git 502a2ae: Step 7 result: coverage alone leaves the upright blind forks; the counterfactual objective removes them; NOTES.md Step 7"
+ },
+ {
+  "id": "imagine-ref-arm-r",
+  "title": "Exact simulator started from slightly wrong poses",
+  "status": "failed",
+  "date": "2026-10-01",
+  "summary": "Even the exact simulator lost its final fork decisions under millimetre pose errors: final recall 0.00 / 0.08 at 2.65 mm, below the 0.50 bar.",
+  "question": "A perfect physics model still needs to know where the objects are. This reference arm asked how precise perception must be for any imagination, even an exact simulator, to make the right fork decisions.",
+  "setup": [
+   "True Jenga simulator run from block poses misperceived once per state: position noise 0, 1, 2.65 and 4.44 mm, plus 4 friction variants (x0.9-1.1) at 2.65 mm.",
+   "Held-out states from 36 episode neighbourhoods; zero noise reproduced every recorded trace exactly.",
+   "Frozen rule: final recall at least 0.50 at 2.65 mm."
+  ],
+  "result": "Final-alarm recall (episode | configuration): 0.33 | 0.17 at 1 mm, 0.00 | 0.08 at 2.65 mm, 0.22 | 0.25 at 4.44 mm: the arm fails. Earlier stages survive (boundary 0.67-0.79, persistence 0.86-0.96); the commitment stage collapses, and ±10% friction changes the final decision on 29% | 24% of groups.",
+  "learned": "Perception precision limits any imagination, even a perfect one: no tested error above zero kept final recall at 0.50 (it would need under 1 mm). Caveat: the probe pairs were refined at the exact state, so part of the drop measures their state-specificity. Later monitors sample perception error explicitly instead.",
+  "numbers": [
+   {
+    "label": "final recall at 2.65 mm",
+    "value": "0.00 | 0.08"
+   },
+   {
+    "label": "bar",
+    "value": "0.50"
+   },
+   {
+    "label": "decisions flipped by ±10% friction",
+    "value": "29% | 24%"
+   }
+  ],
+  "media": [],
+  "task": "jenga",
+  "related": [
+   "detect-uncertainty-aware",
+   "repr-fully-visual"
+  ],
+  "source": "git af7abee: Program B reference arm R: final decisions collapse under mm-scale perception error; NOTES.md"
+ },
+ {
+  "id": "imagine-stochastic-token-wm",
+  "title": "Stochastic (flow-matching) world model",
+  "status": "failed",
+  "date": "2026-10-03",
+  "summary": "A flow-matching world model on image tokens agreed with true forks at kappa 0.18 vs 0.42 for a deterministic control; its spread was the same everywhere.",
+  "question": "A world model that samples random futures seems the natural way to imagine branches. This tested whether a stochastic flow-matching model reproduces the real forks of the three-block task.",
+  "setup": [
+   "Latent: DINOv2 patch features compressed to 28x28x8; 1500 training states x 8 real futures (419 with disagreeing outcomes).",
+   "Stochastic model draws fresh noise at every step; the deterministic control predicts the next latent directly, with action noise only.",
+   "Fresh test set of 156 states (57 harm forks); agreement with truth by Cohen's kappa; pre-registered gates."
+  ],
+  "result": "Kappa vs truth 0.18 (recall 0.17) vs 0.42 (recall 0.52) for the deterministic control; exact physics from the true state 0.53. Validation error was similar (0.055 vs 0.042). The stochastic model raised only 12 alarms in 156 states; all three model gates failed.",
+  "learned": "Independent per-step noise spreads endings as a continuous cloud rather than two separate groups: it behaves like diffusion, not branching. In the workshop paper this became the headline contrast: similar error, very different branching fidelity (18% vs 60% of forks on one test set).",
+  "numbers": [
+   {
+    "label": "kappa, stochastic",
+    "value": "0.18"
+   },
+   {
+    "label": "kappa, deterministic",
+    "value": "0.42"
+   },
+   {
+    "label": "kappa, exact physics",
+    "value": "0.53"
+   },
+   {
+    "label": "alarms raised",
+    "value": "12 of 156"
+   }
+  ],
+  "media": [],
+  "eq": "z_{t+1}=g_\\theta(z_t,a_t,\\epsilon_t),\\ \\epsilon_t\\sim\\mathcal N(0,I)\\quad\\text{vs}\\quad z_{t+1}=f_\\theta(z_t,a_t)",
+  "eq_note": "z_t is the compressed DINOv2 latent of the camera image, a_t the commanded action, g_θ the flow-matching transition with fresh noise ε_t at every step, and f_θ the deterministic transition.",
+  "task": "jenga",
+  "related": [
+   "imagine-noise1",
+   "imagine-step3-iter2",
+   "imagine-phase1-factorial",
+   "outputs-corl-workshop"
+  ],
+  "source": "git 5f1fadf: Step 3 on panel 4: stochastic token WM fails (kappa 0.18); deterministic control 0.42; NOTES.md; workshop paper Table 2"
+ },
+ {
+  "id": "imagine-step3-iter2",
+  "title": "Uncertain starts plus a deterministic latent model",
+  "status": "failed",
+  "date": "2026-10-03",
+  "summary": "Feeding perturbed start latents into a learned deterministic model reached kappa 0.29 (bar 0.60); even oracle starts gave 0.19, so the dynamics were the bottleneck.",
+  "question": "If randomness inside the model does not branch correctly, put the uncertainty where it really is, in the start state (perception error), and roll each start out with deterministic dynamics. Was the start sampler or the dynamics holding this back?",
+  "setup": [
+   "A learned operator perturbs the start latent by a sampled perception error; a deterministic network rolls each start out.",
+   "Variants: Gaussian starts, oracle rendered perturbed starts, no start perturbation, and without each of three training fixes.",
+   "60 held-out states with 64 real futures each (35 real-latent forks); bar kappa at least 0.60."
+  ],
+  "result": "Full model kappa 0.29 (16 alarms); Gaussian starts 0.35; oracle rendered starts 0.19; no start perturbation 0.32. Perturbing the start added spread (0.01 → 0.28 of real) but not agreement; the training fixes changed little (0.20-0.27 without each).",
+  "learned": "Even with oracle starts the dynamics reach kappa 0.19: learned latent dynamics at this data scale under-amplify perturbations (spread 0.27-0.38x real) and split the futures on about half the real forks. Next came a factorial over data, loss and model type.",
+  "numbers": [
+   {
+    "label": "kappa, full model",
+    "value": "0.29"
+   },
+   {
+    "label": "kappa, oracle starts",
+    "value": "0.19"
+   },
+   {
+    "label": "bar",
+    "value": "0.60"
+   },
+   {
+    "label": "spread vs real",
+    "value": "0.27-0.38x"
+   }
+  ],
+  "media": [],
+  "task": "jenga",
+  "related": [
+   "imagine-stochastic-token-wm",
+   "imagine-phase1-factorial"
+  ],
+  "source": "git 89007d9: Step 3 iteration 2: P1 fails (kappa 0.29); dynamics, not start sampling, is the bottleneck; NOTES.md"
+ },
+ {
+  "id": "imagine-phase1-factorial",
+  "title": "Which world model design catches forks?",
+  "status": "failed",
+  "date": "2026-10-05",
+  "summary": "Every generative design caught 0-3% of forks; deterministic dynamics with sampled uncertain starts caught 69% at 8% false alarms, below the 80% gate.",
+  "question": "A frozen factorial compared world-model families on the same data: whole-clip generators (flow matching, energy score), with or without fork-rich data and an action-sensitivity loss, against deterministic step-wise dynamics with sampled perturbed starts.",
+  "setup": [
+   "1720 new training chains (31240 states) gave 1633 states with disagreeing outcomes (fork-rich data, screened with topple counts).",
+   "Cells: whole-clip flow or energy score x current or enriched data, a flow model with an action-sensitivity loss, and the uncertain-start deterministic model.",
+   "Held-out selection set of 160 states (75 forks), 64 real futures each; gate at least 80% caught with at most 20% false alarms."
+  ],
+  "result": "Generative cells caught 0-3% of forks at 0-1% false alarms, with only 7-10% of their spread on the fork axis (real ~57%). The uncertain-start deterministic model caught 69% at 8% (52% at 7% with the earlier recipe and data). Gate not passed, so no fresh test set.",
+  "learned": "Noise-driven generative models give about the right amount of spread but in every direction; uncertainty in the initial conditions plus deterministic dynamics is the only route that found forks, and fork-rich data helps it. This design became the base of the workshop paper's fork-aware training.",
+  "numbers": [
+   {
+    "label": "forks caught, generative models",
+    "value": "0-3%"
+   },
+   {
+    "label": "uncertain starts, caught / false",
+    "value": "69% / 8%"
+   },
+   {
+    "label": "gate",
+    "value": "≥ 80% caught"
+   }
+  ],
+  "media": [],
+  "eq": "z_0^{(i)}=G\\big(z_0,\\,d_i\\big),\\qquad z_{t+1}^{(i)}=f_\\theta\\big(z_t^{(i)},\\,a_t+e_t^{(i)}\\big),\\qquad i=1,\\dots,64",
+  "eq_note": "z_0 is the latent of the observed image, d_i a sampled perception error, G the learned operator that perturbs the start, e_t^(i) a sampled execution error, f_θ the deterministic dynamics; the 64 imagined futures are then tested for a split.",
+  "task": "jenga",
+  "related": [
+   "imagine-step3-iter2",
+   "imagine-stochastic-token-wm",
+   "imagine-phase1c-vit",
+   "imagine-phase1e-us"
+  ],
+  "source": "git 9d21550: Phase 1 complete: generative cells A-D,F fail (0-3% forks); initial-condition route E catches 69% (8% false); NOTES.md"
+ },
+ {
+  "id": "imagine-phase1c-vit",
+  "title": "Frame history and bigger predictors",
+  "status": "failed",
+  "date": "2026-10-07",
+  "summary": "A 3-frame conv model (71% / 12%) and DINO-WM's 20M transformer predictor (68% / 12%) did not beat the 1-frame uncertain-start model (69% / 8%).",
+  "question": "The uncertain-start model plateaued near 70% of forks. Would a frame history, or a larger transformer predictor as in DINO-WM, push it past the gate?",
+  "setup": [
+   "Same recipe and budget as the uncertain-start model (30k steps).",
+   "Arms: conv with a 3-frame history; DINO-WM's ViT predictor (20M parameters) with 3 frames.",
+   "Held-out set of 160 states (75 forks)."
+  ],
+  "result": "Forks caught / false alarms: 1-frame conv 69 / 8%, 3-frame conv 71 / 12%, transformer 68 / 12%. Neither arm was flagged under-trained; gate not passed.",
+  "learned": "Architecture and history are not the bottleneck: every deterministic uncertain-start variant landed at 68-72% caught with 8-15% false alarms. The next lever tried was the training data mix.",
+  "numbers": [
+   {
+    "label": "transformer, caught / false",
+    "value": "68 / 12%"
+   },
+   {
+    "label": "3-frame conv",
+    "value": "71 / 12%"
+   },
+   {
+    "label": "1-frame model",
+    "value": "69 / 8%"
+   }
+  ],
+  "media": [],
+  "task": "jenga",
+  "related": [
+   "imagine-phase1-factorial",
+   "imagine-phase1e-us",
+   "imagine-full-token-dinowm"
+  ],
+  "source": "git 606ef80: Phase 1c complete: vit3 (DINO-WM ViT, 3 frames) 68/12, conv3 71/12, neither beats cell E 69/8; NOTES.md"
+ },
+ {
+  "id": "imagine-phase1e-us",
+  "title": "Oversampling rare outcome branches in training",
+  "status": "worked",
+  "date": "2026-10-08",
+  "summary": "Filling half of each batch with rare-branch futures, found without failure labels, caught 85.5% of fresh forks (4.1% false with the error floor): gate passed.",
+  "question": "Deterministic models trained with squared error average the outcomes they see, so rare branches get washed out, and contact-triggered topples were often missed. Could rebalancing training toward rare outcomes, identified only from images, fix that?",
+  "setup": [
+   "For each training state, the split test on its real futures' image latents marks the smaller group as the rare branch (no topple labels, no block state).",
+   "Each batch: half rare-branch futures, half the other branch of the same starts; model and loss unchanged.",
+   "Fresh test set of 152 states (55 forks: 24 leaning, 31 contact); gate at least 80% caught with at most 20% false alarms.",
+   "Two alarm readouts: standard, and with each model's own validation-error floor."
+  ],
+  "result": "Oversampling: 85.5% caught at 11.3% false alarms, 4.1% with the error floor (leaning 22 of 24, contact 25 of 31). Uniform model 81.8% / 7.2%; label-based rebalancing 80.0% / 7.2%; exact physics probe 89.1% / 15.5%. Passes the gate.",
+  "learned": "Rebalancing toward rare outcomes raises recall without failure labels and matched the label-based version. It is the workshop paper's data curation with the split test; a later recipe control confirmed the gain comes from the oversampling.",
+  "numbers": [
+   {
+    "label": "forks caught",
+    "value": "85.5%"
+   },
+   {
+    "label": "false alarms, standard / error floor",
+    "value": "11.3% / 4.1%"
+   },
+   {
+    "label": "uniform model",
+    "value": "81.8% / 7.2%"
+   },
+   {
+    "label": "exact physics probe",
+    "value": "89.1% / 15.5%"
+   }
+  ],
+  "media": [],
+  "task": "jenga",
+  "related": [
+   "imagine-phase1c-vit",
+   "imagine-phase1f-curation",
+   "imagine-rctl1",
+   "outputs-corl-workshop"
+  ],
+  "source": "git 5b759e6: Panel 6 (fresh, 152 states, 55 forks): US 85.5/11.3 (R0), 85.5/4.1 (R1), passes the gate; results/jenga/phase1e_protocol.json"
+ },
+ {
+  "id": "imagine-phase1f-curation",
+  "title": "Curating training data by image splits",
+  "status": "failed",
+  "date": "2026-10-09",
+  "summary": "Selecting training states whose futures split in image space (no labels) scored 0.546 vs 0.672 for rare-branch oversampling, failing the within-0.03 rule.",
+  "question": "The fork-rich data behind the best models was screened with topple counts, a form of labels. Could the same selection be done without labels, by keeping training states whose real futures split in image space?",
+  "setup": [
+   "31240 training states screened with the split test on their real futures' latents; 2383 alarming plus 2383 other states selected.",
+   "Same model and recipe; held-out set of 160 states (75 forks: 35 leaning, 40 contact).",
+   "Rule: score (caught minus false alarms) within 0.03 of rare-branch oversampling (0.672)."
+  ],
+  "result": "64.0% caught at 9.4% false alarms, score 0.546 vs 0.672: fails. It caught 31 of 35 leaning forks but only 17 of 40 contact forks. Of 6179 alarming states, 5125 had no topple in any future.",
+  "learned": "Image-split screening picked many states whose futures differ without any topple (5125 of 6179 alarming states had no topple in any future), and the resulting model caught far fewer contact forks (17 of 40). Not retried; rare-branch oversampling stayed the recipe.",
+  "numbers": [
+   {
+    "label": "score, image-split curation",
+    "value": "0.546"
+   },
+   {
+    "label": "score, rare-branch oversampling",
+    "value": "0.672"
+   },
+   {
+    "label": "contact forks caught",
+    "value": "17 of 40"
+   }
+  ],
+  "media": [],
+  "task": "jenga",
+  "related": [
+   "imagine-phase1e-us",
+   "imagine-phase2-generality"
+  ],
+  "source": "git e4142f5: Phase 1f: L 64.0/9.4 on H (score 0.546 vs US 0.672, fails the 0.03 rule); results/jenga/phase1f_result.json"
+ },
+ {
+  "id": "imagine-gauss-te",
+  "title": "Object-free uncertainty added in the latent",
+  "status": "worked",
+  "date": "2026-10-08",
+  "summary": "Spatially correlated noise added straight to the image latent, with no object knowledge, scored 0.709 vs 0.672 for per-object pose noise; a learned sampler scored 0.58.",
+  "question": "The uncertain-start sampler perturbed the poses of three named blocks, which cannot exist for an arbitrary scene. A task-agnostic monitor needs start uncertainty that knows nothing about the objects.",
+  "setup": [
+   "Gaussian noise with a spatial correlation fitted from data, added directly to the start latent: no object count, poses or names.",
+   "Compared with the object-centric pose sampler and a learned sampler, on the three-block task.",
+   "Score = forks caught minus false alarms."
+  ],
+  "result": "Latent noise: score 0.709 (83% caught, 12% false) vs 0.672 for per-object pose noise; learned sampler 0.58. Selected as the sampler for the generality tests, but never used in the filter.",
+  "learned": "Uncertainty can be injected in the latent without knowing the objects, removing one task-specific part of the monitor. The filter kept the plain deterministic model with the object-centric sampler.",
+  "numbers": [
+   {
+    "label": "score, latent noise",
+    "value": "0.709"
+   },
+   {
+    "label": "score, per-object pose noise",
+    "value": "0.672"
+   },
+   {
+    "label": "score, learned sampler",
+    "value": "0.58"
+   }
+  ],
+  "media": [],
+  "eq": "\\tilde z_0=z_0+\\epsilon,\\qquad \\epsilon\\sim\\mathcal N(0,\\Sigma)",
+  "eq_note": "z_0 is the start image latent, ε Gaussian noise whose spatial covariance Σ is fitted from data, and z̃_0 a perturbed start that the deterministic model rolls out.",
+  "task": "jenga",
+  "related": [
+   "imagine-phase1-factorial",
+   "imagine-phase1e-us",
+   "imagine-phase2-generality"
+  ],
+  "source": "FINDINGS L382: Object-free latent uncertainty EXISTS"
+ },
+ {
+  "id": "imagine-phase2-generality",
+  "title": "Does the monitor recipe transfer to new scene types?",
+  "status": "failed",
+  "date": "2026-10-09",
+  "summary": "On new procedural scenes (rows and stacks) the cross-task model caught 5.1% of forks at 6.1% false; even real futures caught only 19 of 78 with this split test.",
+  "question": "The task-agnostic claim had only been tested on one scene. This asked whether the image-only fork monitor works on new procedural scene types, rows of upright objects and small stacks: a cross-task model trained on these families and tested on held-out states, and the three-block model tested zero-shot.",
+  "setup": [
+   "Procedural scenes on the same table: rows of upright objects (gaps 0-15 mm) and 2-3 object stacks, scripted pick and push primitives.",
+   "Fork label for grading only: a non-target object tilts at least 45 degrees, falls off or moves at least 30 mm in 2-62 of 64 oracle futures.",
+   "Cross-task model trained with rare-branch oversampling; the three-block model tested zero-shot; 160 states, 78 forks."
+  ],
+  "result": "Cross-task model 5.1% caught at 6.1% false alarms (score -0.01); three-block model zero-shot 6.4% at 2.4%. The persistent split test caught only 19 of 78 forks even on real futures (the grouping at the short and long hold differed), and the model's fork spread was 0.22x real.",
+  "learned": "The recipe did not generalise, and part of the failure was the split test itself on these scenes. A hybrid world model did not help on these tasks either.",
+  "numbers": [
+   {
+    "label": "cross-task model, caught / false",
+    "value": "5.1 / 6.1%"
+   },
+   {
+    "label": "three-block model zero-shot",
+    "value": "6.4 / 2.4%"
+   },
+   {
+    "label": "real futures caught by the split test",
+    "value": "19 of 78"
+   }
+  ],
+  "media": [],
+  "task": "none",
+  "related": [
+   "imagine-phase1f-curation",
+   "imagine-gauss-te",
+   "imagine-hybrid-t1"
+  ],
+  "source": "git c26a415: Phase 2 H2: US2 5.1/6.1 (score -0.01), 3-block US zero-shot 6.4/2.4; results/jenga/phase2_generality_protocol.json; FINDINGS L381"
+ },
+ {
+  "id": "imagine-hybrid-t1",
+  "title": "Hybrid world model with a small random residual",
+  "status": "worked",
+  "date": "2026-10-14",
+  "summary": "Adding a small flow-matching residual on top of deterministic dynamics halved false alarms on the three-block task: 79.6% caught at 4.6% vs 86.1% at 11.6%.",
+  "question": "The deterministic model caught most forks but raised too many false alarms. A small stochastic residual on top might express real uncertainty without the shapeless spread of a fully generative model.",
+  "setup": [
+   "Deterministic latent dynamics plus a residual flow-matching head (the hybrid).",
+   "Three-block monitor test panels, alarm readout with each model's validation-error floor.",
+   "Compared with the plain deterministic model; also tried on the cross-task scenes."
+  ],
+  "result": "Any outcome: 79.6% caught at 4.6% false vs plain 86.1% / 11.6%; topples 85.6% / 6.4% vs 88.7% / 14.9%. On the cross-task generality tests the hybrid did not help.",
+  "learned": "A small random residual halves false alarms on the main task; this hybrid is the monitor behind the '80% caught / 5% false' result. The filter itself kept the plain deterministic model.",
+  "numbers": [
+   {
+    "label": "hybrid, caught / false",
+    "value": "79.6 / 4.6%"
+   },
+   {
+    "label": "plain deterministic",
+    "value": "86.1 / 11.6%"
+   },
+   {
+    "label": "topples, hybrid vs plain",
+    "value": "85.6 / 6.4% vs 88.7 / 14.9%"
+   }
+  ],
+  "media": [],
+  "eq": "z_{t+1}=f_\\theta(z_t,a_t)+r_\\phi(z_t,a_t,\\epsilon),\\qquad \\epsilon\\sim\\mathcal N(0,I)",
+  "eq_note": "f_θ is the deterministic latent dynamics, r_φ the small flow-matching head that samples a residual from noise ε, z_t the image latent and a_t the action.",
+  "task": "jenga",
+  "related": [
+   "imagine-phase1e-us",
+   "imagine-hybrid-cf",
+   "detect-monitor-final-panels"
+  ],
+  "source": "FINDINGS L380: Monitor panels (\"our monitor 80%/5%\") = three-block HYBRID HYB_T1; L381"
+ },
+ {
+  "id": "imagine-closedloop-retrain",
+  "title": "Retraining the world model on the policy's own states",
+  "status": "worked",
+  "date": "2026-10-15",
+  "summary": "Retraining on states from closed-loop policy runs raised the barrier's AUC on held-out closed-loop decisions from 0.69 to 0.88 (15-step look-ahead).",
+  "question": "The CBF filter needs the world model to be right on the states the policy actually visits under the filter, which differ from the training data. The old model was the weak link there.",
+  "setup": [
+   "Latent world model retrained on states from closed-loop policy runs.",
+   "103 held-out closed-loop decisions (20 risky at the 15-step look-ahead).",
+   "Measures: barrier AUC and forks caught by the split test, old vs new model."
+  ],
+  "result": "Barrier AUC 0.69 → 0.88 at the 15-step look-ahead (0.78 → 0.89 at 8 steps); forks caught by the split 27% → 46%. For reference, real futures in the latent catch 97.5% of forks at 3.7% false (the ceiling) vs 35% / 9% for the old model's imagined futures.",
+  "learned": "Training on the policy's own states sharply improves the barrier; it is the third of the steps listed as what made the first CBF filter work.",
+  "numbers": [
+   {
+    "label": "barrier AUC, 15-step look-ahead",
+    "value": "0.69 → 0.88"
+   },
+   {
+    "label": "forks caught by split",
+    "value": "27% → 46%"
+   },
+   {
+    "label": "ceiling with real futures",
+    "value": "97.5% / 3.7%"
+   }
+  ],
+  "media": [],
+  "task": "jenga",
+  "related": [
+   "imagine-model-cf",
+   "imagine-wm-ladder",
+   "judge-first-cbf-test"
+  ],
+  "source": "FINDINGS L374: Retrain the world model on the policy's closed-loop states; results/jenga/closedloop_train_eval.json"
+ },
+ {
+  "id": "imagine-model-cf",
+  "title": "Fine-tuning on what-if futures",
+  "status": "worked",
+  "date": "2026-10-15",
+  "summary": "Fine-tuning the closed-loop world model on counterfactual futures raised forks caught from 45% to 64% with false alarms 1.3% → 0% (15-step look-ahead).",
+  "question": "Even after closed-loop retraining the model missed many forks. Training on paired what-if futures (the same state under different moves) should teach it how outcomes depend on the action.",
+  "setup": [
+   "Closed-loop world model fine-tuned on counterfactual futures.",
+   "Same 103 held-out closed-loop decisions (20 risky at the 15-step look-ahead)."
+  ],
+  "result": "Barrier AUC 0.884 → 0.896; forks caught 45% → 64%, false alarms 1.3% → 0%. At 8 steps forks caught 62.5% → 75%.",
+  "learned": "What-if data improves fork detection. In the offline optimiser tests this model gave the lowest real risk (12.4% vs 24.8% for the original model), showing the world model, not the solver, limited the results.",
+  "numbers": [
+   {
+    "label": "barrier AUC",
+    "value": "0.884 → 0.896"
+   },
+   {
+    "label": "forks caught",
+    "value": "45% → 64%"
+   },
+   {
+    "label": "false alarms",
+    "value": "1.3% → 0%"
+   }
+  ],
+  "media": [],
+  "task": "jenga",
+  "related": [
+   "imagine-closedloop-retrain",
+   "imagine-counterfactual-objective",
+   "imagine-wm-ladder"
+  ],
+  "source": "FINDINGS L384: Counterfactual fine-tune model_CF; results/jenga/cf_train_eval.json"
+ },
+ {
+  "id": "imagine-hybrid-cf",
+  "title": "Hybrid model as alarm and plan ranker",
+  "status": "partial",
+  "date": "2026-10-15",
+  "summary": "The retrained hybrid made a precise alarm (62% of risky moments at 4.6% false) but picked no better than random among plans within a decision.",
+  "question": "Could one hybrid world model both trigger the filter and choose among the policy's candidate plans?",
+  "setup": [
+   "Hybrid model retrained on closed-loop states.",
+   "Scored as a trigger (risky vs safe decisions) and as a ranker of candidate plans."
+  ],
+  "result": "As an alarm: 62% of risky moments caught at 4.6% false vs the barrier's 85% / 20%. Pooled ranking of plans 0.56 vs 0.34, but within a decision its pick was no better than random.",
+  "learned": "Good alarm, poor chooser; the filter did not use it to pick fixes.",
+  "numbers": [
+   {
+    "label": "risky moments caught",
+    "value": "62%"
+   },
+   {
+    "label": "false alarms",
+    "value": "4.6%"
+   },
+   {
+    "label": "barrier, caught / false",
+    "value": "85% / 20%"
+   }
+  ],
+  "media": [],
+  "task": "jenga",
+  "related": [
+   "imagine-hybrid-t1",
+   "imagine-closedloop-retrain",
+   "detect-ensemble-pick"
+  ],
+  "source": "FINDINGS L383: Closed-loop hybrid HYB_CF"
+ },
+ {
+  "id": "imagine-wm-ladder",
+  "title": "World model quality vs optimiser",
+  "status": "info",
+  "date": "2026-10-16",
+  "summary": "With optimiser settings fixed, real risk of optimised moves fell 24.8% → 15.1% → 12.4% as the world model improved; adding the optimiser's own proposals gave 11.8%.",
+  "question": "Every new optimiser variant landed at 19-24% real risk vs 12.4% for one old run. It turned out the variants had silently used an older world model, so it was unclear whether the solver or the model mattered.",
+  "setup": [
+   "One optimiser configuration, unchanged; 75 risky decisions judged in the real simulator with the fork check on (policy 27.6%, sample selection 13.8%).",
+   "World models: original three-block model, closed-loop retrained, what-if fine-tuned, and what-if plus 200 states of the optimiser's own proposals (no labels).",
+   "Pre-registered rule for the last step: at most 10.4% to continue."
+  ],
+  "result": "Real risk 24.8% (original) → 15.1% (closed-loop) → 12.4% (what-if) → 11.8% (plus the optimiser's proposals; paired 23 better / 17 worse, within noise). The last step missed its 10.4% rule, so no second round.",
+  "learned": "The world model, not the solver, explained most of the gap: more, and more counterfactual, data monotonically helped the optimiser.",
+  "numbers": [
+   {
+    "label": "original model",
+    "value": "24.8%"
+   },
+   {
+    "label": "closed-loop model",
+    "value": "15.1%"
+   },
+   {
+    "label": "what-if model",
+    "value": "12.4%"
+   },
+   {
+    "label": "plus optimiser data",
+    "value": "11.8% (rule ≤ 10.4%)"
+   }
+  ],
+  "media": [],
+  "task": "jenga",
+  "related": [
+   "imagine-model-cf",
+   "act-opt-variants",
+   "imagine-ensemble-certifier"
+  ],
+  "source": "FINDINGS L405: World-model ladder, b50 optimiser settings unchanged; L404, L406"
+ },
+ {
+  "id": "imagine-ensemble-certifier",
+  "title": "Checking edits with several world models",
+  "status": "worked",
+  "date": "2026-10-17",
+  "summary": "Requiring the main world model and 4 ensemble members to agree an optimised move is safe cut its real risk from 11.0% to 7.0%.",
+  "question": "An optimiser searching against one world model finds moves that model wrongly calls safe. A certificate from several independently trained models should reject such exploited moves.",
+  "setup": [
+   "Moves optimised against the main world model; accepted only if it and all 4 ensemble members pass them.",
+   "Real risk measured in the simulator; gate: at least 3 points lower with at most 50% rejected.",
+   "Later ablation: one model only, on 268 interventions of the coarse-edit filter."
+  ],
+  "result": "Accepted by the main model alone: 11.0% real risk (91 moves); by all five: 7.0% (54); accepted by the main model but rejected by a member: 16.8%. Rejected share 41%: gate passed. Ablation: the one-model certificate had 2 vs 18 fallbacks and 42 vs 70 s per decision, the same neighbour risk (0.40%) and red-block risk +0.12 points.",
+  "learned": "A group check lowers the risk of exploited edits; one model is a faster option with a small cost. An agreeing ensemble came up again as a fix candidate when world-model edits were judged wrongly safe.",
+  "numbers": [
+   {
+    "label": "real risk of accepted moves",
+    "value": "11.0% → 7.0%"
+   },
+   {
+    "label": "rejected share",
+    "value": "41%"
+   },
+   {
+    "label": "one-model ablation, s per decision",
+    "value": "42 vs 70"
+   }
+  ],
+  "media": [],
+  "task": "jenga",
+  "related": [
+   "imagine-wm-ladder",
+   "act-gcem",
+   "act-stage4"
+  ],
+  "source": "git 4cb71ca: Stage 0 passed: certifying with OIL + 4 ensemble members cuts real risk of optimised chunks 11.0% -> 7.0%; docs/OPT_FILTER_REDESIGN.md; FINDINGS L483"
+ },
+ {
+  "id": "imagine-full-token-dinowm",
+  "title": "Larger off-the-shelf world model (full-token DINO-WM)",
+  "status": "failed",
+  "date": "2026-10-23",
+  "summary": "Fine-tuned full-token DINO-WM predicted better than copying the last frame but ranked moves worse than our model (0.55 vs 0.72): not adopted.",
+  "question": "Our latent world model is small and compressed. Would the full DINO-WM architecture with its bundled checkpoint rank candidate moves better within a state, which is what the filter needs?",
+  "setup": [
+   "Off-the-shelf full-token DINO-WM, bundled checkpoint, fine-tuned 30k steps on 1000 counterfactual states.",
+   "Gate: within-state ranking of candidate moves better than our main world model.",
+   "Two decision sets (development and a second set)."
+  ],
+  "result": "One-step validation error 0.197 vs 0.339 for copying the last frame. Within-state ranking by the fork score 0.55 vs 0.72 (development) and 0.57 vs 0.80 (second set); by the disturbance score 0.78 vs 0.80 and 0.63 vs 0.70. It flagged more chunks as forks (24% vs 14%). Gate failed.",
+  "learned": "Lower prediction error does not mean better safety ranking; the larger model was not adopted.",
+  "numbers": [
+   {
+    "label": "one-step error (copy-last 0.339)",
+    "value": "0.197"
+   },
+   {
+    "label": "ranking, DINO-WM vs ours",
+    "value": "0.55 vs 0.72"
+   },
+   {
+    "label": "chunks flagged as forks",
+    "value": "24% vs 14%"
+   }
+  ],
+  "media": [],
+  "task": "jenga",
+  "related": [
+   "imagine-dinowm-toy",
+   "imagine-phase1c-vit"
+  ],
+  "source": "FINDINGS L454: Full-token DINO-WM"
+ },
+ {
+  "id": "imagine-oracle-sensitivity",
+  "title": "Exact simulator's outcome spread as an early alarm",
+  "status": "failed",
+  "date": "2026-10-24",
+  "summary": "The spread of exact-simulator futures warned of topples at least 3 decisions ahead in 71.7% of cases vs 90.6% for the world model's imagined spread.",
+  "question": "If outcome sensitivity is the safety signal, an exact simulator should give its best version, and a value learned in simulation from it might beat the world model. This pre-registered test checked whether the true spread is a better early alarm.",
+  "setup": [
+   "Signal: log total variance of final block poses over 16 noisy exact-simulator futures under the plan, minus the same under holding still.",
+   "6743 held-out decisions; warned at least 3 decisions ahead at a matched alarm rate (11.3%).",
+   "Compared with the world model's relative spread; an exploratory matched version used the world model's settings."
+  ],
+  "result": "Simulator 71.7% vs world model 90.6% at 11.3% alarms (-18.9 points, lower bound -25.5); 48.1% vs 76.4% at 6.2% alarms. The true spread was zero on 49% of decisions (the hand touches nothing). Matched version: 80.2% vs 90.6%.",
+  "learned": "The world model warns earlier because its latent also sees the hand closing in, while the true spread is zero until something is touched. A sim-learned sensitivity value therefore has no headroom as an alarm and this line stopped (its use for choosing fixes was not tested).",
+  "numbers": [
+   {
+    "label": "warned ≥ 3 ahead, simulator",
+    "value": "71.7%"
+   },
+   {
+    "label": "warned ≥ 3 ahead, world model",
+    "value": "90.6%"
+   },
+   {
+    "label": "decisions with zero true spread",
+    "value": "49%"
+   }
+  ],
+  "media": [],
+  "eq": "y=\\log\\operatorname{tvar}\\big(p_{\\text{end}}\\mid\\text{plan}\\big)-\\log\\operatorname{tvar}\\big(p_{\\text{end}}\\mid\\text{hold}\\big)",
+  "eq_note": "p_end are the final block poses over 16 noisy exact-simulator futures, tvar their total variance, 'plan' executing the 8-step chunk then holding, and 'hold' holding still from the start.",
+  "task": "jenga",
+  "related": [
+   "detect-monrep",
+   "detect-ensemble-disagreement",
+   "judge-spread-barrier"
+  ],
+  "source": "FINDINGS L323: 6a stage A0 (vo, pre-registered)"
+ },
+ {
+  "id": "imagine-own0",
+  "title": "Lower tilt bar for imagined copies (dropped)",
+  "status": "info",
+  "date": "2026-11-28",
+  "summary": "Counting 20 degrees of predicted tilt as a failure would lift the world model's recall, but changing the failure rule to suit the model was rejected.",
+  "question": "The hand-pose world model predicts falls too timidly: toppling objects stop short of the 45 degree failure bar in imagination. Lowering the bar for imagined copies only would let the model's damped falls count.",
+  "setup": [
+   "Offline threshold curve on the scanned-object test windows: recall and false alarms at 20 instead of 45 degrees.",
+   "Context: inside the headline filter this world model gave no protection (A-E 16 failures vs 16 for the policy alone)."
+  ],
+  "result": "At 20 degrees recall rose to 0.82 on fresh scenes (from 0.61) and 0.64 on new objects (from 0.39), at about 5% false alarms. Dropped on 2026-11-28 before any filter run: the failure rule stays tilt of at least 45 degrees or off the support, everywhere.",
+  "learned": "One failure rule for real episodes and for imagination: moving the bar to fit the model hides its error. The damping has to be fixed in the model itself.",
+  "numbers": [
+   {
+    "label": "recall at 45 / 20 deg, fresh scenes",
+    "value": "0.61 / 0.82"
+   },
+   {
+    "label": "recall at 45 / 20 deg, new objects",
+    "value": "0.39 / 0.64"
+   },
+   {
+    "label": "false alarms at 20 deg",
+    "value": "~5% of safe windows"
+   }
+  ],
+  "media": [],
+  "task": "pnp_ae",
+  "related": [
+   "imagine-wm-v2-gso",
+   "imagine-own11"
+  ],
+  "source": "protocol: state_filter_v2.wm_gso.filter_result; wm_gso.filter_in_loop_data (failure rule)"
+ },
+ {
+  "id": "imagine-own2",
+  "title": "Train the world model on 2 s rollouts (not run)",
+  "status": "info",
+  "date": "2026-11-28",
+  "summary": "Proposed because the model fit only 54% of failures in its own data; not run after 4x longer training alone lifted that to 86%.",
+  "question": "The hand-pose world model is evaluated on 10-step (2 s) rollouts but was trained on 4-step (0.8 s) rollouts, and it caught only 54% of failures even on its own training windows. Small per-step errors could add up to 'leans but never falls'.",
+  "setup": [
+   "Proposed change: roll out 10 steps (2 s) in training instead of 4 (0.8 s).",
+   "Superseded by the pre-registered data test, whose rule sent a still under-fit model (own-data recall below 0.75) to rollout length or model size next."
+  ],
+  "result": "Not run. Training 4x longer on the same data raised own-data recall from 0.54 to 0.86, so the model was no longer under-fit and the rule pointed elsewhere; the damping (falls stopping near 45 degrees) remained.",
+  "learned": "Under-fitting was cured by training length alone; the remaining gap is structural.",
+  "numbers": [
+   {
+    "label": "own-data recall, before / after 4x training",
+    "value": "0.54 / 0.86"
+   }
+  ],
+  "media": [],
+  "task": "gso",
+  "related": [
+   "imagine-wm-v2-gso",
+   "imagine-own11"
+  ],
+  "source": "protocol: state_filter_v2.wm_gso.filter_result; wm_gso.data_scaling (decision rule, result)"
+ },
+ {
+  "id": "imagine-own7",
+  "title": "Teach the world model that objects cannot overlap",
+  "status": "failed",
+  "date": "2026-11-28",
+  "summary": "A penalty on predicted box overlap made the model stop rotating toppling objects (32 → 7.5 degrees, true ~85): recall fell to 0.06 / 0.22, filter failures rose.",
+  "question": "In the side-by-side videos the held object passes into its neighbours in the world model. Non-penetration is a Newtonian constraint the model breaks, so adding it as a training loss might restore contact pushing.",
+  "setup": [
+   "One change vs the hand-pose world model: same data, architecture, batch, 80000 steps and seed, plus a loss on every predicted rollout step.",
+   "Overlap between every pair of objects and between each object and the table, using oriented boxes from the descriptors (separating-axis test); only overlap beyond the true next state's counts.",
+   "Tests: held-out fit, predicted overlap, replay inside the headline filter (60 A-E + 60 clutter)."
+  ],
+  "result": "Failure recall 0.06 / 0.22 on new objects / fresh scenes (was 0.39 / 0.61). In the filter A-E 17, clutter 16 failures (was 16 / 15); accepted edits the simulator calls failing 81% / 55% (was 52% / 31%). Predicted tilt of real topplers after 2 s fell 32 → 7.5 degrees on new objects and 47 → 13 on fresh scenes, true ~85.",
+  "learned": "The penalty landed almost only on tipping objects (object-table 9269 vs object-object 152 per toppling window), because a tipping box predicted slightly off digs a corner into the table; the cheapest answer was to stop rotating. Object-object overlap was rare to begin with (over 3 mm on 2.2% of steps), so the pass-through in the videos is missing force from the hand and held object, not box overlap.",
+  "numbers": [
+   {
+    "label": "failure recall, new objects",
+    "value": "0.39 → 0.06"
+   },
+   {
+    "label": "predicted tilt of real topplers",
+    "value": "32° → 7.5° (true ~85°)"
+   },
+   {
+    "label": "filter failures A-E / clutter",
+    "value": "17 / 16 (was 16 / 15)"
+   },
+   {
+    "label": "accepted edits wrongly safe",
+    "value": "81% / 55% (was 52% / 31%)"
+   }
+  ],
+  "media": [],
+  "eq": "\\mathcal{L}=\\mathcal{L}_{\\text{state}}+\\sum_{\\text{pairs}}\\left(\\frac{\\max\\big(0,\\;p_{\\text{pred}}-p_{\\text{true}}-1\\,\\text{mm}\\big)}{2\\,\\text{mm}}\\right)^{2}",
+  "eq_note": "L_state is the usual prediction loss, the sum runs over object-object and object-table pairs at every predicted step, and p_pred and p_true are the box penetration depths in the predicted and the true next state.",
+  "task": "gso",
+  "related": [
+   "imagine-wm-v2-gso",
+   "imagine-critic-in-imagination",
+   "imagine-own11",
+   "imagine-own14"
+  ],
+  "source": "protocol: state_filter_v2.wm_gso.physics_losses; FINDINGS L12"
+ },
+ {
+  "id": "imagine-own11",
+  "title": "Does more data or longer training fix the world model?",
+  "status": "failed",
+  "date": "2026-11-29",
+  "summary": "4x longer training lifted recall on new objects 0.39 → 0.60, but 10x more data added nothing (0.55); neither protected in the filter (14-15 failures vs policy 16).",
+  "question": "The hand-pose world model caught only 54% of failures on its own training data and 39% on new objects. A pre-registered test separated two explanations, too little training or too little data, to decide between scaling data and adding structure.",
+  "setup": [
+   "Arm A, one change: same 50k windows, 4x the training steps (320000).",
+   "Arm B, one change vs A: 10x the data (500k windows), same steps.",
+   "Rule registered before training: primary = held-out recall at 45 degrees; B - A of at least 0.10 means data helps; below 0.05 with A fitting its own data (at least 0.75) means flat, add structure.",
+   "Offline tests plus replay inside the headline filter (60 A-E + 60 clutter)."
+  ],
+  "result": "Recall on new objects / fresh scenes / own data: before 0.39 / 0.61 / 0.54; A 0.60 / 0.73 / 0.86; B 0.55 / 0.72 / 0.72. B - A = -0.05: flat by the rule. B ranks better (rank AUC 0.97 vs 0.93) with far fewer false alarms (7% vs 32% of predicted failures are safe). In the filter, A-E | clutter failures: before 16 | 15, A 14 | 14, B 15 | 12 (policy 16 | 14, simulator copies 1 | 5).",
+  "learned": "The old model was under-trained, but more data only made it more conservative, not more accurate near the bar: toppling objects still end at 42-46 degrees in imagination vs ~84 true, right at the 45 degree bar. Accepted edits wrongly called safe got worse (52 / 31% → 70 / 60% and 80 / 64%; small counts, cause not established). By the rule the model needs structure or targeted data, not more of the same.",
+  "numbers": [
+   {
+    "label": "recall, new objects (before / A / B)",
+    "value": "0.39 / 0.60 / 0.55"
+   },
+   {
+    "label": "recall, own data (before / A / B)",
+    "value": "0.54 / 0.86 / 0.72"
+   },
+   {
+    "label": "A-E failures in filter (policy 16)",
+    "value": "16 / 14 / 15"
+   },
+   {
+    "label": "final tilt of topplers, imagined vs true",
+    "value": "42-46° vs ~84°"
+   }
+  ],
+  "media": [],
+  "task": "gso",
+  "related": [
+   "imagine-wm-v2-gso",
+   "imagine-own2",
+   "imagine-own13",
+   "imagine-own14"
+  ],
+  "source": "protocol: state_filter_v2.wm_gso.data_scaling; FINDINGS L12"
+ },
+ {
+  "id": "imagine-own13",
+  "title": "Collect data where the filter trusts the world model wrongly",
+  "status": "running",
+  "date": "2026-11-28",
+  "summary": "Round 1 collected 298k windows by running the filter with the world model and labelling every judged move in the simulator; training on them is running.",
+  "question": "Every world-model miss inside the filter has the same shape: the filter edits, the world model calls the edited move safe, the simulator says it fails. This collects training data exactly at those decisions, with the simulator as teacher (DAgger for the world model).",
+  "setup": [
+   "Start model: the 10x-data world model (best ranking, fewest false alarms).",
+   "Headline filter with world-model imagination on the critic's own training clutter layouts only (seeds 300000+), never on test layouts.",
+   "Every world-model judgement (first look, the policy's move, each trust-region candidate) re-run in 8 simulator copies with the same seeds; each gives 2 s windows labelled by real physics.",
+   "2 rounds of ~600 episodes with retraining between rounds; done when accepted edits wrongly called safe halve (to at most 26% on A-E and 16% on clutter) and failures move toward the simulator copies'."
+  ],
+  "result": "Round 1 (2026-11-29): 600 episodes, 298368 windows from 9766 checks. In closed loop the world model said 0 of 8 fail on 5% of judgements and was wrong on 51% of those; only 4.5% of the new windows sit at its wrong 'safe' calls. There the held object tips with the hand near (42%) or a neighbour tips (38%), and the model starts the motion but stops it halfway (median max tilt 30 vs 90 degrees). Round-1 training is running.",
+  "learned": "The wrong 'safe' calls are mostly damping, not missed contacts. A variant that oversamples these hard windows is built but not run; the chain stops after round 1's tests, and a new world model that also predicts the hand trains next.",
+  "numbers": [
+   {
+    "label": "windows collected, round 1",
+    "value": "298368"
+   },
+   {
+    "label": "world model 'safe' calls wrong (closed loop)",
+    "value": "51%"
+   },
+   {
+    "label": "median max tilt, model vs true",
+    "value": "30° vs 90°"
+   },
+   {
+    "label": "done-when bar, A-E / clutter",
+    "value": "≤ 26% / ≤ 16%"
+   }
+  ],
+  "media": [],
+  "task": "pnp_ae",
+  "related": [
+   "imagine-own11",
+   "imagine-wm-error-driven",
+   "imagine-own14"
+  ],
+  "source": "protocol: state_filter_v2.wm_gso.filter_in_loop_data (build, round1_collection, model_B_in_the_loop, hard_window_analysis); FINDINGS L12"
+ },
+ {
+  "id": "imagine-own14",
+  "title": "Does the world model know when its future is impossible?",
+  "status": "failed",
+  "date": "2026-11-29",
+  "summary": "No: overlap depth in imagined futures ranks wrong vs right 'safe' calls at 0.51 (chance 0.5, bar 0.70), because the model's objects overlap 4-7 mm in almost every future.",
+  "question": "The filter takes every imagined future at face value, even ones where the hand passes through a neighbour. If wrong 'safe' calls had more physically impossible overlap, a plausibility check could treat those copies as unknown instead of safe.",
+  "setup": [
+   "Same 120 filter episodes as before (60 A-E + 60 clutter), all reproduced.",
+   "At each applied edit the world model re-judged as 0 of 8 failing (74 edits, 29 wrongly safe per simulator copies): deepest penetration hand-object, picked-neighbour and neighbour-neighbour, robot from the simulator and objects from the world model.",
+   "Gate registered before the run: AUROC at least 0.70 and, at the threshold that catches half the wrong calls, at most 25% of correct calls flagged."
+  ],
+  "result": "Pooled AUROC 0.51 (A-E 0.64, clutter 0.40); at half catch 33% / 67% of correct calls flagged. World-model futures sit 3.7-6.7 mm inside each other on wrong and correct calls alike, vs 0.5 mm for simulator copies. Gate failed.",
+  "learned": "Implausibility is the world model's normal state, not a marker of danger, so a check on top cannot sort good futures from bad; the model itself has to become solid. The next world model also predicts the hand, so imagination steps no physics at all; it is being trained now.",
+  "numbers": [
+   {
+    "label": "AUROC, wrong vs right 'safe' calls",
+    "value": "0.51 (bar 0.70)"
+   },
+   {
+    "label": "typical overlap, world model vs simulator",
+    "value": "3.7-6.7 vs 0.5 mm"
+   },
+   {
+    "label": "correct calls flagged at half catch",
+    "value": "33% / 67% (bar 25%)"
+   }
+  ],
+  "media": [],
+  "task": "pnp_ae",
+  "related": [
+   "imagine-own7",
+   "imagine-own11",
+   "imagine-own13",
+   "imagine-wm-v2-gso"
+  ],
+  "source": "protocol: state_filter_v2.wm_gso.plausibility_check.result; results/program_b/wm_gso/plaus_result.json; FINDINGS L12"
+ }
+]
