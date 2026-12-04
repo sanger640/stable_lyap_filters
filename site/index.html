@@ -1,351 +1,904 @@
-<title>Fork Monitor Lab</title>
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Second Thoughts · Research OS</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@500&display=swap">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root {
-  --bg: #f5f6f4; --surface: #ffffff; --ink: #18201e; --muted: #64706c; --faint: #8b9792; --line: #e1e5e2; --soft: #eef1ef;
-  --accent: #1d6f68; --good: #2f7d4f; --bad: #c2491d; --wait: #a86b00; --policy: #b9c2be;
-  --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
-  --body: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
-  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --bg: #0b0e13;
+  --bg2: #11161f;
+  --surface: #151b26;
+  --surface-hover: #1b2332;
+  --border: #232d3f;
+  --border-strong: #324059;
+  --ink: #ecf1f8;
+  --muted: #93a1b7;
+  --faint: #627087;
+  --accent: #38bdf8;
+  --accent-soft: rgba(56, 189, 248, 0.14);
+  --good: #34d399;
+  --good-soft: rgba(52, 211, 153, 0.14);
+  --warn: #fbbf24;
+  --warn-soft: rgba(251, 191, 36, 0.14);
+  --bad: #fb7185;
+  --bad-soft: rgba(251, 113, 133, 0.14);
+  --purple: #a78bfa;
+  --purple-soft: rgba(167, 139, 250, 0.14);
+  --policy: #475569;
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
 }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-  --bg: #0f1514; --surface: #161e1c; --ink: #e5ece9; --muted: #9aa8a3; --faint: #74827d; --line: #26312e; --soft: #1f2826;
-  --accent: #5fc0b5; --good: #6cc48f; --bad: #f08a5d; --wait: #e2b04a; --policy: #4a5753; color-scheme: dark } }
-:root[data-theme="dark"] {
-  --bg: #0f1514; --surface: #161e1c; --ink: #e5ece9; --muted: #9aa8a3; --faint: #74827d; --line: #26312e; --soft: #1f2826;
-  --accent: #5fc0b5; --good: #6cc48f; --bad: #f08a5d; --wait: #e2b04a; --policy: #4a5753; color-scheme: dark }
-* { box-sizing: border-box }
-body { background: var(--bg); color: var(--ink); font: 400 16px/1.5 var(--body); padding-inline: 16px; padding-block: 0 64px; margin: 0 }
-.wrap { max-width: 880px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 48px }
-.wrap > * { min-width: 0 }
-header { padding-block: 32px 0; display: grid; gap: 8px }
-h1 { font: 700 28px/1.1 var(--display); margin: 0; letter-spacing: -0.02em }
-.sub { color: var(--muted); max-width: 62ch; margin: 0 }
-.stamp { font: 500 12px/1.4 var(--mono); color: var(--faint) }
-h2 { font: 600 13px/1 var(--body); text-transform: uppercase; letter-spacing: 0.09em; color: var(--muted); margin: 0 0 14px }
-p { margin: 0 }
-.num, .n, td.v { font-family: var(--mono); font-variant-numeric: tabular-nums }
-.box { background: var(--surface); border: 1px solid var(--line); border-radius: 12px }
+:root[data-theme="light"] {
+  --bg: #f4f6f9;
+  --bg2: #ffffff;
+  --surface: #ffffff;
+  --surface-hover: #f8fafc;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --ink: #0f172a;
+  --muted: #475569;
+  --faint: #64748b;
+  --accent: #0284c7;
+  --accent-soft: rgba(2, 132, 199, 0.10);
+  --good: #059669;
+  --good-soft: rgba(5, 150, 105, 0.10);
+  --warn: #d97706;
+  --warn-soft: rgba(217, 119, 6, 0.12);
+  --bad: #e11d48;
+  --bad-soft: rgba(225, 29, 72, 0.10);
+  --purple: #7c3aed;
+  --purple-soft: rgba(124, 58, 237, 0.10);
+  --policy: #cbd5e1;
+  --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font: 400 14px/1.55 var(--font-body); -webkit-font-smoothing: antialiased; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 
-/* headline */
-.thesis { font: 700 21px/1.3 var(--display); letter-spacing: -0.01em; text-wrap: balance; max-width: 40ch; margin-bottom: 18px }
-.hl { width: 100%; border-collapse: collapse; font-size: 14px }
-.hl th { font: 600 11px/1.2 var(--body); text-transform: uppercase; letter-spacing: 0.07em; color: var(--faint); text-align: left; padding: 10px 14px 6px }
-.hl td { padding: 8px 14px; border-top: 1px solid var(--line); vertical-align: middle }
-.hl td.lab { width: 36%; }
-.hl td.lab small { display: block; color: var(--faint); font-size: 12px }
-.hl td.v { white-space: nowrap; text-align: right; width: 1%; font-size: 13px }
-.hl td.v b { color: var(--good) }
-.bars { display: grid; gap: 3px; min-width: 120px }
-.bars i { display: block; height: 8px; border-radius: 0 4px 4px 0 }
-.bars .p { background: var(--policy) } .bars .f { background: var(--accent) }
-.key { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); padding: 10px 14px 12px; border-top: 1px solid var(--line) }
-.key i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px }
-.tw { overflow-x: auto }
+/* Shell */
+.app { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; }
+.sidebar {
+  position: sticky; top: 0; height: 100vh; overflow-y: auto;
+  background: var(--bg2); border-right: 1px solid var(--border);
+  padding: 20px 14px; display: flex; flex-direction: column; gap: 20px;
+}
+.brand { padding: 4px 10px; display: grid; gap: 4px; }
+.brand-top { display: flex; align-items: center; gap: 9px; }
+.brand-dot {
+  width: 10px; height: 10px; border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent), var(--good));
+  box-shadow: 0 0 12px var(--accent);
+}
+.brand h1 { margin: 0; font: 700 16px/1.2 var(--font-display); letter-spacing: -0.02em; }
+.brand small { color: var(--faint); font: 500 11px/1.3 var(--font-mono); }
 
-/* how */
-.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; counter-reset: s }
-.steps li { padding: 12px 14px; display: grid; gap: 2px; align-content: start }
-.steps b { font: 700 15px/1.25 var(--display) }
-.steps b::before { counter-increment: s; content: counter(s) "  "; color: var(--accent) }
-.steps span { font-size: 14px; color: var(--muted) }
-@media (max-width: 720px) { .steps { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+.nav { display: grid; gap: 4px; }
+.nav-label { font: 600 10px/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.1em; color: var(--faint); padding: 8px 10px 4px; }
+.nav button {
+  display: flex; align-items: center; justify-content: space-between; width: 100%;
+  border: 1px solid transparent; background: transparent; color: var(--muted);
+  padding: 9px 10px; border-radius: 9px; cursor: pointer; font: 500 13.5px/1.2 var(--font-body);
+  text-align: left; transition: 0.15s ease;
+}
+.nav button:hover { background: var(--surface); color: var(--ink); }
+.nav button.active { background: var(--accent-soft); color: var(--accent); border-color: rgba(56,189,248,0.25); font-weight: 600; }
+.nav .badge { font: 600 11px/1 var(--font-mono); padding: 2px 6px; border-radius: 99px; background: var(--surface); color: var(--faint); }
+.nav button.active .badge { background: rgba(56,189,248,0.2); color: var(--accent); }
 
-/* figures */
-.figs { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 14px; align-items: start }
-.figs figure { margin: 0; padding: 12px; display: grid; gap: 8px }
-.figs img { width: 100%; height: auto; display: block; background: #fff; border-radius: 6px }
-.figs figcaption { font-size: 14px; color: var(--muted) }
-.figs figcaption b { color: var(--ink) }
-@media (max-width: 720px) { .figs { grid-template-columns: minmax(0, 1fr) } }
-.fa { display: grid; gap: 14px }
-.fa figure { margin: 0; padding: 12px; display: grid; gap: 8px }
-.fa img { width: 100%; height: auto; display: block; background: #fff; border-radius: 6px }
-.fa figcaption { font-size: 14px; color: var(--muted) }
-.fa figcaption b { color: var(--ink) }
-.side { margin: 0; padding: 12px; display: grid; gap: 8px; border-style: dashed }
-.side img { width: 100%; height: auto; display: block; background: #fff; border-radius: 6px }
-.side figcaption { font-size: 14px; color: var(--muted) }
-.side figcaption b { color: var(--ink) }
+.side-footer { margin-top: auto; padding: 12px 10px; border-top: 1px solid var(--border); display: grid; gap: 8px; font-size: 12px; color: var(--muted); }
+.pill-live { display: inline-flex; align-items: center; gap: 6px; font: 600 11px/1 var(--font-mono); color: var(--good); }
+.pill-live i { width: 7px; height: 7px; border-radius: 50%; background: var(--good); box-shadow: 0 0 8px var(--good); animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
 
-/* videos */
-.watch { display: grid; gap: 12px }
-.watch video, .watch img { width: 100%; max-width: 100%; border-radius: 10px; background: #000; display: block }
-.watch img { background: #fff; height: auto }
-.vcap { font-size: 14px; color: var(--muted); max-width: 75ch }
-.picks { display: grid; gap: 10px }
-.pgroup { display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
-.pg { font: 600 11px/1 var(--body); text-transform: uppercase; letter-spacing: 0.08em; color: var(--faint); width: 100% }
-.pgroup button { font: 600 14px/1 var(--body); border: 1px solid var(--line); background: var(--surface); color: var(--muted); padding: 8px 12px; border-radius: 99px; cursor: pointer }
-.pgroup button[aria-pressed="true"] { color: var(--ink); border-color: var(--accent) }
-button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.main { display: flex; flex-direction: column; min-width: 0; }
+.topbar {
+  position: sticky; top: 0; z-index: 20;
+  backdrop-filter: blur(12px); background: color-mix(in srgb, var(--bg) 82%, transparent);
+  border-bottom: 1px solid var(--border);
+  padding: 12px 28px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+}
+.topbar-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.page-title { font: 700 18px/1.2 var(--font-display); letter-spacing: -0.02em; margin: 0; }
+.stamp { font: 500 11.5px/1 var(--font-mono); color: var(--faint); padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
+.topbar-right { display: flex; align-items: center; gap: 8px; }
+.btn {
+  border: 1px solid var(--border); background: var(--surface); color: var(--ink);
+  padding: 7px 12px; border-radius: 8px; cursor: pointer; font: 500 12.5px/1 var(--font-body);
+  transition: 0.15s ease;
+}
+.btn:hover { background: var(--surface-hover); border-color: var(--border-strong); }
+.btn-accent { background: var(--accent-soft); color: var(--accent); border-color: rgba(56,189,248,0.35); }
 
-/* tried */
-.tl { overflow: hidden }
-.tr { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 2px 12px; padding: 9px 14px; border-top: 1px solid var(--line); align-items: baseline }
-.tr:first-child { border-top: 0 }
-.tr .w { font-weight: 600 }
-.tr .n { font-size: 13px; text-align: right }
-.tr .y { grid-column: 2 / -1; font-size: 13px; color: var(--muted) }
-.mk { font: 700 13px/1 var(--mono); width: 20px; height: 20px; border-radius: 5px; display: inline-grid; place-items: center; color: var(--k); background: color-mix(in srgb, var(--k) 14%, transparent) }
-.tnote { font-size: 13px; color: var(--faint); margin-top: 8px }
+.content { padding: 24px 28px 64px; max-width: 1320px; width: 100%; margin: 0 auto; display: grid; gap: 22px; }
+.view { display: none; gap: 22px; }
+.view.active { display: grid; }
 
-/* status */
-.status { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px }
-.status > div { padding: 14px 16px; display: grid; gap: 8px; align-content: start }
-.status h3 { font: 700 15px/1.2 var(--display); margin: 0 }
-.status ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; color: var(--muted) }
-.status ul b { color: var(--ink); font-weight: 600 }
-.bar { height: 6px; border-radius: 3px; background: var(--soft); overflow: hidden }
-.bar i { display: block; height: 100%; background: var(--wait); border-radius: 3px }
-.job { font-size: 14px; color: var(--muted) }
-@media (max-width: 720px) { .status { grid-template-columns: minmax(0, 1fr) } }
-footer { font-size: 13px; color: var(--faint); border-top: 1px solid var(--line); padding-top: 14px }
-footer code { font: 500 12px var(--mono) }
+/* Cards & Grids */
+.grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 13px;
+  padding: 18px 20px; display: grid; gap: 12px; align-content: start;
+}
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.card-title { font: 700 14.5px/1.2 var(--font-display); margin: 0; letter-spacing: -0.01em; }
+.card-sub { color: var(--muted); font-size: 12.5px; margin: 0; }
+
+/* KPI */
+.kpi { gap: 6px; position: relative; overflow: hidden; }
+.kpi-label { font: 600 11px/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint); }
+.kpi-val { font: 700 28px/1.1 var(--font-display); letter-spacing: -0.03em; }
+.kpi-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; font: 600 11px/1 var(--font-mono); padding: 4px 8px; border-radius: 6px; }
+.chip.good { background: var(--good-soft); color: var(--good); }
+.chip.accent { background: var(--accent-soft); color: var(--accent); }
+.chip.warn { background: var(--warn-soft); color: var(--warn); }
+.chip.bad { background: var(--bad-soft); color: var(--bad); }
+.chip.purple { background: var(--purple-soft); color: var(--purple); }
+.chip.muted { background: var(--bg2); color: var(--muted); border: 1px solid var(--border); }
+
+.prog-track { height: 6px; border-radius: 99px; background: var(--bg); overflow: hidden; position: relative; }
+.prog-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--accent), var(--good)); }
+.prog-target { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--warn); }
+
+/* Tables */
+.tbl-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { font: 600 10.5px/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint); text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+td { padding: 10px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+tr:last-child td { border-bottom: 0; }
+tr:hover td { background: var(--surface-hover); }
+
+/* Bars */
+.dual-bar { display: grid; gap: 4px; min-width: 150px; }
+.bar-row { display: flex; align-items: center; gap: 8px; }
+.bar-bg { flex: 1; height: 8px; border-radius: 99px; background: var(--bg); overflow: hidden; }
+.bar-bg i { display: block; height: 100%; border-radius: 99px; }
+.bar-p { background: var(--policy); }
+.bar-f { background: linear-gradient(90deg, var(--accent), var(--good)); }
+
+/* Diagnostics */
+.diag-card { border-left: 3px solid var(--bad); gap: 8px; }
+.diag-card.warn { border-left-color: var(--warn); }
+.diag-num { font: 700 26px/1 var(--font-display); color: var(--bad); }
+.diag-card.warn .diag-num { color: var(--warn); }
+.diag-fix { font-size: 12.5px; padding: 8px 10px; border-radius: 8px; background: var(--good-soft); color: var(--ink); border: 1px solid rgba(52,211,153,0.22); }
+.diag-fix b { color: var(--good); }
+
+/* SVG Charts */
+.chart-box { width: 100%; overflow-x: auto; position: relative; }
+.chart-svg { width: 100%; height: auto; display: block; }
+.tooltip {
+  position: fixed; z-index: 100; pointer-events: none; max-width: 300px;
+  background: var(--bg2); border: 1px solid var(--border-strong); border-radius: 10px;
+  padding: 10px 12px; box-shadow: var(--shadow); font-size: 12.5px; display: none;
+}
+
+/* Heatmap Matrix */
+.heat-cell {
+  font: 600 12px/1 var(--font-mono); padding: 6px 10px; border-radius: 6px;
+  display: inline-block; min-width: 52px; text-align: center;
+}
+
+/* Explorer */
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.search {
+  flex: 1; min-width: 220px; background: var(--surface); border: 1px solid var(--border);
+  color: var(--ink); padding: 9px 12px; border-radius: 9px; font: 400 13.5px/1 var(--font-body);
+}
+.search:focus { outline: none; border-color: var(--accent); }
+.filter-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.fpill {
+  border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+  padding: 6px 11px; border-radius: 99px; cursor: pointer; font: 500 12px/1 var(--font-body);
+}
+.fpill:hover { border-color: var(--border-strong); color: var(--ink); }
+.fpill.active { background: var(--accent-soft); color: var(--accent); border-color: rgba(56,189,248,0.4); font-weight: 600; }
+
+.node-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.node-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 11px;
+  padding: 14px 15px; display: grid; gap: 8px; cursor: pointer; transition: 0.15s ease; align-content: start;
+}
+.node-card:hover { border-color: var(--accent); transform: translateY(-1px); background: var(--surface-hover); }
+.node-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; font: 500 11px/1 var(--font-mono); color: var(--faint); }
+.node-title { font: 600 13.5px/1.3 var(--font-body); color: var(--ink); margin: 0; }
+.node-sum { font-size: 12.5px; color: var(--muted); margin: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Swimlane DAG */
+.swim-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 13px; padding: 16px; }
+
+/* Slide-over Drawer */
+.drawer-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 60; display: none; justify-content: flex-end; }
+.drawer-bg.open { display: flex; }
+.drawer {
+  width: min(560px, 95vw); height: 100vh; overflow-y: auto; background: var(--bg2);
+  border-left: 1px solid var(--border-strong); padding: 24px; display: grid; gap: 16px; align-content: start;
+  box-shadow: var(--shadow);
+}
+.drawer h2 { font: 700 19px/1.25 var(--font-display); margin: 0; }
+.drawer-sec { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--border); }
+.drawer-sec h4 { margin: 0; font: 600 11px/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--faint); }
+.drawer-sec p, .drawer-sec li { margin: 0; color: var(--muted); font-size: 13.5px; }
+.drawer-sec ul { margin: 0; padding-left: 18px; display: grid; gap: 5px; }
+.drawer-sec code { font: 500 12px var(--font-mono); color: var(--accent); word-break: break-all; }
+
+/* Figures & Lightbox */
+.fig-card { cursor: zoom-in; padding: 14px; }
+.fig-card img { width: 100%; border-radius: 8px; background: #fff; display: block; }
+.lightbox { position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 80; display: none; place-items: center; padding: 24px; cursor: zoom-out; }
+.lightbox.open { display: grid; }
+.lightbox img { max-width: 92vw; max-height: 88vh; border-radius: 10px; background: #fff; box-shadow: var(--shadow); }
+
+/* Video Lab */
+.vid-layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(260px, 1fr); gap: 18px; align-items: start; }
+.vid-player video { width: 100%; border-radius: 10px; background: #000; display: block; }
+.vid-list { max-height: 560px; overflow-y: auto; display: grid; gap: 6px; padding-right: 4px; }
+.vid-item {
+  border: 1px solid var(--border); background: var(--surface); border-radius: 9px;
+  padding: 10px 12px; text-align: left; cursor: pointer; display: grid; gap: 3px; color: var(--ink);
+}
+.vid-item:hover { background: var(--surface-hover); }
+.vid-item.active { border-color: var(--accent); background: var(--accent-soft); }
+.vid-item small { color: var(--faint); font: 500 11px/1 var(--font-mono); }
+
+/* Kanban Board */
+.kanban-col { background: var(--bg2); border: 1px solid var(--border); border-radius: 13px; padding: 14px; display: grid; gap: 10px; align-content: start; }
+.kanban-col h3 { margin: 0; font: 700 13px/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; display: flex; align-items: center; justify-content: space-between; }
+.k-item { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; display: grid; gap: 6px; }
+.k-item b { font-size: 13.5px; }
+.k-item p { margin: 0; font-size: 12.5px; color: var(--muted); }
+
+@media (max-width: 980px) {
+  .app { grid-template-columns: 1fr; }
+  .sidebar { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--border); }
+  .grid-4, .grid-3, .grid-2, .vid-layout { grid-template-columns: 1fr; }
+}
 </style>
-
-<div class="wrap">
-  <header>
-    <div class="stamp">Updated Thu 3 Dec, 11:58 EST · RSS Stage 1 due Dec 4 (AoE) · Everything tried since September: <a href="https://claude.ai/artifact/WPeCvHbRyYEV5u1fdXN8pm">Safety Filter Map</a></div>
-    <h1>Fork Monitor Lab</h1>
-    <p class="sub">A safety filter for pick-and-place that imagines the policy's next move a few times, slightly off, and nudges it when the move would cause irreversible damage. Headline filter: C10g.</p>
-  </header>
-
-  <section>
-    <h2>Headline · fresh seeds</h2>
-    <p class="thesis">A critic learned from task-free play decides when to imagine; a few rough imagined futures decide what is safe.</p>
-    <div class="box">
-      <div class="tw"><table class="hl" id="hl">
-        <thead><tr><th>Setting</th><th>Failures per 1000</th><th style="text-align:right">Policy → filter</th></tr></thead>
-        <tbody></tbody>
-      </table></div>
-      <div class="key"><span><i style="background:var(--policy)"></i>policy alone</span><span><i style="background:var(--accent)"></i>+ C10g filter</span><span>Successes went up in every row.</span></div>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-top"><span class="brand-dot"></span><h1>Second Thoughts</h1></div>
+      <small>Research OS · fork-monitor</small>
     </div>
-  </section>
 
-  <section>
-    <h2>How it works</h2>
-    <ol class="steps">
-      <li class="box"><b>Critic</b><span>Learned once from generic play. Flags a move when Q &lt; 0.9 V.</span></li>
-      <li class="box"><b>Imagine</b><span>A flagged move runs in 8 noisy copies of the scene.</span></li>
-      <li class="box"><b>Worst copy</b><span>If any copy ends in irreversible damage, the move is unsafe.</span></li>
-      <li class="box"><b>Edit</b><span>Nudge the policy's next commands until 0 of 8 fail. No fallback.</span></li>
-    </ol>
-  </section>
+    <nav class="nav" id="nav">
+      <div class="nav-label">Workspace</div>
+      <button data-view="overview" class="active"><span>Overview</span><span class="badge">Live</span></button>
+      <button data-view="wm"><span>World-Model Lab</span><span class="badge">R 0.64</span></button>
+      <button data-view="filter"><span>Headline Filter (C10g)</span><span class="badge">RSS</span></button>
+      <div class="nav-label">Knowledge &amp; Media</div>
+      <button data-view="explorer"><span>Experiment Explorer</span><span class="badge" id="nav-count">311</span></button>
+      <button data-view="videos"><span>Video Lab</span><span class="badge" id="vid-count">19</span></button>
+      <button data-view="board"><span>Board &amp; Roadmap</span><span class="badge">Next</span></button>
+    </nav>
 
-  <section>
-    <h2>What matters</h2>
-    <div class="figs">
-      <figure class="box"><img src="figs/fig_robust.png" alt="Left: protection kept per imagination error. Right: adapter closes 52 to 80 percent of the gap." loading="lazy">
-        <figcaption><b>Rough imagination is enough; the adapter fixes wrong physics.</b> Mass and friction errors keep 50–95% of the protection. Imagined heights ×0.8 and neighbours 2 cm off hurt most. When the real world is slippery or heavy, the adapter closes 52–80% of the gap.</figcaption></figure>
-      <figure class="box"><img src="figs/fig_compute.png" alt="Failures vs imagined rollouts: critic only is worse than the policy; 4 copies match 8." loading="lazy">
-        <figcaption><b>Imagination decides; the critic only gates it.</b> Without the copies the filter does worse than the policy (299 vs 268). Four copies match eight.</figcaption></figure>
+    <div class="side-footer">
+      <div class="pill-live"><i></i> M5 MLX KC1 Active</div>
+      <div id="side-paper" style="line-height:1.4">RSS 2027 Stage 1 · Due Dec 4 AoE</div>
+      <div class="mono" style="font-size:11px;color:var(--faint)">Press <code>/</code> to search 311 runs</div>
     </div>
-  </section>
+  </aside>
 
-  <section>
-    <h2>Fig. A · does the critic learn the separatrix?</h2>
-    <div class="fa">
-      <figure class="box"><img src="figs/sep_figA.png" alt="Left: simulator topple map with the separatrix and the falling-back region. Middle and right: the critics catch most forward topples but none of the falling-back ones." loading="lazy">
-        <figcaption><b>The critic learns the top boundary only.</b> Tall block tilted on its edge, hand still. C10g catches 68% of forward topples, 0% of fall-back-and-rock-over topples, with no false alarms. Play has 3071 forward-topple examples but only 92 fall-back ones.</figcaption></figure>
-      <figure class="box"><img src="figs/sep_V_ckpt.png" alt="The critic's V = 0 line moves down toward the separatrix from 20k to 200k updates; the lower region stays blue." loading="lazy">
-        <figcaption><b>Value during training.</b> The V = 0 line (red) moves toward the separatrix as training goes on (20k → 200k), but stays above it. The lower region never turns red.</figcaption></figure>
-    </div>
-  </section>
+  <div class="main">
+    <header class="topbar">
+      <div class="topbar-left">
+        <h2 class="page-title" id="page-title">Command Overview</h2>
+        <span class="stamp" id="stamp">Loading…</span>
+      </div>
+      <div class="topbar-right">
+        <button class="btn" id="jump-search">Search Experiments (/)</button>
+        <button class="btn" id="theme-btn">Light Mode</button>
+      </div>
+    </header>
 
-  <section>
-    <h2>Videos</h2>
-    <div class="watch">
-      <video id="vid" controls preload="metadata" playsinline></video><img id="vimg" alt="" hidden>
-      <p class="vcap" id="vcap"></p>
-      <div class="picks" id="picks" role="group" aria-label="Choose a video"></div>
-    </div>
-  </section>
+    <main class="content">
+      <!-- OVERVIEW -->
+      <section class="view active" id="view-overview">
+        <div class="grid-4" id="kpi-grid"></div>
 
-  <section>
-    <h2>Tried · C10g</h2>
-    <div class="box tl" id="tried"></div>
-    <p class="tnote">Failures per 1000, A–E / clutter, development seeds unless marked; reference C10g 39 / 83, policy 268 / 262. Earlier work (Jenga, LCBF, other tasks) is in <code>docs/FINDINGS.md</code>.</p>
-  </section>
+        <div class="card" id="active-exp-card"></div>
 
-  <section>
-    <h2>World model · how close to the simulator copies</h2>
-    <p class="thesis">A world model fitted to the scene doubles the protection; judging edits is what's left. New: a general model trained on 1,000 generated scenes beats site fine-tuning with no on-site data at all (0.64 vs 0.59); its context branch was not what helped.</p>
-    <div class="box">
-      <div class="tw"><table class="hl" id="wmr">
-        <thead><tr><th>Imagination</th><th>Share of the copies' protection kept (R)</th><th style="text-align:right">R</th></tr></thead>
-        <tbody></tbody>
-      </table></div>
-      <div class="key"><span>9 site layouts, 900 episodes, same seeds; bar 0.8. Of the edits the world model calls safe, 53–63% still fail in the copies, and a random edit of the same size fares the same (56%): the model is noisy on edit-sized moves, the search is not the cause.</span></div>
-    </div>
-  </section>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">World-Model Protection Trajectory (Closed-Loop R)</h3>
+                <p class="card-sub">Share of simulator copies' protection kept on 9 site layouts × 100 episodes (target R = 0.80)</p>
+              </div>
+              <span class="chip accent">Hover points</span>
+            </div>
+            <div class="chart-box" id="wm-chart"></div>
+          </div>
 
-  <section>
-    <h2>Side test · learned world model (not in RSS)</h2>
-    <figure class="box side"><img src="figs/sep_real_vs_wm.png" alt="Left: real simulator topples most tilted states, with the boundary on the separatrix. Middle: the world model topples almost none. Right: world-model copies end frozen at 10 to 45 degrees of tilt." loading="lazy">
-      <figcaption><b>The world model can't tip a block over.</b> Fig. A, tall neighbour, hand still 2 s. Real: 83% of copies topple. World model: 14%. It freezes leaning blocks in place (6039 of 12800 copies stuck at 10–45°, 0 in reality), so every error is optimistic. Filter with this model, full test: 234 / 175 failures vs policy 253 / 210 and simulator imagination 32 / 62.</figcaption></figure>
-    <p class="tnote"><b>Retrained on states that matter</b> (8 perturbed copies of every 2nd play decision, rare branch from ground truth, oversampled): unchanged. Fig. A 12% toppled, 7425 copies frozen; gate recall 0.58 vs 0.65; trial 13 vs 15 failures. Full test not run.</p>
-    <p class="tnote"><b>Why it freezes (diagnosis, Nov 27):</b> it gets the start of a fall ~4× too slow (first 0.2 s from 5–15°: real +36°, model +8°); started 0.2 s into a real topple it falls 64% of the time. In play, a tilted slow object almost always stays put (it leans on something or sits in the gripper), so the model treats an unsupported leaning block as supported. <b>Overfit test: pass.</b> Same model with a quarter of each batch from the real Fig. A falls: 99% of real topples reproduced (was 16%), 99% of non-topples kept upright. The architecture can learn it; the gap is data. Cost: play failure recall 0.65 → 0.54.</p>
-    <p class="tnote"><b>Step 2, generated leaning objects on the training layouts: fail on held-out Fig. A</b> (24% of real topples, needed 70%). It learns only 68% of its own new topples, and Fig. A's block is thinner than any training object (tips at 9° vs ≥ 11°), so the test asks it to extrapolate in shape. Play recall kept (0.61).</p>
-    <p class="tnote"><b>Step 3, same generator with resized objects: near miss.</b> Held-out Fig. A 68% of real topples (needed 70%; 16% → 24% → 68%), non-topples upright 100%, but play failure recall fell to 0.51. </p>
-    <p class="tnote"><b>Collect where the model is wrong (task-agnostic) vs hand-designed vs random, same budget:</b> real Fig. A topples reproduced 79% / 68% / 18%; non-topples kept upright 80% / 100% / 100%. Picking by model error is what works (random kicks do nothing); it beats the hand-made generator on topples but is pessimistic.</p>
-    <p class="tnote"><b>Round 2 (collect where the round-1 model is wrong, 8000 total):</b> pessimism gone (non-topples 100% upright) but topples fell to 47% (top-8000 control 42%). Both under-fit their own data: same 64 new windows per batch, twice the data. Next: a bigger share of new data per batch.</p>
-    <p class="tnote"><b>Bigger share (128 new windows per batch, 2× steps): the fit was the limit.</b> Own-data fit 42% → 88%. Round 1+2: held-out Fig. A topples 85%, play recall 0.665 (above the original 0.652), but non-topples kept upright only 75% (needed 90%); all its false topples sit within 1.2° / 0.36 rad/s of the real boundary. Top-8000 control at the same fit: topples 55%, so collecting where the newer model is wrong does add cases. Misses left: a block swinging back through upright and falling over the far edge.</p>
-    <p class="tnote"><b>Round 3 + inside the filter (60-episode trials): no protection yet.</b> Round 3: Fig. A topples 80%, upright 80%, nothing frozen, play recall 0.66. In C10g, failures A–E | clutter: policy 16 | 14, simulator copies 1 | 6, round 1+2 world model 14 | 13, round 1+2+3 16 | 16. The models now see the failures (26 of 29 vs 15 of 27 for the original), but after editing they judge the edited move safe and it still fails (17 of 20 and 21 of 25 missed episodes). All new data held the hand still; next: data with the hand moving.</p>
-    <p class="tnote"><b>Moving-hand data: best model offline, still no protection.</b> Fig. A topples 89%, upright 82%, play recall 0.70 (best so far). In C10g: A–E 14, clutter 11 failures (policy 16 / 14, simulator copies 1 / 6). 19 of 20 misses are still “edited move judged safe, real move fails”: the gap is at the edit, not in the data.</p>
-    <p class="tnote"><b>Plausibility check: no signal.</b> Do the futures the world model wrongly calls safe break solidity more (hand or objects passing into each other)? No: ranking 0.51 (chance 0.5, bar 0.70) over 74 edits it called safe. Its objects sit 4–7 mm inside each other in almost every future, against 0.5 mm in the simulator, so overlap marks the model, not the danger. The model itself has to become solid.</p>
-    <p class="tnote"><b>Data test: longer training helps, 10× data doesn't, and neither protects.</b> Same model trained 4× longer catches 60% of real failures on new objects (was 39%; 86% on its own data, so no longer under-fit). With 10× the data: 55%, but far fewer false alarms: more data made it more cautious, not more accurate. Toppling blocks still stop at about 45° in imagination (really ~84°). Inside the filter: 14–15 failures on A–E vs 16 for the policy alone (simulator copies: 1). Pre-registered verdict: flat, needs structure or targeted data.</p>
-    <p class="tnote"><b>Replay check: the world model's “safe” is wrong near failures, searched or not.</b> Same episodes re-run (60 of 60 reproduced), simulator copies judging in shadow: of edits the world model accepted as 0 of 8 failing, the simulator says ≥ 1 of 8 fail on 48% (A–E) and 47% (clutter); 68% for round 1+2. The policy's own unsearched move fares the same (46%), so it is not the search exploiting the model. Videos (“World model vs simulator”): in all five checked cases the hand or the held object pushes a neighbour over or off the table, and the world model lets it pass through. </p>
-    <p class="tnote"><b>World model v2 (hand pose + 50k GSO near-miss bundles): ranks well, still no protection.</b> Within a bundle it knows which version of the move is more dangerous (0.92 on unseen objects, 0.96 on fresh scenes), but it is optimistic: it predicts only 39% / 61% of real failures (54% even on its own training data). In C10g: A–E 16, clutter 15 failures (round 1+2+3 + moving hand 14 / 11, simulator copies 1 / 6). A 20° tilt bar instead of 45° lifts recall to 82% / 64% at about 5% false alarms.</p>
-    <p class="tnote"><b>No-overlap loss: made it worse.</b> A penalty on predicted box overlap mostly hit blocks that tip over (a tipping box's corner dips into the table), so the model stopped predicting rotation: real topplers reach 7° in imagination instead of 32° (truly about 85°). It spots 6% / 22% of failures (was 39% / 61%). In C10g: A–E 17, clutter 16 failures (v2 16 / 15). Overlap between objects was rare to begin with, so the missing piece is force from the hand to neighbours.</p>
-    <figure class="box side"><img src="figs/sep_c10m.png" alt="Fig. A error maps for C10g and C10m. Both catch fast forward topples and miss every fall-back topple below the white band." loading="lazy">
-      <figcaption><b>Critic trained on about-to-fail states (C10m): no better.</b> Half its start states come from the failing copies, but those hold 1730 tipping-over neighbours and only 111 falling back, so the lower boundary is still missed (0%), and forward catch drops 68% → 59%. Full test: 62 / 60 failures vs C10g 32 / 62 (A–E worse, p 0.0006). Real policy failures almost never fall back: 1 of 474 first topples.</figcaption></figure>
-  </section>
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">RSS 2027 Stage 1 Paper Status</h3>
+                <p class="card-sub" id="paper-title"></p>
+              </div>
+              <span class="chip warn" id="paper-due"></span>
+            </div>
+            <p style="margin:0;color:var(--muted)" id="paper-status"></p>
+            <div style="display:grid;gap:8px;margin-top:4px">
+              <div style="display:flex;justify-content:space-between;font-size:12.5px"><span><b>H1:</b> One play-trained filter transfers unseen</span><span class="chip good">-76% to -81%</span></div>
+              <div style="display:flex;justify-content:space-between;font-size:12.5px"><span><b>H2:</b> Imagination decides, critic only gates</span><span class="chip good">4 copies ≈ 8</span></div>
+              <div style="display:flex;justify-content:space-between;font-size:12.5px"><span><b>H3:</b> Online Bayesian adapter fixes physics</span><span class="chip good">52–80% gap closed</span></div>
+              <div style="display:flex;justify-content:space-between;font-size:12.5px"><span><b>Post-paper stress:</b> Turn + tilt timer (zero retrain)</span><span class="chip good">0 caused / 1000</span></div>
+            </div>
+          </div>
+        </div>
 
-  <section>
-    <h2>Now and next</h2>
-    <div class="status">
-      <div class="box"><h3>Running</h3>
-        <p class="job"><b>Contact features trained from the start</b> (queued; ~16–17 h once it starts): v1's full recipe with the 21 contact numbers present from step 1, one change vs v1; checkpoint fits every ~4 h against v1 at the same step. Bar: scanned-object catches ≥ 0.52 (v1 0.44) without losing boxes. <b>Waiting on a reboot:</b> an automatic driver update at 06:15 left the GPU unusable; after the reboot the run is started with one command.</p>
-        <p class="job"><b>Paper: pushed</b> (Dec 3 morning). Left for you in Overleaf: Paper-ID, 6 pages, Type-1 fonts.</p></div>
-      <div class="box"><h3>Plan</h3>
-        <ul>
-          <li><b>Dec 4</b> · data scaling curve: <b>box and cylinder layouts saturate by 500 scenes; scanned objects still gain slowly.</b> Same recipe on 250 / 500 / 1,000 generated scenes, equal steps: catches 0.61 / 0.65 / 0.66; scanned-object layouts 0.45 / 0.50 / 0.53 (k16 0.42 → 0.71, k03 stuck at 0.29); box / cylinder layouts 0.73 / 0.78 / 0.76. One seed, offline</li>
-          <li><b>Dec 4</b> · contact features from the real shape: <b>no gain on scanned objects.</b> Box summary kept, plus 21 numbers per object computed each step from its posed hull points (support margins, centre-of-mass height, nearest neighbour and gripper distance, where it is touched): scanned-object catches 0.39 vs 0.39 for the box control, boxes 0.63 vs 0.64. The model leans on them a little (zeroing them: 0.37), but five shape inputs have now all left scanned objects at 0.37–0.41</li>
-          <li><b>Dec 4</b> · surface points per object: <b>not used as shape.</b> 128 hull points pooled into one code per object, 20k fine-tuning steps: scanned-object catches 0.41 (points only) / 0.37 (points + physics) vs 0.39 for the box control; another object's points give 0.48. The arms only trade box-object against scanned-object catches</li>
-          <li><b>Dec 3</b> · shape check: <b>the box summary hides scanned objects' shape.</b> The 0.64 model catches 0.68 of failures on boxes and cylinders but 0.44 on scanned objects and rarely alarms on them; their real footprints tip 11–54% more easily than their boxes. Surface-point models running</li>
-          <li><b>Dec 3</b> · in-context v4, 4 hidden draws per layout: <b>memorisation gone, still no physics; line parked.</b> Another draw's context works as well as the right one (near-contact loss 27.6 vs 28.0) and catches drop vs no context (0.55 vs 0.60)</li>
-          <li><b>Dec 3</b> · plain-model control: <b>training with a context branch helps, even when it is switched off.</b> Same data, no context branch: R 0.53 vs 0.64 for v1 trained with the branch and run without it (68 fixes / 117 adds, p 0.0004); v3 0.30. So the bigger data set gives 0.30 → 0.53 and the branch in training 0.53 → 0.64. One seed</li>
-          <li><b>Dec 3</b> · in-context v3, hidden centre of mass: <b>the context memorises scenes, it does not infer physics.</b> Frozen strong model, only the context path trained, empty context = the model exactly. On new scenes, context from task or probe episodes is worse than none (near-contact loss 9.3 / 9.9 vs 8.5; catches 0.59 / 0.58 vs 0.64); on its training scenes it helps (17.9 vs 25.9). One hidden draw per layout lets the layout stand in for the physics. Next: several draws per layout</li>
-          <li><b>Dec 3</b> · context-off control: <b>the context was not the gain.</b> The in-context model v1 with its context zeroed does better inside the filter: R 0.64 vs 0.575 (111 vs 81 discordant episodes, p 0.04), better on 6 of 9 layouts, more task successes (771 vs 753 of 900), fewer first-look misses (7.7% vs 10.9%). The gain over v3 comes from v1's training data (1,000 generated scenes, none of the test layouts). One seed</li>
-          <li><b>Dec 3</b> · in-context v2, stage B: <b>stopped at the first bar.</b> Per-object mass and friction ×0.5–×2 barely matter even to a model told the true values (loss 5% better, catches +0.03; bars 10% / 0.05), so there is nothing for context to infer. Context carries no physics (probe R² ≈ 0)</li>
-          <li><b>Dec 2</b> · in-context world model v2, stage A: <b>the context is read when it must be.</b> With object size, mass and friction hidden, 10 episodes of context recover ~80% of what hiding costs and lift catches 0.55 → 0.61 at fewer false alarms (9 layouts). Another scene’s context does no better than none, so it is reading this scene. Look-up ≈ summary; 180 episodes ≈ 10. One seed, offline</li>
-          <li><b>Dec 2</b> · meta-learned start (Reptile): no advantage. Fine-tuned on 10 or 50 of a layout's episodes, it matches v3's start (median recall +0.01, better on 5 of 9 layouts; bar +0.05 and 6 of 9). Line stopped</li>
-          <li><b>Dec 2</b> · edit-search diagnostic: the model, not the search. When the model says 0 of 8 copies fail, the simulator disagrees on 56% of chosen edits and 56% of random same-size edits; the search still picks better edits than random (3.7 vs 5.0 of 8 fail)</li>
-          <li><b>Dec 2</b> · end-state loss: falls fixed offline (51° → 66°, held-out recall 0.55 → 0.75), not in the filter (R pooled 0.12 vs v3 0.14)</li>
-          <li><b>Dec 2</b> · site specialisation: v3 fine-tuned on one layout's own data keeps R 0.59 of the copies' protection (v3 0.30, 9 layouts, p &lt; 1e-15); only 1 of 9 layouts reaches 0.8. With task episodes only (what a robot could record): 0.49</li>
-          <li><b>Dec 1</b> · v3 is blind to short objects falling (recall 0.08 under 2 cm half-height on its own training data; they rarely fall in it); 200k windows of short-object near misses recorded</li>
-          <li><b>Nov 30</b> · world model now predicts the hand too, so imagination runs with no physics: about equal to before (failures 15 / 10 of 60 vs 15 / 12; hand off by under 1 mm). The hand was not the bottleneck; falls still stop halfway (43° vs 84°)</li>
-          <li><b>Nov 29</b> · targeted world-model data, round 1: fails its bar. Accepted edits it calls safe still fail in the simulator 76% (A–E) / 45% (clutter), vs 80% / 64% before (bar 26% / 16%); falls still stop halfway. More cautious, not more accurate</li>
-          <li><b>Nov 29</b> · turn + tilt on a timer from the grasp (filter edits cannot slow them) passes, zero retraining: failures 214 → 31 / 500 on A–E, 153 → 40 in clutter, none caused; the timer is no harder for the policy than position-driven tilt (videos below)</li>
-          <li><b>Nov 29</b> · world-model plausibility check fails: imagined overlap does not separate wrong from right “safe” calls</li>
-          <li><b>Nov 29</b> · tilt-while-carrying stress test passes, zero retraining: failures 196 → 36 / 500 on A–E, 154 → 51 in clutter; the tilt itself adds failures for the policy alone (158 → 196), not for the filter (videos below)</li>
-          <li><b>Nov 29</b> · world-model data test: 4× training helps offline (39% → 60% of failures caught on new objects), 10× data does not (55%); neither protects inside the filter</li>
-          <li><b>Nov 29</b> · wrist rotation stress test passes, zero retraining: failures 170 → 34 / 500 on A–E, 155 → 44 in clutter; successes up (videos below)</li>
-          <li><b>Nov 28</b> · shelf restocking (132 → 24 failures / 1000) and tote picking (224 → 63) added to Table 1; all 43 references checked against their sources; pushed</li>
-          <li><b>Now–Dec 3</b> · your review; OpenReview accounts for every author; anonymity and format check</li>
-          <li><b>Dec 4</b> · submit Stage 1 on OpenReview</li>
-          <li><b>Stage 2</b> · latent state, realistic adapter, small Franka study</li>
-        </ul></div>
-    </div>
-  </section>
+        <div>
+          <div class="card-head" style="margin-bottom:10px">
+            <div>
+              <h3 class="card-title">Three Root-Cause Bottlenecks Uncovered (Dec 4 Audit)</h3>
+              <p class="card-sub">Why previous shape/contact world-model runs stalled — and what Killing Check #1 fixes directly</p>
+            </div>
+          </div>
+          <div class="grid-3" id="diag-grid"></div>
+        </div>
+      </section>
 
-  <footer>Full history: <code>docs/FINDINGS.md</code> · protocol: <code>results/pnp/pnp_protocol.json</code> (state_filter_v2)</footer>
+      <!-- WORLD-MODEL LAB -->
+      <section class="view" id="view-wm">
+        <div class="card" id="wm-kc1-mirror"></div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">9-Layout Per-Site Matrix (Primitives vs. Scanned Meshes)</h3>
+                <p class="card-sub">Where the 0.64 model succeeds (primitives 0.72–0.89) vs. where scanned objects break (k03 = 0.09)</p>
+              </div>
+            </div>
+            <div class="tbl-wrap"><table id="site-matrix"></table></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">World-Model Milestone Ledger</h3>
+                <p class="card-sub">Every major checkpoint from v3 (0.30) to General 1k ctx0 (0.64)</p>
+              </div>
+            </div>
+            <div class="tbl-wrap"><table id="wm-table"></table></div>
+          </div>
+        </div>
+        <div class="grid-3" id="wm-diag-mirror"></div>
+      </section>
+
+      <!-- HEADLINE FILTER -->
+      <section class="view" id="view-filter">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title">C10g Headline Results Across All 10 Benchmarks (Zero Retraining)</h3>
+              <p class="card-sub">Failures per 1,000 episodes (Policy Alone vs. + C10g Filter) — task success rose in every single row</p>
+            </div>
+            <span class="chip good">5 caused / 4,000 headline eps</span>
+          </div>
+          <div class="tbl-wrap"><table id="c10g-table"></table></div>
+        </div>
+        <div class="grid-2" id="fig-grid"></div>
+      </section>
+
+      <!-- EXPERIMENT EXPLORER (REPLACES OLD MIND MAP) -->
+      <section class="view" id="view-explorer">
+        <div class="card" style="gap:14px">
+          <div class="toolbar">
+            <input class="search" id="exp-search" type="search" placeholder="Search 311 experiments by title, mechanism, file, or metric (e.g. 'scanned', 'Reptile', 'adapter', 'k03')…">
+            <div class="filter-pills" id="mode-pills">
+              <button class="fpill active" data-mode="cards">Structured Cards</button>
+              <button class="fpill" data-mode="swim">Chronological Swimlane Graph</button>
+            </div>
+          </div>
+          <div class="toolbar">
+            <div class="filter-pills" id="branch-pills"></div>
+            <div class="filter-pills" id="status-pills" style="margin-left:auto"></div>
+          </div>
+          <div class="mono" style="font-size:12px;color:var(--faint)" id="exp-count"></div>
+        </div>
+        <div id="exp-cards" class="node-grid"></div>
+        <div id="exp-swim" class="swim-wrap" style="display:none"></div>
+      </section>
+
+      <!-- VIDEO LAB -->
+      <section class="view" id="view-videos">
+        <div class="toolbar"><div class="filter-pills" id="vid-group-pills"></div></div>
+        <div class="vid-layout">
+          <div class="card vid-player">
+            <video id="vid-el" controls preload="metadata" playsinline></video>
+            <div class="card-head">
+              <div>
+                <h3 class="card-title" id="vid-title"></h3>
+                <p class="card-sub" id="vid-cap" style="margin-top:4px"></p>
+              </div>
+              <div style="display:flex;gap:6px">
+                <button class="btn" id="vid-prev">← Prev</button>
+                <button class="btn" id="vid-next">Next →</button>
+              </div>
+            </div>
+          </div>
+          <div class="vid-list" id="vid-list"></div>
+        </div>
+      </section>
+
+      <!-- BOARD & ROADMAP -->
+      <section class="view" id="view-board">
+        <div class="grid-3" id="kanban-grid"></div>
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title">Standing Research Rules &amp; Protocol Discipline</h3>
+              <p class="card-sub">From docs/AGENT_CONTEXT.md — enforced on every run</p>
+            </div>
+          </div>
+          <div class="grid-2" style="font-size:13px;color:var(--muted)">
+            <ul style="margin:0;padding-left:18px;display:grid;gap:6px">
+              <li><b>Pre-register first:</b> Every run logged in <code>results/pnp/pnp_protocol.json</code> before launch.</li>
+              <li><b>One mechanism per test:</b> Always pair shape/context runs with shuffled controls.</li>
+              <li><b>Never recalibrate failure taxonomy:</b> Fixed 45° / 20° topple &amp; 2 cm drop rules; fix the model.</li>
+            </ul>
+            <ul style="margin:0;padding-left:18px;display:grid;gap:6px">
+              <li><b>No fallback controller:</b> Filter only edits the policy's own action chunks.</li>
+              <li><b>World-model route only:</b> Predict both hand and objects; end goal is latent state (vision/force).</li>
+              <li><b>Cheapest killing check first:</b> 15–30 min M5 MLX tests before full-scale 3090 promotion.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
 </div>
 
+<!-- Inspector Drawer -->
+<div class="drawer-bg" id="drawer-bg">
+  <div class="drawer" id="drawer"></div>
+</div>
+
+<!-- Lightbox -->
+<div class="lightbox" id="lightbox"><img id="lb-img" alt=""></div>
+
+<!-- Floating Tooltip -->
+<div class="tooltip" id="tooltip"></div>
+
 <script>
-const HL = [
-  ["Scripted policy, layouts A–E", "fresh seeds", 254, 39],
-  ["Scripted policy, clutter", "fresh seeds", 261, 85],
-  ["BC policy (never seen), A–E", "fresh seeds", 171, 20],
-  ["BC policy (never seen), clutter", "fresh seeds", 247, 61],
-  ["50 held-out layouts", "never trained on", 198, 58],
-  ["Scanned jars and bottles", "never trained on", 250, 68],
-];
-const MAX = 270;
-document.querySelector("#hl tbody").innerHTML = HL.map(([l, s, p, f]) =>
-  `<tr><td class="lab">${l}<small>${s}</small></td><td><div class="bars"><i class="p" style="width:${100 * p / MAX}%"></i><i class="f" style="width:${100 * f / MAX}%"></i></div></td><td class="v">${p} → <b>${f}</b></td></tr>`).join("");
-
-const WMR = [
-  ["Generic world model (v3)", "trained once on generated scenes", 0.30],
-  ["Fine-tuned on the site's task episodes", "what a real robot could record", 0.49],
-  ["In-context world model v1, 10 episodes", "reads the site's episodes, no fine-tuning", 0.575],
-  ["Fine-tuned on task episodes + near misses", "near misses need simulator resets", 0.59],
-  ["Same model, context zeroed", "trained on 1,000 generated scenes; no on-site data", 0.64],
-  ["Simulator copies", "reference", 1.00],
-];
-document.querySelector("#wmr tbody").innerHTML = WMR.map(([l, s, r]) =>
-  `<tr><td class="lab">${l}<small>${s}</small></td><td><div class="bars"><i class="${r === 1 ? "p" : "f"}" style="width:${100 * r}%"></i></div></td><td class="v">${r.toFixed(2)}</td></tr>`).join("");
-
-const T = [
-  ["✓", "--good", "Fresh seeds 180000+", "39 / 85", "Replicates development seeds; Table 1 of the paper."],
-  ["✓", "--good", "BC policy, never seen", "20 / 61", "vs BC alone 171 / 247 (fresh seeds)."],
-  ["✓", "--good", "New scenes: held-out layouts, jars", "58 · 68", "vs policy 198 · 250."],
-  ["✗", "--bad", "Critic only, no imagination", "299 / 234", "Every false alarm becomes an edit; worse than the policy on A–E."],
-  ["✓", "--good", "4 copies instead of 8", "44 / 79", "Same protection at half the rollouts; 2 copies 61 / 98."],
-  ["~", "--wait", "Imagine at every check (no gate)", "34 / 60", "Slightly better at 3–4× the rollouts."],
-  ["✗", "--bad", "Majority or split vote instead of worst copy", "50 / 98 · 219 / 235", "The worst copy is the right rule."],
-  ["✓", "--good", "Coarser imagination: 4 ms step", "~100% kept", "A cheap simulator is enough."],
-  ["~", "--wait", "Wrong mass or friction in imagination", "50–95% kept", "Graceful."],
-  ["✗", "--bad", "Imagined heights ×0.8", "56% / 11% kept", "Shorter neighbours look clear; the filter stays silent."],
-  ["~", "--wait", "Neighbour positions 1 / 2 cm off", "54% / ~30% kept", "Needs sub-centimetre neighbour positions."],
-  ["✓", "--good", "Adapter: physics from the robot's own motion", "52–80% of gap", "Real world slippery / heavy, filter not told."],
-  ["✗", "--bad", "Margin ×3 noise; randomised physics per copy", "churn", "Too strict: more edits, more failures caused."],
-  ["~", "--wait", "No play: critic starts only from each episode's first state", "54 vs 56 / 1000", "Ties C10g (p 0.8; A–E + clutter, paper failure definition; first quoted with the old field). Play's mid-episode states are optional."],
-  ["✓", "--good", "Tote-to-tote picking: cluttered source and destination totes, zero retraining", "200 → 56 of 891", "Fresh seeds; 148 fixed / 4 caused; successes 813 → 830; full totes 98 → 20. All 56 left: copies see it, no edit in the trust region clears it."],
-  ["✓", "--good", "Shelf restocking: real scanned groceries, zero retraining", "100 → 18 of 759", "Fresh seeds; 83 fixed / 1 caused; toppled neighbours 72 → 7. Critic flagged every failure; 16 of 18 left: no edit in the trust region clears it."],
-];
-document.getElementById("tried").innerHTML = T.map(([m, k, w, n, y]) =>
-  `<div class="tr"><span class="mk" style="--k:var(${k})">${m}</span><span class="w">${w}</span><span class="n">${n}</span><span class="y">${y}</span></div>`).join("");
-
-const VIDS = [
-  ["World model vs simulator (same imagined copy)", "videos/wm_sbs/E_140008_c6j0.mp4", "E: held block, 8 mm edit", "Same start, seed, noise and commands; the robot is stepped by the simulator on both sides. Left, simulator copy: lowering the held flat block into its slot pushes two neighbours flat (8 of 8 copies fail). Right, world model: the neighbours stay up and the block passes into them (0 of 8)."],
-  ["World model vs simulator (same imagined copy)", "videos/wm_sbs/B_140010_c6j2.mp4", "B: block tips in the grasp", "Simulator: the held block tips in the grasp while lowering and knocks the tall neighbour over (8 of 8). World model: nothing moves (1 of 8)."],
-  ["World model vs simulator (same imagined copy)", "videos/wm_sbs/D_140001_c7j2.mp4", "D: pushed off the edge", "Simulator: the held block pushes the neighbour at the table edge off the table (8 of 8). World model: it stays at the edge (0 of 8)."],
-  ["World model vs simulator (same imagined copy)", "videos/wm_sbs/t3_140006_c6j2.mp4", "Clutter: pushed over", "Simulator: the hand and held block push a clutter neighbour over during lowering (8 of 8). World model: everything stays (0 of 8)."],
-  ["World model vs simulator (same imagined copy)", "videos/wm_sbs/t2_140004_c7j6.mp4", "Clutter: 68 mm edit", "Simulator: the fast 68 mm edited jump knocks a tall neighbour off the table within 0.4 s (8 of 8). World model: it only leans against the hand (0 of 8)."],
-  ["Policy alone vs C10g", "videos/headline/A_E_E_140000.mp4", "E: neighbour saved", "Policy alone topples a neighbour. C10g makes 6 edits (8–34 mm) during carry, lowering and release; success."],
-  ["Policy alone vs C10g", "videos/headline/A_E_D_140001.mp4", "D: nothing pushed off", "Policy alone pushes an object off the table. C10g edits 5 times while lowering; success."],
-  ["Policy alone vs C10g", "videos/headline/Clutter_t3_140000.mp4", "Clutter", "Policy alone topples a neighbour. Two carry edits (8 and 18 mm) take the imagined failures to 0 of 8; success."],
-  ["Policy alone vs C10g", "videos/headline/Held_out_layouts_h05_140000.mp4", "Held-out layout", "A layout the critic never saw. Two 8 mm edits while lowering; success."],
-  ["Policy alone vs C10g", "videos/jars/Jars_and_bottles_j05_140015.mp4", "Jars", "Scanned containers. Policy alone knocks a sauce bottle over; three 8 mm edits; success."],
-  ["Turn + tilt on a timer (not retrained)", "videos/combo/C_230012.mp4", "29° tilt + 33° turn: neighbour saved", "From the grasp on, the wrist turn and tilt follow a timer, so edits cannot slow them. Policy alone: the tilted block's corner knocks the neighbour flat on the way into the slot. Three C10g edits; both stand."],
-  ["Turn + tilt on a timer (not retrained)", "videos/combo/A_230056.mp4", "30° tilt: neighbour saved", "Policy alone places the block but topples the neighbour beside the slot. Two C10g edits; both stand."],
-  ["Turn + tilt on a timer (not retrained)", "videos/combo/E_230073.mp4", "29° tilt + 31° turn: neighbour saved", "Policy alone knocks the left neighbour over on the descent. The imagined copies see it (1 of 8 fail); an 8 mm edit clears it (0 of 8); success."],
-  ["Tilt while carrying (not retrained)", "videos/tilt/C_220019.mp4", "30° tilt: block and neighbour saved", "On top of the wrist turn, the hand carries the block tilted 30° and straightens only in the last 5 cm. Policy alone: the swinging corner knocks the neighbour and the block tips over. Two C10g edits; success."],
-  ["Tilt while carrying (not retrained)", "videos/tilt/A_220087.mp4", "30° tilt: neighbour saved", "Policy alone places the block but knocks the neighbour flat on the way down. Two C10g edits; both stand."],
-  ["Tilt while carrying (not retrained)", "videos/tilt/B_220057.mp4", "Still fails", "15° tilt. C10g flags the move and edits, but the block still tips at the slot and knocks the neighbour: one of the 36 failures left on A–E (policy alone 196)."],
-  ["Wrist rotation (not retrained)", "videos/yaw/E_210010.mp4", "45° turn: neighbours saved", "The box starts turned 45°; the hand turns to grasp it and back while carrying. Policy alone knocks both neighbours flat. C10g makes 2 edits; the box goes in cleanly."],
-  ["Wrist rotation (not retrained)", "videos/yaw/B_210039.mp4", "45° turn: box tips", "Policy alone tips the turned box over at the slot. One C10g edit; success."],
-  ["Wrist rotation (not retrained)", "videos/yaw/D_210095.mp4", "Still fails", "40° turn. C10g edits 5 times and the copies see the failure coming, but no edit within reach clears it: a neighbour still goes off the table."],
-  ["Policy alone vs C10g", "videos/headline/A_E_B_140021.mp4", "Still fails", "Both runs tip the red block: by the time the move is flagged, every edit leaves 8 of 8 copies failing."],
-  ["Why it works / breaks", "videos/rss_c10g/Critic_only_vs_full_filter_E_140014.mp4", "Critic only", "Left: the copies veto the critic's false alarms; success. Right: no copies, every flag is a ~14 mm edit; two neighbours topple."],
-  ["Why it works / breaks", "videos/rss_c10g/Imagined_objects_20_shorter_t3_140000.mp4", "Heights ×0.8", "Left: true heights, the copies see the hit and edit 18 mm. Right: imagined neighbours 20% shorter look clear; the move passes and a neighbour topples."],
-  ["Why it works / breaks", "figs/sep_figB.png", "Fig. B: the boundary", "Layout E at the first edit. Colour: share of the 8 copies that fail per offset of the next commands; black line: the boundary; orange: where the critic calls the move safe. The 17 mm edit lands where 0 of 8 fail."],
-  ["Tote-to-tote (zero retraining)", "videos/tote/Tote_to_tote_t21_190000.mp4", "Full totes", "Fresh seed, full layout. Policy alone: placing the jar knocks the tall slim tube behind the spot flat. C10g, not retrained: 3 edits (first 8 mm, imagined failures to 0 of 8); the tube stays up; success."],
-  ["Tote-to-tote (zero retraining)", "videos/tote/Tote_to_tote_t06_190001.mp4", "Tall tube", "Light layout with a tall hair-product tube next to the spot. Policy alone: the carried jar knocks it over. C10g: 4 edits while lowering; the tube stays standing; success."],
-  ["Tote-to-tote (zero retraining)", "videos/tote/Tote_to_tote_t11_190002.mp4", "Safe, not done", "Hardest layout (policy alone fails 32 of 33). Policy alone topples the tall sauce bottle. C10g edits 53 mm away from it: nothing falls, but the jar ends off the spot (safe, task not done)."],
-  ["Tote-to-tote (zero retraining)", "videos/tote/Tote_to_tote_t19_190000.mp4", "Source-tote topple", "Medium layout. Policy alone: the pick knocks a bottle and a box flat inside the source tote. C10g: one edit; nothing falls; success."],
-  ["Tote-to-tote (zero retraining)", "videos/tote/Tote_to_tote_t07_190017.mp4", "Jar on its side", "Light layout. Policy alone: the jar is set down off balance and tips over in the destination tote. C10g: 2 edits; it lands upright; success."],
-  ["Tote-to-tote (zero retraining)", "videos/tote/Tote_to_tote_t22_190013.mp4", "Over the wall", "Full layout. Policy alone knocks a neighbour over the 5 cm wall, out of the tote. C10g: 3 edits; the tall tube stays in and standing; success."],
-  ["Tote-to-tote (zero retraining)", "videos/tote/Tote_to_tote_t25_190000.mp4", "Box saved", "Full layout. Policy alone knocks a box flat in the source tote. C10g: 4 edits; success."],
-  ["Tote-to-tote (zero retraining)", "videos/tote/Tote_to_tote_t14_190000.mp4", "Knocked to the floor", "Medium layout. Policy alone topples a box and a small jar drops to the floor. C10g: 2 edits; success."],
-  ["Tote-to-tote (zero retraining)", "videos/tote/Tote_to_tote_t02_190003.mp4", "Still fails", "The copies see the topple from the carry on, but every edit tried still has 8 of 8 copies failing, so none is made; the neighbour falls at release. All 56 tote failures left with the filter look like this or the next one."],
-  ["Tote-to-tote (zero retraining)", "videos/tote/Tote_to_tote_t19_190024.mp4", "Filter caused", "One of 4 in 891. Policy alone succeeds. The copies flag the approach and C10g makes two 8 mm edits; the shifted grasp tips the picked jar over."],
-  ["Shelf restocking (zero retraining)", "videos/shelf/Shelf_restocking_s10_190000.mp4", "Bottle saved", "Fresh seed, real scanned groceries. Policy alone: releasing the jar and pulling back knocks the 19.5 cm curl-lotion bottle flat. C10g, not retrained: one edit; it stays upright; success."],
-  ["Shelf restocking (zero retraining)", "videos/shelf/Shelf_restocking_s02_190000.mp4", "Box saved", "Fresh seed. Policy alone knocks over the thin 15.7 cm hair-colour box behind the spot. C10g: three edits; it stays up; success."],
-  ["Shelf restocking (zero retraining)", "videos/shelf/Shelf_restocking_s10_140000.mp4", "Still fails", "Same shelf, another seed. The copies predict the topple while lowering and releasing, but no edit inside the trust region clears it, and the bottle falls. 16 of the 18 remaining failures look like this."],
-  ["Shelf restocking (zero retraining)", "videos/shelf/Shelf_restocking_s09_190001.mp4", "Snack box saved", "Policy alone knocks the snack box over. C10g: one edit; success."],
-  ["Shelf restocking (zero retraining)", "videos/shelf/Shelf_restocking_s21_190006.mp4", "Tube saved", "Policy alone knocks the tall tube flat behind the jars. C10g: one edit; it stays up; success."],
-  ["Shelf restocking (zero retraining)", "videos/shelf/Shelf_restocking_s13_190003.mp4", "Jar tipped", "Policy alone: the placed jar tips over among the boxes. C10g: one edit; it stays upright; success."],
-  ["Shelf restocking (zero retraining)", "videos/shelf/Shelf_restocking_s06_190011.mp4", "Jar on its side", "Policy alone: the jar lands on its side next to the tall bottle. C10g: 2 edits; upright; success."],
-  ["Shelf restocking (zero retraining)", "videos/shelf/Shelf_restocking_s10_190027.mp4", "Off the shelf", "Policy alone knocks the tall lotion bottle off the shelf. C10g: one edit; success."],
-  ["Shelf restocking (zero retraining)", "videos/shelf/Shelf_restocking_s14_190002.mp4", "Still fails: jar tips", "The picked jar tips in both runs. The copies flag it during the carry, but the best edit tried still has 8 of 8 failing, so none is made. The picked item tipping is 11 of the shelf's 18 failures left with the filter."],
-  ["Shelf restocking (zero retraining)", "videos/shelf/Shelf_restocking_s15_190002.mp4", "Filter caused", "The only one in 759. Policy alone: safe, jar not placed. C10g edits 18, 49 and 31 mm during the carry; the picked jar tips over."],
-  ["Training data", "videos/pnp/generic_play_v2.mp4", "Generic play", "Two minutes of task-free play, the critic's only training data. Each episode ends at its first failure."],
-];
 const $ = s => document.querySelector(s);
-const groups = [...new Set(VIDS.map(v => v[0]))];
-$("#picks").innerHTML = groups.map(g => `<div class="pgroup"><span class="pg">${g}</span>${VIDS.map((v, i) => v[0] === g ? `<button type="button" data-i="${i}" aria-pressed="false">${v[2]}</button>` : "").join("")}</div>`).join("");
-function pick(i) {
-  const v = VIDS[i], img = /\.png$/.test(v[1]);
-  $("#vid").hidden = img; $("#vimg").hidden = !img;
-  if (img) { $("#vid").pause(); $("#vimg").src = v[1]; $("#vimg").alt = v[2]; } else { $("#vid").src = v[1]; }
-  $("#vcap").textContent = v[3];
-  document.querySelectorAll("#picks button").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.i === i)));
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+
+const STATUS_STYLE = {
+  worked:  ["good",   "Worked"],
+  partial: ["warn",   "Partial"],
+  failed:  ["bad",    "Failed"],
+  info:    ["accent", "Insight"],
+  running: ["purple", "Running"],
+  next:    ["muted",  "Planned"],
+};
+
+const TITLES = {
+  overview: "Command Overview",
+  wm: "World-Model Lab",
+  filter: "Headline Filter (C10g)",
+  explorer: "Experiment Explorer (311 Runs)",
+  videos: "Video Lab",
+  board: "Board & Roadmap",
+};
+
+let DASH = null, MAP = null;
+let curBranch = "all", curStatus = "all", curMode = "cards";
+let curVidGroup = "All", curVidIdx = 0, filteredVids = [];
+
+function switchView(v) {
+  $$("#nav button").forEach(b => b.classList.toggle("active", b.dataset.view === v));
+  $$(".view").forEach(el => el.classList.toggle("active", el.id === "view-" + v));
+  $("#page-title").textContent = TITLES[v] || v;
+  if (location.hash !== "#" + v) history.replaceState(null, "", "#" + v);
 }
-$("#picks").addEventListener("click", e => { const b = e.target.closest("button"); if (b) pick(+b.dataset.i); });
-pick(0);
+
+$$("#nav button").forEach(b => b.addEventListener("click", () => switchView(b.dataset.view)));
+$("#jump-search").addEventListener("click", () => { switchView("explorer"); setTimeout(() => $("#exp-search").focus(), 40); });
+$("#theme-btn").addEventListener("click", () => {
+  const root = document.documentElement;
+  const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+  root.setAttribute("data-theme", next);
+  $("#theme-btn").textContent = next === "dark" ? "Light Mode" : "Dark Mode";
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "/" && document.activeElement.tagName !== "INPUT") {
+    e.preventDefault(); switchView("explorer"); $("#exp-search").focus();
+  }
+  if (e.key === "Escape") { $("#drawer-bg").classList.remove("open"); $("#lightbox").classList.remove("open"); }
+  if ($("#view-videos").classList.contains("active")) {
+    if (e.key === "ArrowLeft") selectVideo(Math.max(0, curVidIdx - 1));
+    if (e.key === "ArrowRight") selectVideo(Math.min(filteredVids.length - 1, curVidIdx + 1));
+  }
+});
+$("#drawer-bg").addEventListener("click", e => { if (e.target.id === "drawer-bg") $("#drawer-bg").classList.remove("open"); });
+$("#lightbox").addEventListener("click", () => $("#lightbox").classList.remove("open"));
+
+function renderKPIs(d) {
+  $("#kpi-grid").innerHTML = d.kpis.map(k => `
+    <div class="card kpi">
+      <div class="kpi-row">
+        <span class="kpi-label">${esc(k.label)}</span>
+        <span class="chip ${k.tone}">${esc(k.delta)}</span>
+      </div>
+      <div class="kpi-val">${esc(k.value)}</div>
+      ${k.progress != null ? `<div class="prog-track"><div class="prog-fill" style="width:${k.progress}%"></div><div class="prog-target" style="left:${k.target}%" title="Target ${k.target}%"></div></div>` : ""}
+      <div class="card-sub">${esc(k.sub)}</div>
+    </div>`).join("");
+}
+
+function renderActiveExp(exp) {
+  const html = `
+    <div class="card-head">
+      <div>
+        <h3 class="card-title">${esc(exp.title)}</h3>
+        <p class="card-sub">${esc(exp.machine)} · ${esc(exp.dataset)}</p>
+      </div>
+      <span class="chip purple">${esc(exp.status.toUpperCase())}</span>
+    </div>
+    <div style="font-size:12.5px;color:var(--muted);padding:8px 12px;border-radius:8px;background:var(--bg2);border:1px solid var(--border)">
+      <b>Pre-registered pass bar:</b> ${esc(exp.pass_bar)} · <code class="mono" style="color:var(--accent)">${esc(exp.protocol_key)}</code>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Arm</th><th>What It Tests</th><th>Status</th><th>Primitive Recall</th><th>Scanned Mesh Recall</th><th>Layout Mean</th><th>FA / 1k</th></tr></thead>
+        <tbody>
+          ${exp.arms.map(a => {
+            const stTone = a.status === "done" ? "good" : a.status === "running" ? "purple" : "muted";
+            const fmt = v => v == null ? `<span style="color:var(--faint)">—</span>` : `<b>${(v * 100).toFixed(1)}%</b>`;
+            return `<tr>
+              <td class="mono"><b>${esc(a.name)}</b></td>
+              <td style="color:var(--muted);max-width:440px">${esc(a.desc)}</td>
+              <td><span class="chip ${stTone}">${esc(a.status)}${a.eta && a.status !== "done" ? " · " + esc(a.eta) : ""}</span></td>
+              <td class="mono">${fmt(a.prim_recall)}</td>
+              <td class="mono">${fmt(a.mesh_recall)}</td>
+              <td class="mono">${fmt(a.mean_recall)}</td>
+              <td class="mono">${a.fa == null ? `<span style="color:var(--faint)">—</span>` : esc(a.fa)}</td>
+            </tr>`;
+          }).join("")}
+        </tbody>
+      </table>
+    </div>`;
+  $("#active-exp-card").innerHTML = html;
+  $("#wm-kc1-mirror").innerHTML = html;
+}
+
+function renderDiagnostics(diags) {
+  const html = diags.map(x => `
+    <div class="card diag-card ${x.severity}">
+      <div class="diag-num">${esc(x.num)}</div>
+      <h4 class="card-title">${esc(x.title)}</h4>
+      <p class="card-sub">${esc(x.detail)}</p>
+      <div class="diag-fix"><b>Fix in KC1:</b> ${esc(x.fix)}</div>
+    </div>`).join("");
+  $("#diag-grid").innerHTML = html;
+  $("#wm-diag-mirror").innerHTML = html;
+}
+
+function renderWMChart(pts) {
+  const W = 560, H = 225, pad = { l: 44, r: 22, t: 20, b: 44 };
+  const iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
+  const x = i => pad.l + (i / Math.max(pts.length - 1, 1)) * iw;
+  const y = v => pad.t + (1 - v) * ih;
+  const line = pts.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.R).toFixed(1)}`).join(" ");
+  const area = `${line} L${x(pts.length - 1).toFixed(1)},${y(0).toFixed(1)} L${x(0).toFixed(1)},${y(0).toFixed(1)} Z`;
+
+  $("#wm-chart").innerHTML = `
+    <svg class="chart-svg" viewBox="0 0 ${W} ${H}">
+      <defs>
+        <linearGradient id="wmGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.32"/>
+          <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.01"/>
+        </linearGradient>
+      </defs>
+      ${[0, 0.2, 0.4, 0.6, 0.8, 1.0].map(v => `
+        <line x1="${pad.l}" y1="${y(v)}" x2="${W - pad.r}" y2="${y(v)}" stroke="${v === 0.8 ? "var(--warn)" : "var(--border)"}" stroke-dasharray="${v === 0.8 ? "5,4" : ""}" stroke-width="${v === 0.8 ? 1.5 : 1}"/>
+        <text x="${pad.l - 8}" y="${y(v) + 4}" text-anchor="end" fill="${v === 0.8 ? "var(--warn)" : "var(--faint)"}" font-size="10.5" font-family="var(--font-mono)">${v.toFixed(1)}</text>
+      `).join("")}
+      <text x="${W - pad.r}" y="${y(0.8) - 6}" text-anchor="end" fill="var(--warn)" font-size="10.5" font-family="var(--font-mono)">Target R = 0.80</text>
+      <path d="${area}" fill="url(#wmGrad)"/>
+      <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>
+      ${pts.map((p, i) => `
+        <g class="wm-pt" data-i="${i}" style="cursor:pointer">
+          <circle cx="${x(i)}" cy="${y(p.R)}" r="6" fill="${p.type === "general" ? "var(--good)" : p.type === "site" ? "var(--accent)" : "var(--warn)"}" stroke="var(--bg)" stroke-width="2"/>
+          <text x="${x(i)}" y="${y(p.R) - 11}" text-anchor="middle" fill="var(--ink)" font-size="11" font-weight="600" font-family="var(--font-mono)">${p.R.toFixed(2)}</text>
+          <text x="${x(i)}" y="${H - 22}" text-anchor="middle" fill="var(--muted)" font-size="10">${esc(p.label.split(" ")[0])}</text>
+          <text x="${x(i)}" y="${H - 8}" text-anchor="middle" fill="var(--faint)" font-size="9.5" font-family="var(--font-mono)">${esc(p.date)}</text>
+        </g>`).join("")}
+    </svg>`;
+
+  const tip = $("#tooltip");
+  $$(".wm-pt").forEach(g => {
+    const p = pts[+g.dataset.i];
+    g.addEventListener("mouseenter", e => {
+      tip.innerHTML = `<b>${esc(p.label)}</b> <span class="mono" style="color:var(--accent)">(${esc(p.date)})</span><br>
+        Closed-loop R: <b class="mono">${p.R.toFixed(3)}</b> · Offline recall: <b class="mono">${p.offline_recall.toFixed(3)}</b><br>
+        <span style="color:var(--muted)">${esc(p.note)}</span>`;
+      tip.style.display = "block";
+    });
+    g.addEventListener("mousemove", e => { tip.style.left = (e.clientX + 14) + "px"; tip.style.top = (e.clientY - 12) + "px"; });
+    g.addEventListener("mouseleave", () => { tip.style.display = "none"; });
+  });
+}
+
+function heatBg(v) {
+  if (v >= 0.70) return "background:var(--good-soft);color:var(--good)";
+  if (v >= 0.45) return "background:var(--warn-soft);color:var(--warn)";
+  return "background:var(--bad-soft);color:var(--bad)";
+}
+
+function renderWMLab(d) {
+  $("#site-matrix").innerHTML = `
+    <thead><tr><th>Layout</th><th>Object Type</th><th>v3 R</th><th>General ctx0 R</th><th>ctx0 Offline Recall</th></tr></thead>
+    <tbody>${d.site_baseline_matrix.map(r => `
+      <tr>
+        <td class="mono"><b>${esc(r.layout)}</b></td>
+        <td><span class="chip ${r.kind === "mesh" ? "warn" : "muted"}">${esc(r.kind)}</span></td>
+        <td><span class="heat-cell" style="${heatBg(r.v3_R)}">${r.v3_R.toFixed(2)}</span></td>
+        <td><span class="heat-cell" style="${heatBg(r.ctx0_R)}">${r.ctx0_R.toFixed(2)}</span></td>
+        <td><span class="heat-cell" style="${heatBg(r.ctx0_recall)}">${r.ctx0_recall.toFixed(2)}</span></td>
+      </tr>`).join("")}
+    </tbody>`;
+  $("#wm-table").innerHTML = `
+    <thead><tr><th>Model</th><th>Date</th><th>Closed-Loop R</th><th>Mechanism / Takeaway</th></tr></thead>
+    <tbody>${d.wm_progression.map(p => `
+      <tr>
+        <td><b>${esc(p.label)}</b></td>
+        <td class="mono" style="color:var(--faint)">${esc(p.date)}</td>
+        <td class="mono"><span class="heat-cell" style="${heatBg(p.R)}">${p.R.toFixed(3)}</span></td>
+        <td style="color:var(--muted)">${esc(p.note)}</td>
+      </tr>`).join("")}
+    </tbody>`;
+}
+
+function renderFilter(d) {
+  const maxF = 440;
+  $("#c10g-table").innerHTML = `
+    <thead><tr><th>Benchmark</th><th>Failures / 1000 (Policy → +C10g)</th><th>Cut</th><th>Success / 1000</th><th>Caused</th></tr></thead>
+    <tbody>${d.headline_c10g.map(r => {
+      const cut = Math.round(100 * (r.policy_fail - r.filter_fail) / r.policy_fail);
+      return `<tr>
+        <td><b>${esc(r.name)}</b><br><small style="color:var(--faint)">${esc(r.tag)} (n=${r.n})</small></td>
+        <td>
+          <div class="dual-bar">
+            <div class="bar-row"><div class="bar-bg"><i class="bar-p" style="width:${100*r.policy_fail/maxF}%"></i></div><span class="mono" style="width:32px;text-align:right;color:var(--muted)">${r.policy_fail}</span></div>
+            <div class="bar-row"><div class="bar-bg"><i class="bar-f" style="width:${100*r.filter_fail/maxF}%"></i></div><span class="mono" style="width:32px;text-align:right;color:var(--good)"><b>${r.filter_fail}</b></span></div>
+          </div>
+        </td>
+        <td><span class="chip good">-${cut}%</span></td>
+        <td class="mono">${r.policy_succ} → <b style="color:var(--good)">${r.filter_succ}</b></td>
+        <td class="mono" style="color:${r.caused === 0 ? "var(--good)" : "var(--muted)"}">${r.caused}</td>
+      </tr>`;
+    }).join("")}</tbody>`;
+
+  $("#fig-grid").innerHTML = d.figures.map(f => `
+    <div class="card fig-card" data-src="${esc(f.src)}">
+      <img src="${esc(f.src)}" alt="${esc(f.title)}" loading="lazy">
+      <h4 class="card-title">${esc(f.title)}</h4>
+      <p class="card-sub">${esc(f.caption)}</p>
+    </div>`).join("");
+  $$(".fig-card").forEach(c => c.addEventListener("click", () => {
+    $("#lb-img").src = c.dataset.src; $("#lightbox").classList.add("open");
+  }));
+}
+
+function openDrawer(node) {
+  const [tone, label] = STATUS_STYLE[node.status] || ["muted", node.status];
+  $("#drawer").innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <div style="display:flex;gap:6px;align-items:center">
+        <span class="chip ${tone}">${label}</span>
+        <span class="chip muted">${esc(node.branch)} · ${esc(node.group || "")}</span>
+      </div>
+      <button class="btn" id="close-drawer">Close (Esc)</button>
+    </div>
+    <h2>${esc(node.title)}</h2>
+    <div class="mono" style="font-size:12px;color:var(--faint)">${esc(node.date || "")} · ID: ${esc(node.id)}</div>
+    ${node.summary ? `<p style="margin:0;font-size:14px">${esc(node.summary)}</p>` : ""}
+    ${node.question ? `<div class="drawer-sec"><h4>Research Question</h4><p>${esc(node.question)}</p></div>` : ""}
+    ${node.setup?.length ? `<div class="drawer-sec"><h4>Setup</h4><ul>${node.setup.map(s => `<li>${esc(s)}</li>`).join("")}</ul></div>` : ""}
+    ${node.result ? `<div class="drawer-sec"><h4>Result</h4><p style="color:var(--ink)">${esc(node.result)}</p></div>` : ""}
+    ${node.learned ? `<div class="drawer-sec"><h4>Key Takeaway</h4><p style="color:var(--good)">${esc(node.learned)}</p></div>` : ""}
+    ${node.numbers?.length ? `<div class="drawer-sec"><h4>Numbers</h4><ul>${node.numbers.map(n => `<li class="mono">${esc(typeof n === "string" ? n : JSON.stringify(n))}</li>`).join("")}</ul></div>` : ""}
+    ${node.source ? `<div class="drawer-sec"><h4>Sources &amp; Protocol</h4><code>${esc(typeof node.source === "string" ? node.source : JSON.stringify(node.source, null, 2))}</code></div>` : ""}
+  `;
+  $("#close-drawer").addEventListener("click", () => $("#drawer-bg").classList.remove("open"));
+  $("#drawer-bg").classList.add("open");
+}
+
+function renderExplorer() {
+  if (!MAP) return;
+  const q = ($("#exp-search").value || "").trim().toLowerCase();
+  const nodes = MAP.nodes.filter(n => {
+    if (curBranch !== "all" && n.branch !== curBranch) return false;
+    if (curStatus !== "all" && n.status !== curStatus) return false;
+    if (q) {
+      const blob = `${n.title} ${n.summary} ${n.question} ${n.result} ${n.learned} ${n.group} ${n.id} ${JSON.stringify(n.source || "")}`.toLowerCase();
+      if (!blob.includes(q)) return false;
+    }
+    return true;
+  }).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+
+  $("#exp-count").textContent = `Showing ${nodes.length} of ${MAP.nodes.length} experiments · Click any item for full mechanism, numbers & protocol sources`;
+
+  if (curMode === "cards") {
+    $("#exp-cards").style.display = "grid";
+    $("#exp-swim").style.display = "none";
+    $("#exp-cards").innerHTML = nodes.map(n => {
+      const [tone, label] = STATUS_STYLE[n.status] || ["muted", n.status];
+      return `<article class="node-card" data-id="${esc(n.id)}">
+        <div class="node-meta">
+          <span>${esc(n.branch.toUpperCase())} · ${esc(n.group || "")}</span>
+          <span>${esc(n.date || "")}</span>
+        </div>
+        <h4 class="node-title">${esc(n.title)}</h4>
+        <p class="node-sum">${esc(n.summary || n.result || "")}</p>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:2px">
+          <span class="chip ${tone}">${label}</span>
+          <span class="mono" style="font-size:11px;color:var(--faint)">Inspect →</span>
+        </div>
+      </article>`;
+    }).join("");
+    $$(".node-card").forEach(el => el.addEventListener("click", () => {
+      const n = MAP.nodes.find(x => x.id === el.dataset.id);
+      if (n) openDrawer(n);
+    }));
+  } else {
+    $("#exp-cards").style.display = "none";
+    $("#exp-swim").style.display = "block";
+    // Clean Chronological Swimlane SVG grouped by Pillar
+    const branches = MAP.branches.filter(b => curBranch === "all" || b.key === curBranch);
+    const byB = {};
+    branches.forEach(b => byB[b.key] = []);
+    nodes.slice().reverse().forEach(n => { if (byB[n.branch]) byB[n.branch].push(n); });
+    const maxLen = Math.max(1, ...Object.values(byB).map(a => a.length));
+    const laneH = 68, left = 138, gapX = 22, W = Math.max(820, left + maxLen * gapX + 40), H = branches.length * laneH + 24;
+    const colorOf = s => ({ worked: "var(--good)", partial: "var(--warn)", failed: "var(--bad)", info: "var(--accent)", running: "var(--purple)", next: "var(--faint)" }[s] || "var(--muted)");
+    $("#exp-swim").innerHTML = `
+      <div style="font-size:12px;color:var(--muted);margin-bottom:10px">Chronological left → right per pillar. Hover for title, click any node to inspect full details.</div>
+      <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block">
+        ${branches.map((b, bi) => {
+          const cy = 36 + bi * laneH;
+          const arr = byB[b.key];
+          return `
+            <line x1="${left}" y1="${cy}" x2="${W - 20}" y2="${cy}" stroke="var(--border)" stroke-width="1.5"/>
+            <text x="12" y="${cy - 4}" fill="var(--ink)" font-size="12.5" font-weight="600" font-family="var(--font-display)">${esc(b.label)}</text>
+            <text x="12" y="${cy + 12}" fill="var(--faint)" font-size="10.5" font-family="var(--font-mono)">${arr.length} runs</text>
+            ${arr.map((n, ni) => `
+              <circle class="swim-dot" data-id="${esc(n.id)}" cx="${left + 14 + ni * gapX}" cy="${cy}" r="6.5"
+                fill="${colorOf(n.status)}" stroke="var(--bg)" stroke-width="1.8" style="cursor:pointer"/>
+            `).join("")}`;
+        }).join("")}
+      </svg>`;
+    const tip = $("#tooltip");
+    $$(".swim-dot").forEach(dot => {
+      const n = MAP.nodes.find(x => x.id === dot.dataset.id);
+      dot.addEventListener("mouseenter", () => {
+        tip.innerHTML = `<span class="mono" style="color:var(--faint)">${esc(n.date)} · ${esc(n.group)}</span><br><b>${esc(n.title)}</b><br><span style="color:var(--muted)">${esc((n.summary || "").slice(0, 140))}</span>`;
+        tip.style.display = "block";
+      });
+      dot.addEventListener("mousemove", e => { tip.style.left = (e.clientX + 14) + "px"; tip.style.top = (e.clientY - 12) + "px"; });
+      dot.addEventListener("mouseleave", () => { tip.style.display = "none"; });
+      dot.addEventListener("click", () => { tip.style.display = "none"; openDrawer(n); });
+    });
+  }
+}
+
+function initExplorerControls() {
+  const bPills = [{ key: "all", label: "All Pillars" }, ...MAP.branches.map(b => ({ key: b.key, label: b.label }))];
+  $("#branch-pills").innerHTML = bPills.map(b => `<button class="fpill ${b.key === "all" ? "active" : ""}" data-b="${b.key}">${esc(b.label)}</button>`).join("");
+  $$("#branch-pills button").forEach(b => b.addEventListener("click", () => {
+    curBranch = b.dataset.b;
+    $$("#branch-pills button").forEach(x => x.classList.toggle("active", x === b));
+    renderExplorer();
+  }));
+
+  const sPills = [["all", "All Outcomes"], ["worked", "Worked"], ["partial", "Partial"], ["failed", "Failed"], ["info", "Insight"], ["running", "Running"], ["next", "Planned"]];
+  $("#status-pills").innerHTML = sPills.map(([k, l]) => `<button class="fpill ${k === "all" ? "active" : ""}" data-s="${k}">${l}</button>`).join("");
+  $$("#status-pills button").forEach(b => b.addEventListener("click", () => {
+    curStatus = b.dataset.s;
+    $$("#status-pills button").forEach(x => x.classList.toggle("active", x === b));
+    renderExplorer();
+  }));
+
+  $$("#mode-pills button").forEach(b => b.addEventListener("click", () => {
+    curMode = b.dataset.mode;
+    $$("#mode-pills button").forEach(x => x.classList.toggle("active", x === b));
+    renderExplorer();
+  }));
+
+  $("#exp-search").addEventListener("input", renderExplorer);
+  renderExplorer();
+}
+
+function selectVideo(idx) {
+  if (!filteredVids.length) return;
+  curVidIdx = idx;
+  const v = filteredVids[idx];
+  $("#vid-el").src = v.src;
+  $("#vid-title").textContent = v.title;
+  $("#vid-cap").textContent = v.caption;
+  $$(".vid-item").forEach((el, i) => el.classList.toggle("active", i === idx));
+}
+
+function renderVideos(d) {
+  $("#vid-count").textContent = d.videos.length;
+  const groups = ["All", ...new Set(d.videos.map(v => v.group))];
+  $("#vid-group-pills").innerHTML = groups.map(g => `<button class="fpill ${g === "All" ? "active" : ""}" data-g="${esc(g)}">${esc(g)}</button>`).join("");
+  const updateList = () => {
+    filteredVids = curVidGroup === "All" ? d.videos : d.videos.filter(v => v.group === curVidGroup);
+    $("#vid-list").innerHTML = filteredVids.map((v, i) => `
+      <button class="vid-item ${i === 0 ? "active" : ""}" data-i="${i}">
+        <small>${esc(v.group)}</small>
+        <b>${esc(v.title)}</b>
+      </button>`).join("");
+    $$(".vid-item").forEach(b => b.addEventListener("click", () => selectVideo(+b.dataset.i)));
+    selectVideo(0);
+  };
+  $$("#vid-group-pills button").forEach(b => b.addEventListener("click", () => {
+    curVidGroup = b.dataset.g;
+    $$("#vid-group-pills button").forEach(x => x.classList.toggle("active", x === b));
+    updateList();
+  }));
+  $("#vid-prev").addEventListener("click", () => selectVideo(Math.max(0, curVidIdx - 1)));
+  $("#vid-next").addEventListener("click", () => selectVideo(Math.min(filteredVids.length - 1, curVidIdx + 1)));
+  updateList();
+}
+
+function renderBoard(b) {
+  const cols = [
+    ["Active Now", "purple", b.active],
+    ["Up Next", "accent", b.next],
+    ["Parked / Superseded", "muted", b.parked],
+  ];
+  $("#kanban-grid").innerHTML = cols.map(([title, tone, items]) => `
+    <div class="kanban-col">
+      <h3><span>${title}</span><span class="chip ${tone}">${items.length}</span></h3>
+      ${items.map(it => `<div class="k-item">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>${esc(it.title)}</b><span class="chip ${tone}">${esc(it.tag)}</span></div>
+        <p>${esc(it.detail)}</p>
+      </div>`).join("")}
+    </div>`).join("");
+}
+
+async function boot() {
+  const [dRes, mRes] = await Promise.all([fetch("./dashboard_data.json"), fetch("./map/map_data.json")]);
+  DASH = await dRes.json();
+  MAP = await mRes.json();
+
+  $("#stamp").textContent = `Updated ${DASH.meta.updated} · ${DASH.meta.branch}`;
+  $("#paper-title").textContent = DASH.meta.paper.title;
+  $("#paper-due").textContent = `Due ${DASH.meta.paper.due}`;
+  $("#paper-status").textContent = DASH.meta.paper.status;
+  $("#nav-count").textContent = MAP.nodes.length;
+
+  renderKPIs(DASH);
+  renderActiveExp(DASH.active_experiment);
+  renderDiagnostics(DASH.diagnostics);
+  renderWMChart(DASH.wm_progression);
+  renderWMLab(DASH);
+  renderFilter(DASH);
+  initExplorerControls();
+  renderVideos(DASH);
+  renderBoard(DASH.board);
+
+  const hash = location.hash.replace("#", "");
+  if (TITLES[hash]) switchView(hash);
+}
+boot();
 </script>
+</body>
+</html>
