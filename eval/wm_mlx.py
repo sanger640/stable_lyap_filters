@@ -113,6 +113,32 @@ def quat_mul(a, b):
     ], axis=-1)
 
 
+def quat_conj(q):
+    return mx.concatenate([q[..., :1], -q[..., 1:4]], axis=-1)
+
+
+def quat_to_aa(dq):
+    """Exact smooth inverse of aa_to_quat: unit quat (..., 4) -> axis-angle (..., 3) in [-pi, pi]."""
+    dq = dq / mx.maximum(mx.sqrt(mx.sum(dq * dq, axis=-1, keepdims=True)), 1e-8)
+    dq = mx.where(dq[..., :1] < 0.0, -dq, dq)
+    v = dq[..., 1:4]
+    vn = mx.sqrt(mx.sum(v * v, axis=-1, keepdims=True) + 1e-12)
+    ang = 2.0 * mx.arctan2(vn, mx.maximum(dq[..., :1], 1e-8))
+    return v * (ang / vn)
+
+
+def target_delta_norm(x_cur, x_next):
+    """Exact ground-truth object state delta in ExtKptWM(use_aa=True) output units -> (B, NO, 12)."""
+    B = x_cur.shape[0]
+    oc = x_cur[:, :NO * 13].reshape(B, NO, 13)
+    on = x_next[:, :NO * 13].reshape(B, NO, 13)
+    dx_n = (on[..., :3] - oc[..., :3]) / 0.01
+    aa_n = quat_to_aa(quat_mul(on[..., 3:7], quat_conj(oc[..., 3:7]))) / 0.1
+    lv_n = on[..., 7:10] / 0.1
+    av_n = on[..., 10:13] / 2.0
+    return mx.concatenate([dx_n, aa_n, lv_n, av_n], axis=-1)
+
+
 def _mm3(A, B):
     """Exact FP32 3x3 batched matrix multiply (avoids M5 TensorOps FP16 rounding on tiny 3x3 @)."""
     return mx.sum(A[..., :, :, None] * B[..., None, :, :], axis=-2)
@@ -493,6 +519,147 @@ class ExtKptWM(nn.Module):
         return mx.concatenate([o2.reshape(B, NO * 13), cmd2[:, -1, :3], cmd2[:, -1, 3:4], hp2, hq2, hv2, fg2], axis=1)
 
 
+class ResidualFlowHead(nn.Module):
+    """Cross-object conditional Rectified Flow head (x1-parameterized) over 12-dim object state residuals.
+    Predicts clean residual endpoint r1_hat = f(r_tau, tau | h_obj, out_det, obj_bias).
+    Zero-initialized output ensures exact equivalence to deterministic ExtKptWM at step 0 and exact 0 on deterministic states."""
+
+    def __init__(self, d=128):
+        super().__init__()
+        self.d = d
+        self.t1 = nn.Linear(32, d)
+        self.t2 = nn.Linear(d, 3 * d)  # (t_add, film_scale, film_shift)
+        self.inp = nn.Linear(12 + d + 12, d)
+        self.blk = SDPAEdgeBlock(d, 4)
+        self.norm = nn.LayerNorm(d)
+        self.o1 = nn.Linear(d, d)
+        self.o2 = nn.Linear(d, 12)
+        # Zero-init final projection so r1_hat = 0 at init
+        self.o2.weight = mx.zeros_like(self.o2.weight)
+        self.o2.bias = mx.zeros_like(self.o2.bias)
+        self.freqs = mx.exp(mx.arange(16, dtype=mx.float32) * (-np.log(1000.0) / 15.0)) * (2.0 * np.pi)
+
+    def _tau_emb(self, tau):
+        # tau: (B, 1, 1) -> (B, 1, 32)
+        ang = tau * self.freqs[None, None, :]
+        te = mx.concatenate([mx.sin(ang), mx.cos(ang)], axis=-1)
+        return self.t2(nn.gelu(self.t1(te)))  # (B, 1, 3*d)
+
+    def __call__(self, r_tau, tau, h_obj, out_det, obj_bias, ex):
+        t3 = self._tau_emb(tau)
+        t_add, f_scale, f_shift = t3[..., :self.d], t3[..., self.d:2 * self.d], t3[..., 2 * self.d:]
+        h = self.inp(mx.concatenate([r_tau, h_obj, out_det], axis=-1)) + t_add
+        h = self.blk(h, obj_bias)
+        h = self.norm(h) * (1.0 + f_scale) + f_shift
+        return self.o2(nn.gelu(self.o1(h))) * ex
+
+    def sample_residual(self, h_obj, out_det, obj_bias, ex, n_steps=4, r_init=None, temp=1.0):
+        B = h_obj.shape[0]
+        r = (mx.random.normal(out_det.shape) * temp if r_init is None else r_init) * ex
+        dt = 1.0 / n_steps
+        for s in range(n_steps):
+            tau_val = s * dt
+            tau = mx.full((B, 1, 1), tau_val, dtype=mx.float32)
+            r1_hat = self(r, tau, h_obj, out_det, obj_bias, ex)
+            alpha = dt / max(1.0 - tau_val, 1e-6)
+            r = (1.0 - alpha) * r + alpha * r1_hat
+        return mx.clip(r, -12.0, 12.0) * ex
+
+
+class ExtKptFlowWM(ExtKptWM):
+    """ExtKptWM(use_aa=True) + cross-object residual conditional flow-matching head (KC7)."""
+
+    def __init__(self, d=128, layers=4):
+        super().__init__(d=d, layers=layers, use_aa=True)
+        self.flow_head = ResidualFlowHead(d=d)
+
+    def _backbone(self, x, st, cmd2, kpts, shape_code=None):
+        B = x.shape[0]
+        o = x[:, :NO * 13].reshape(B, NO, 13)
+        tg, grip = x[:, NO * 13:NO * 13 + 3], x[:, NO * 13 + 3:NO * 13 + 4]
+        hp, hq, hv, fg = x[:, D1:D1 + 3], x[:, D1 + 3:D1 + 7], x[:, D1 + 7:D1 + 10], x[:, D1 + 10:D1 + 11]
+        C = self.C
+
+        if shape_code is None:
+            shape_code = self.encode_shape(kpts, st)
+        obj_c, edge_ij = swept_contact_features(x, st, kpts, cmd2)
+
+        phys = mx.concatenate([st[..., 6:9] / 0.02, st[..., 9:10] / 0.05, st[..., 11:13]], axis=-1)
+        rel = ((cmd2[:, None, :, :3] - o[:, :, None, :3]) / 0.04).reshape(B, NO, 6)
+        tok = mx.concatenate([
+            (o[..., :3] - hp[:, None]) / 0.05,
+            (o[..., :3] - tg[:, None]) / 0.05,
+            (o[..., :3] - C) / 0.2,
+            rot6_from_quat(o[..., 3:7]),
+            o[..., 7:10] / 0.1,
+            o[..., 10:13] / 2.0,
+            phys,
+            rel,
+            obj_c,
+            shape_code,
+        ], axis=-1)
+        rob = mx.concatenate([
+            (tg - C) / 0.2, (hp - C) / 0.2, rot6_from_quat(hq), hv / 0.1, fg / 0.04, grip,
+            ((cmd2[..., :3] - tg[:, None]) / 0.04).reshape(B, 6),
+            ((cmd2[..., :3] - hp[:, None]) / 0.04).reshape(B, 6),
+            cmd2[..., 3],
+        ], axis=-1)
+        ho = self.eo2(nn.gelu(self.eo1(tok)))
+        hr = self.er2(nn.gelu(self.er1(rob)))
+        h = mx.concatenate([hr[:, None, :], ho], axis=1)
+
+        eb = self.eb2(nn.gelu(self.eb1(edge_ij))).transpose(0, 3, 1, 2)  # (B, 4, NO, NO)
+        zeros_row = mx.zeros((B, 4, 1, NO), dtype=eb.dtype)
+        zeros_col = mx.zeros((B, 4, NO + 1, 1), dtype=eb.dtype)
+        bias = mx.concatenate([zeros_col, mx.concatenate([zeros_row, eb], axis=2)], axis=3)
+        pad = mx.concatenate([mx.zeros((B, 1), dtype=mx.bool_), st[..., 12] < 0.5], axis=1)
+        bias = mx.where(pad[:, None, None, :], -1e9, bias)
+        obj_pad = st[..., 12] < 0.5
+        obj_bias = mx.where(obj_pad[:, None, None, :], -1e9, eb)
+
+        for blk in self.blocks:
+            h = blk(h, bias)
+        h_obj = h[:, 1:]
+        out_det = self.ho2(nn.gelu(self.ho1(h_obj)))
+        oh = self.hh2(nn.gelu(self.hh1(h[:, 0])))
+        return out_det, oh, h_obj, obj_bias
+
+    def _apply_step(self, x, st, cmd2, out, oh):
+        B = x.shape[0]
+        o = x[:, :NO * 13].reshape(B, NO, 13)
+        hp, hq, fg = x[:, D1:D1 + 3], x[:, D1 + 3:D1 + 7], x[:, D1 + 10:D1 + 11]
+        pos = o[..., :3] + out[..., 0:3] * 0.01
+        q = quat_mul(aa_to_quat(out[..., 3:6] * 0.1), o[..., 3:7])
+        q = q / mx.maximum(mx.sqrt(mx.sum(q * q, axis=-1, keepdims=True)), 1e-8)
+        q = mx.where(q[..., :1] < 0.0, -q, q)
+        lv, av = out[..., 6:9] * 0.1, out[..., 9:12] * 2.0
+        ex = st[..., 12:13]
+        o2 = mx.concatenate([pos, q, lv, av], axis=-1) * ex + o * (1.0 - ex)
+
+        hp2 = hp + oh[:, 0:3] * 0.01
+        hq2 = quat_mul(aa_to_quat(oh[:, 3:6] * 0.1), hq)
+        hq2 = hq2 / mx.maximum(mx.sqrt(mx.sum(hq2 * hq2, axis=-1, keepdims=True)), 1e-8)
+        hq2 = mx.where(hq2[:, :1] < 0.0, -hq2, hq2)
+        hv2 = oh[:, 6:9] * 0.1
+        fg2 = mx.clip(fg + oh[:, 9:10] * 0.01, 0.0, 0.085)
+        return mx.concatenate([o2.reshape(B, NO * 13), cmd2[:, -1, :3], cmd2[:, -1, 3:4], hp2, hq2, hv2, fg2], axis=1)
+
+    def step(self, x, st, cmd2, kpts, shape_code=None, sample_flow=False, n_flow_steps=4, r_init=None, temp=1.0):
+        out_det, oh, h_obj, obj_bias = self._backbone(x, st, cmd2, kpts, shape_code)
+        if sample_flow:
+            ex = st[..., 12:13]
+            r = self.flow_head.sample_residual(h_obj, out_det, obj_bias, ex, n_steps=n_flow_steps, r_init=r_init, temp=temp)
+            out = out_det + r
+        else:
+            out = out_det
+        return self._apply_step(x, st, cmd2, out, oh)
+
+    def step_with_aux(self, x, st, cmd2, kpts, shape_code=None):
+        out_det, oh, h_obj, obj_bias = self._backbone(x, st, cmd2, kpts, shape_code)
+        x_next = self._apply_step(x, st, cmd2, out_det, oh)
+        return x_next, out_det, h_obj, obj_bias
+
+
 # ------------------------------------------------------------------------------------------------ Losses
 def state_err_per_obj(a, b):
     """Exact match to wm_v2.state_err per object -> (B, NO)."""
@@ -698,16 +865,24 @@ def build_model(arm):
         return ExtKptWM(d=128, layers=4, use_aa=False)
     if arm in ("extkpt_v2", "extkpt_v2_shuf", "extkpt_clean", "extkpt_clean_shuf", "extkpt_kin", "extkpt_kin_shuf"):
         return ExtKptWM(d=128, layers=4, use_aa=True)
+    if arm in ("extkpt_flow", "extkpt_flow_shuf", "extkpt_flow_corr", "extkpt_flow_corr_shuf"):
+        return ExtKptFlowWM(d=128, layers=4)
     raise ValueError(f"unknown arm: {arm}")
+
+
+FM_WEIGHTS = mx.array([2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5], dtype=mx.float32)
+FM_LAMBDA = 0.25
 
 
 def train(arm, out_path, steps, every=0, sc_dir=SC_DEFAULT):
     mx.random.seed(0)
     rng = np.random.default_rng(0)
     is_base = arm in ("base", "base_v2")
+    is_flow = arm in ("extkpt_flow", "extkpt_flow_shuf", "extkpt_flow_corr", "extkpt_flow_corr_shuf")
+    is_corr = arm in ("extkpt_flow_corr", "extkpt_flow_corr_shuf")
     shuf = arm.endswith("_shuf")
     enrich = arm in ("base_v2", "extkpt_v2", "extkpt_v2_shuf")
-    kin_bal = arm in ("extkpt_kin", "extkpt_kin_shuf")
+    kin_bal = arm in ("extkpt_kin", "extkpt_kin_shuf", "extkpt_flow", "extkpt_flow_shuf", "extkpt_flow_corr", "extkpt_flow_corr_shuf")
     weighted = not is_base
     D = DevData(sc_dir, shuf=shuf)
     model = build_model(arm)
@@ -715,49 +890,107 @@ def train(arm, out_path, steps, every=0, sc_dir=SC_DEFAULT):
     n_params = sum(p.size for _, p in nn.utils.tree_flatten(model.parameters()))
     print(f"wm_mlx train arm={arm} scenes={len(D.names)} play_win={len(D.pw)} bundle_win={len(D.BX)} fail_win={len(D.fail_idx)} "
           f"pw_act={len(D.pw_active)} pw_rich={len(D.pw_rich)} b_rich={len(D.b_rich)} "
-          f"params={n_params:,} steps={steps} enrich_fail={enrich} kin_balance={kin_bal} weighted={weighted}", flush=True)
+          f"params={n_params:,} steps={steps} enrich_fail={enrich} kin_balance={kin_bal} weighted={weighted} flow={is_flow} corr={is_corr}", flush=True)
 
     schedule = optim.cosine_decay(3e-4, max(steps, 1))
     opt = optim.AdamW(learning_rate=schedule, weight_decay=1e-4)
 
-    def loss_fn(model, x, cm, tg, st, kp, wobj):
-        ex = st[..., 12]
-        ex_norm = ex / mx.maximum(mx.sum(ex, axis=1, keepdims=True), 1.0)
-        w_use = wobj if weighted else ex_norm
-        shape_code = None if is_base else model.encode_shape(kp, st)
-        lo = mx.array(0.0)
-        lh = mx.array(0.0)
-        for u in range(U):
-            if is_base:
-                x = model.step(x, st, cm[:, 2 * u:2 * u + 2])
-            else:
-                x = model.step(x, st, cm[:, 2 * u:2 * u + 2], kp, shape_code)
-            wu = 1.0 if u == 0 else 0.5
-            lo = lo + mx.mean(mx.sum(state_err_per_obj(x, tg[:, u]) * w_use, axis=1)) * wu
-            lh = lh + mx.mean(hand_err(x, tg[:, u])) * wu
-        return lo + lh, (lo, lh)
+    if is_flow:
+        def loss_fn(model, x, cm, tg, st, kp, wobj, tau_all, r0_all):
+            ex = st[..., 12]
+            ex_norm = ex / mx.maximum(mx.sum(ex, axis=1, keepdims=True), 1.0)
+            ex_1 = st[..., 12:13]
+            shape_code = model.encode_shape(kp, st)
+            lo = mx.array(0.0)
+            lh = mx.array(0.0)
+            lfm = mx.array(0.0)
+            for u in range(U):
+                x_prev = x
+                x, out_det, h_obj, obj_bias = model.step_with_aux(x_prev, st, cm[:, 2 * u:2 * u + 2], kp, shape_code)
+                wu = 1.0 if u == 0 else 0.5
+                lo = lo + mx.mean(mx.sum(state_err_per_obj(x, tg[:, u]) * wobj, axis=1)) * wu
+                lh = lh + mx.mean(hand_err(x, tg[:, u])) * wu
+                # Residual Rectified Flow target r1 = target_delta(x_prev, tg_u) - stop_grad(out_det)
+                r1 = mx.clip(mx.stop_gradient(target_delta_norm(x_prev, tg[:, u]) - out_det), -15.0, 15.0) * ex_1
+                tau = tau_all[u]
+                r0 = r0_all[u] * ex_1
+                r_tau = (1.0 - tau) * r0 + tau * r1
+                if is_corr:
+                    # KC7b: isolate backbone (stop_grad h_obj & obj_bias) + uniform ex_norm pressure on stationary objects
+                    r1_hat = model.flow_head(r_tau, tau, mx.stop_gradient(h_obj), mx.stop_gradient(out_det), mx.stop_gradient(obj_bias), ex_1)
+                    fm_w_obj = ex_norm
+                else:
+                    r1_hat = model.flow_head(r_tau, tau, h_obj, mx.stop_gradient(out_det), obj_bias, ex_1)
+                    fm_w_obj = wobj
+                fm_per_obj = mx.sum(((r1_hat - r1) ** 2) * FM_WEIGHTS[None, None, :], axis=-1)
+                lfm = lfm + mx.mean(mx.sum(fm_per_obj * fm_w_obj, axis=1)) * wu
+            return lo + lh + FM_LAMBDA * lfm, (lo, lh, lfm)
 
-    loss_and_grad = nn.value_and_grad(model, loss_fn)
-    state = [model.state, opt.state]
+        loss_and_grad = nn.value_and_grad(model, loss_fn)
+        state = [model.state, opt.state]
 
-    @partial(mx.compile, inputs=state, outputs=state)
-    def step(x, cm, tg, st, kp, wobj):
-        (loss, (lo, lh)), grads = loss_and_grad(model, x, cm, tg, st, kp, wobj)
-        # Global grad norm clip = 1.0
-        grads, _ = optim.clip_grad_norm(grads, max_norm=1.0)
-        opt.update(model, grads)
-        return loss, lo, lh
+        @partial(mx.compile, inputs=state, outputs=state)
+        def step(x, cm, tg, st, kp, wobj, tau_all, r0_all):
+            (loss, (lo, lh, lfm)), grads = loss_and_grad(model, x, cm, tg, st, kp, wobj, tau_all, r0_all)
+            grads, _ = optim.clip_grad_norm(grads, max_norm=1.0)
+            opt.update(model, grads)
+            return loss, lo, lh, lfm
+    else:
+        def loss_fn(model, x, cm, tg, st, kp, wobj):
+            ex = st[..., 12]
+            ex_norm = ex / mx.maximum(mx.sum(ex, axis=1, keepdims=True), 1.0)
+            w_use = wobj if weighted else ex_norm
+            shape_code = None if is_base else model.encode_shape(kp, st)
+            lo = mx.array(0.0)
+            lh = mx.array(0.0)
+            for u in range(U):
+                if is_base:
+                    x = model.step(x, st, cm[:, 2 * u:2 * u + 2])
+                else:
+                    x = model.step(x, st, cm[:, 2 * u:2 * u + 2], kp, shape_code)
+                wu = 1.0 if u == 0 else 0.5
+                lo = lo + mx.mean(mx.sum(state_err_per_obj(x, tg[:, u]) * w_use, axis=1)) * wu
+                lh = lh + mx.mean(hand_err(x, tg[:, u])) * wu
+            return lo + lh, (lo, lh)
+
+        loss_and_grad = nn.value_and_grad(model, loss_fn)
+        state = [model.state, opt.state]
+
+        @partial(mx.compile, inputs=state, outputs=state)
+        def step(x, cm, tg, st, kp, wobj):
+            (loss, (lo, lh)), grads = loss_and_grad(model, x, cm, tg, st, kp, wobj)
+            # Global grad norm clip = 1.0
+            grads, _ = optim.clip_grad_norm(grads, max_norm=1.0)
+            opt.update(model, grads)
+            return loss, lo, lh
 
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     for it in range(steps):
         batch = D.sample_batch(rng, enrich_fail=enrich, kin_balance=kin_bal)
-        loss, lo, lh = step(*batch)
-        mx.eval(loss, lo, lh, state)
+        if is_flow:
+            B_cur = batch[0].shape[0]
+            if is_corr:
+                # Trajectory-shared logit-normal tau and shared initial noise r0 across all U rollout steps
+                z_tau = rng.normal(0.0, 1.0, (1, B_cur, 1, 1)).astype(np.float32)
+                tau_all = mx.array(np.broadcast_to(1.0 / (1.0 + np.exp(-z_tau)), (U, B_cur, 1, 1)).copy().astype(np.float32))
+                r0_one = rng.normal(0.0, 1.0, (1, B_cur, NO, 12)).astype(np.float32)
+                r0_all = mx.array(np.broadcast_to(r0_one, (U, B_cur, NO, 12)).copy().astype(np.float32))
+            else:
+                z_tau = rng.normal(0.0, 1.0, (U, B_cur, 1, 1)).astype(np.float32)
+                tau_all = mx.array((1.0 / (1.0 + np.exp(-z_tau))).astype(np.float32))
+                r0_all = mx.array(rng.normal(0.0, 1.0, (U, B_cur, NO, 12)).astype(np.float32))
+            loss, lo, lh, lfm = step(*batch, tau_all, r0_all)
+            mx.eval(loss, lo, lh, lfm, state)
+        else:
+            loss, lo, lh = step(*batch)
+            lfm = mx.array(0.0)
+            mx.eval(loss, lo, lh, state)
         if it % 1000 == 0 or it == steps - 1:
             el = time.time() - t0
             ms = 1000.0 * el / max(it + 1, 1)
-            print(f"step {it:5d}/{steps} loss={float(loss):.3f} obj={float(lo):.3f} hand={float(lh):.3f} "
+            extra = f" fm={float(lfm):.3f}" if is_flow else ""
+            print(f"step {it:5d}/{steps} loss={float(loss):.3f} obj={float(lo):.3f} hand={float(lh):.3f}{extra} "
                   f"ms/step={ms:.1f} wall_s={el:.0f}", flush=True)
         if every and (it + 1) % every == 0 and it + 1 < steps:
             ck = str(Path(out_path).with_name(f"{Path(out_path).stem}_s{it + 1}.safetensors"))
@@ -770,8 +1003,226 @@ def train(arm, out_path, steps, every=0, sc_dir=SC_DEFAULT):
     fit(arm, out_path, str(Path(out_path).with_name(f"fit_{Path(out_path).stem}.json")))
 
 
+def _auroc_np(y_true, y_score):
+    y_true = np.asarray(y_true, dtype=bool)
+    y_score = np.asarray(y_score, dtype=np.float64)
+    n_pos = int(y_true.sum())
+    n_neg = int((~y_true).sum())
+    if n_pos == 0 or n_neg == 0:
+        return None
+    order = np.argsort(y_score)
+    ranks = np.empty_like(order, dtype=np.float64)
+    # Handle ties with average ranks
+    s_sorted = y_score[order]
+    i = 0
+    n = len(s_sorted)
+    while i < n:
+        j = i + 1
+        while j < n and s_sorted[j] == s_sorted[i]:
+            j += 1
+        avg_r = 0.5 * (i + j - 1) + 1.0
+        ranks[order[i:j]] = avg_r
+        i = j
+    return float((ranks[y_true].sum() - n_pos * (n_pos + 1) / 2.0) / (n_pos * n_neg))
+
+
+def fit_flow(arm, model_path, out_json, k_copies=8, n_flow_steps=4, corr=None, temp=None):
+    """Evaluate ExtKptFlowWM in det (K=1, with max-tilt AUROC) and K=8 stochastic flow modes across all 9 held-out site layouts."""
+    model = build_model(arm)
+    model.load_weights(str(model_path))
+    model.eval()
+    shuf = arm.endswith("_shuf")
+    if corr is None:
+        corr = arm in ("extkpt_flow_corr", "extkpt_flow_corr_shuf")
+    if temp is None:
+        temp = 0.5 if corr else 1.0
+    mx.random.seed(42)
+
+    modes = ("det", "single_mean", "vote_1", "vote_2", "vote_4", "vote_6")
+    res_m = {m: {} for m in modes}
+    agg_m = {m: {} for m in modes}
+    auroc_all_y, auroc_all_s, auroc_det_s = [], [], []
+    tilt_audit = {"det": {"prim": [], "mesh": []}, "flow_max": {"prim": [], "mesh": []}, "flow_copy": {"prim": [], "mesh": []}}
+
+    for i, L in enumerate(SITES):
+        d = np.load(SITE_DIR / f"{L}_held.npz")
+        X, U_cmd, S = d["X"].astype(np.float32), d["U"].astype(np.float32), d["S"].astype(np.float32)
+        f = d["fail"].astype(bool)
+        kp1 = _load_kpts([L], S[:1], shuf=shuf, seed=1000 + i)[0]
+        kp_all = np.broadcast_to(kp1[None], (len(S), NO, NK, 3)).copy() * (S[..., 12:13] > 0.5)[..., None]
+
+        # 1. Deterministic rollout (K=1)
+        preds_det = []
+        for i0 in range(0, len(X), 256):
+            sl = slice(i0, min(len(X), i0 + 256))
+            x = mx.array(X[sl, 0]); st = mx.array(S[sl]); kp = mx.array(kp_all[sl]); u_b = mx.array(U_cmd[sl])
+            sc = model.encode_shape(kp, st)
+            for t in range(X.shape[1] - 1):
+                x = model.step(x, st, u_b[:, 2 * t:2 * t + 2], kp, sc, sample_flow=False)
+            mx.eval(x)
+            preds_det.append(np.asarray(x))
+        xn_det = np.concatenate(preds_det, axis=0)
+
+        # 2. Stochastic flow rollouts (K=8 copies batched in parallel)
+        preds_k = []
+        chunk = 64  # 64 * 8 = 512 parallel rollouts on M5 GPU
+        for i0 in range(0, len(X), chunk):
+            sl = slice(i0, min(len(X), i0 + chunk))
+            bs = sl.stop - sl.start
+            x = mx.repeat(mx.array(X[sl, 0]), k_copies, axis=0)
+            st = mx.repeat(mx.array(S[sl]), k_copies, axis=0)
+            kp = mx.repeat(mx.array(kp_all[sl]), k_copies, axis=0)
+            u_b = mx.repeat(mx.array(U_cmd[sl]), k_copies, axis=0)
+            sc = model.encode_shape(kp, st)
+            z_fixed = mx.random.normal((bs * k_copies, NO, 12)) * temp if corr else None
+            for t in range(X.shape[1] - 1):
+                x = model.step(x, st, u_b[:, 2 * t:2 * t + 2], kp, sc, sample_flow=True,
+                               n_flow_steps=n_flow_steps, r_init=z_fixed, temp=temp)
+            mx.eval(x)
+            preds_k.append(np.asarray(x).reshape(bs, k_copies, -1))
+        xn_k = np.concatenate(preds_k, axis=0)  # (N, K, D2)
+
+        o0 = X[:, 0, :NO * 13].reshape(-1, NO, 13)
+        o1t = X[:, -1, :NO * 13].reshape(-1, NO, 13)
+        o1_det = xn_det[:, :NO * 13].reshape(-1, NO, 13)
+        o1_k = xn_k[..., :NO * 13].reshape(-1, k_copies, NO, 13)
+        ex = S[:, :, 12] > 0.5
+        t0 = _tilt_np(o0)
+        nf1 = lambda o1: (((_tilt_np(o1) >= TOPPLE_DEG) & (t0 < TOPPLE_DEG))
+                          | ((o1[..., 2] < TABLE_Z - 0.02) & (o0[..., 2] >= TABLE_Z - 0.02))) & ex
+        tf = nf1(o1t)  # (N, NO)
+        pf_det = nf1(o1_det)  # (N, NO)
+
+        # Deterministic max-tilt score for apples-to-apples AUROC
+        t_det = _tilt_np(o1_det)
+        drop_det = (o1_det[..., 2] < TABLE_Z - 0.02) & (o0[..., 2] >= TABLE_Z - 0.02) & ex
+        eff_det = np.where((t0 < TOPPLE_DEG) & ex, np.where(drop_det, 90.0, t_det), 0.0)
+        auroc_det_s.append(eff_det.max(axis=1))
+
+        # Per-copy failures: (N, K, NO)
+        t_k = _tilt_np(o1_k)  # (N, K, NO)
+        pf_k = (((t_k >= TOPPLE_DEG) & (t0[:, None, :] < TOPPLE_DEG))
+                | ((o1_k[..., 2] < TABLE_Z - 0.02) & (o0[:, None, :, 2] >= TABLE_Z - 0.02))) & ex[:, None, :]
+        pw_k = pf_k.any(2)  # (N, K)
+        n_fail_win = pw_k.sum(1)  # (N,)
+        n_fail_obj = pf_k.sum(1)  # (N, NO)
+
+        auroc_all_y.append(f)
+        auroc_all_s.append(n_fail_win / float(k_copies))
+
+        kinds = {r["slot"]: r["kind"] for r in json.load(open(SHAPE_DIR / f"{L}.json"))["objects"]}
+        t_k_max = t_k.max(axis=1)  # (N, NO)
+        for j in range(NO):
+            k = kinds.get(j)
+            if k:
+                key_k = "prim" if k == "primitive" else "mesh"
+                m_tf = tf[:, j]
+                if m_tf.any():
+                    tilt_audit["det"][key_k].append(t_det[m_tf, j])
+                    tilt_audit["flow_max"][key_k].append(t_k_max[m_tf, j])
+                    tilt_audit["flow_copy"][key_k].append(t_k[m_tf, :, j].reshape(-1))
+
+        # Record metrics for det + vote_1/2/4/6 + single_mean
+        mode_preds = {
+            "det": (pf_det.any(1), pf_det),
+            "vote_1": (n_fail_win >= 1, n_fail_obj >= 1),
+            "vote_2": (n_fail_win >= 2, n_fail_obj >= 2),
+            "vote_4": (n_fail_win >= 4, n_fail_obj >= 4),
+            "vote_6": (n_fail_win >= 6, n_fail_obj >= 6),
+        }
+        for m, (pw, pf) in mode_preds.items():
+            res_m[m][L] = {
+                "windows": int(len(X)),
+                "recall": round(float(pw[f].mean()), 4),
+                "false alarms": round(float((~f[pw]).mean()), 4) if pw.any() else None,
+            }
+            for j in range(NO):
+                k = kinds.get(j)
+                if k:
+                    a = agg_m[m].setdefault(k, [0, 0, 0, 0])
+                    a[0] += int(tf[:, j].sum())
+                    a[1] += int((tf[:, j] & pf[:, j]).sum())
+                    a[2] += int((~tf[:, j] & pf[:, j]).sum())
+                    a[3] += int(ex[:, j].sum())
+
+        # single_mean: average recall/FA across the K independent copies
+        recs_k = [float(pw_k[f, c].mean()) for c in range(k_copies)]
+        fas_k = [float((~f[pw_k[:, c]]).mean()) for c in range(k_copies) if pw_k[:, c].any()]
+        res_m["single_mean"][L] = {
+            "windows": int(len(X)),
+            "recall": round(float(np.mean(recs_k)), 4),
+            "false alarms": round(float(np.mean(fas_k)), 4) if fas_k else None,
+        }
+        for j in range(NO):
+            k = kinds.get(j)
+            if k:
+                a = agg_m["single_mean"].setdefault(k, [0, 0, 0, 0])
+                a[0] += int(tf[:, j].sum()) * k_copies
+                a[1] += int((tf[:, None, j] & pf_k[:, :, j]).sum())
+                a[2] += int((~tf[:, None, j] & pf_k[:, :, j]).sum())
+                a[3] += int(ex[:, j].sum()) * k_copies
+
+    def _summarize(m):
+        res = res_m[m]
+        agg = agg_m[m]
+        return {
+            "mean recall": round(float(np.mean([v["recall"] for v in res.values()])), 4),
+            "mean false alarms": round(float(np.mean([v["false alarms"] for v in res.values() if v["false alarms"] is not None])), 4),
+            "k-layout mean recall": round(float(np.mean([res[L]["recall"] for L in SITES if L[0] == "k"])), 4),
+            "per object": {
+                k: {
+                    "failures": a[0] // (k_copies if m == "single_mean" else 1),
+                    "caught": round(a[1] / (k_copies if m == "single_mean" else 1), 1),
+                    "recall": round(a[1] / max(a[0], 1), 4),
+                    "false alarms per 1000 windows": round(1000 * a[2] / max(a[3], 1), 2),
+                }
+                for k, a in agg.items()
+            },
+            "per layout": res,
+        }
+
+    def _tilt_stats(arrs):
+        v = np.concatenate(arrs) if arrs else np.zeros(1)
+        missed = v[v < TOPPLE_DEG]
+        return {
+            "med_deg": round(float(np.median(v)), 1),
+            "pct_ge45": round(float((v >= TOPPLE_DEG).mean()), 4),
+            "missed_damped_10_44_frac": round(float(((missed >= 10.0) & (missed < TOPPLE_DEG)).mean()), 4) if len(missed) else 0.0,
+        }
+
+    r = {
+        "arm": arm,
+        "model": str(model_path),
+        "k_copies": k_copies,
+        "n_flow_steps": n_flow_steps,
+        "corr": corr,
+        "temp": temp,
+        "auroc_det_maxtilt": round(_auroc_np(np.concatenate(auroc_all_y), np.concatenate(auroc_det_s)), 4),
+        "auroc_nfail_pooled": round(_auroc_np(np.concatenate(auroc_all_y), np.concatenate(auroc_all_s)), 4),
+        "tilt_audit_true_failures": {
+            mode: {kk: _tilt_stats(tilt_audit[mode][kk]) for kk in ("prim", "mesh")}
+            for mode in ("det", "flow_copy", "flow_max")
+        },
+        "modes": {m: _summarize(m) for m in modes},
+    }
+    Path(out_json).parent.mkdir(parents=True, exist_ok=True)
+    Path(out_json).write_text(json.dumps(r, indent=1))
+    compact = {
+        "corr": corr,
+        "temp": temp,
+        "auroc_det": r["auroc_det_maxtilt"],
+        "auroc_flow": r["auroc_nfail_pooled"],
+        "tilt": r["tilt_audit_true_failures"],
+        **{m: {k: v for k, v in r["modes"][m].items() if k != "per layout"} for m in modes},
+    }
+    print(f"FIT_FLOW {arm}:", json.dumps(compact), flush=True)
+    return r
+
+
 # ------------------------------------------------------------------------------------------------ Offline 9-site evaluation
 def fit(arm, model_path, out_json):
+    if arm in ("extkpt_flow", "extkpt_flow_shuf", "extkpt_flow_corr", "extkpt_flow_corr_shuf"):
+        return fit_flow(arm, model_path, out_json)
     model = build_model(arm)
     model.load_weights(str(model_path))
     model.eval()
@@ -918,10 +1369,112 @@ def smoke():
         print(f"SMOKE_OK {arm:8s}: loss={float(l):.2f} | {dt*1000:5.1f} ms/step (20k steps = {20000*dt/60:.1f} min)", flush=True)
 
 
+def smoke_flow():
+    """Verify quat_to_aa exactness, target_delta_norm reconstruction, zero-init flow residual, and extkpt_flow speed on M5."""
+    mx.random.seed(0)
+    # 1. quat_to_aa inverse exactness
+    q1 = mx.random.normal((64, 8, 4))
+    q1 = q1 / mx.sqrt(mx.sum(q1 * q1, axis=-1, keepdims=True))
+    q2 = mx.random.normal((64, 8, 4))
+    q2 = q2 / mx.sqrt(mx.sum(q2 * q2, axis=-1, keepdims=True))
+    q2 = mx.where(q2[..., :1] < 0, -q2, q2)
+    dq = quat_mul(q2, quat_conj(q1))
+    aa = quat_to_aa(dq)
+    q2_rec = quat_mul(aa_to_quat(aa), q1)
+    q2_rec = mx.where(q2_rec[..., :1] < 0, -q2_rec, q2_rec)
+    err_aa = float(mx.max(mx.abs(q2 - q2_rec)))
+    assert err_aa < 1e-5, f"quat_to_aa err={err_aa}"
+
+    # 2. target_delta_norm exact reconstruction on real k05_held states
+    d = np.load(SITE_DIR / "k05_held.npz")
+    B = 128
+    x = mx.array(d["X"][:B, 0].astype(np.float32))
+    x1 = mx.array(d["X"][:B, 1].astype(np.float32))
+    cm = mx.array(d["U"][:B, :8].astype(np.float32))
+    tg = mx.array(d["X"][:B, 1:5].astype(np.float32))
+    st = mx.array(d["S"][:B].astype(np.float32))
+    kp1 = np.load(KDIR / "k05.npz")["kpts"].astype(np.float32)
+    kp = mx.array(np.broadcast_to(kp1[None], (B, NO, NK, 3)).copy())
+    wobj = st[..., 12] / mx.maximum(mx.sum(st[..., 12], axis=1, keepdims=True), 1.0)
+
+    model = build_model("extkpt_flow")
+    mx.eval(model.parameters())
+    delta_gt = target_delta_norm(x, x1)
+    oh_zero = mx.zeros((B, 10), dtype=mx.float32)
+    x1_rec = model._apply_step(x, st, cm[:, :2], delta_gt, oh_zero)
+    rec_err = float(mx.mean(mx.sum(state_err_per_obj(x1_rec, x1) * wobj, axis=1)))
+    assert rec_err < 1e-4, f"target_delta_norm rec_err={rec_err}"
+
+    # 3. Zero-init flow head gives exact zero residual
+    sc = model.encode_shape(kp, st)
+    out_det, _, h_obj, obj_bias = model._backbone(x, st, cm[:, :2], kp, sc)
+    r_init = model.flow_head.sample_residual(h_obj, out_det, obj_bias, st[..., 12:13], n_steps=4)
+    err_zero = float(mx.max(mx.abs(r_init)))
+    assert err_zero < 1e-6, f"zero-init flow residual={err_zero}"
+    print(f"FLOW_MATH_OK: quat_to_aa={err_aa:.2e}, delta_rec_err={rec_err:.2e}, zero_init={err_zero:.2e}", flush=True)
+
+    # 4. Compiled training step speed + finite gradients
+    opt = optim.AdamW(3e-4, weight_decay=1e-4)
+    n_params = sum(p.size for _, p in nn.utils.tree_flatten(model.parameters()))
+
+    def lfn(model, x, cm, tg, st, kp, wobj, tau_all, r0_all):
+        ex_1 = st[..., 12:13]
+        sc = model.encode_shape(kp, st)
+        lo = mx.array(0.0); lh = mx.array(0.0); lfm = mx.array(0.0)
+        for u in range(U):
+            xp = x
+            x, od, ho, ob = model.step_with_aux(xp, st, cm[:, 2 * u:2 * u + 2], kp, sc)
+            wu = 1.0 if u == 0 else 0.5
+            lo = lo + mx.mean(mx.sum(state_err_per_obj(x, tg[:, u]) * wobj, axis=1)) * wu
+            lh = lh + mx.mean(hand_err(x, tg[:, u])) * wu
+            r1 = mx.clip(mx.stop_gradient(target_delta_norm(xp, tg[:, u]) - od), -15.0, 15.0) * ex_1
+            tau = tau_all[u]; r0 = r0_all[u] * ex_1
+            r1h = model.flow_head((1.0 - tau) * r0 + tau * r1, tau, ho, mx.stop_gradient(od), ob, ex_1)
+            lfm = lfm + mx.mean(mx.sum(mx.sum(((r1h - r1) ** 2) * FM_WEIGHTS[None, None, :], axis=-1) * wobj, axis=1)) * wu
+        return lo + lh + FM_LAMBDA * lfm
+
+    lg = nn.value_and_grad(model, lfn)
+    state = [model.state, opt.state]
+
+    @partial(mx.compile, inputs=state, outputs=state)
+    def stp(x, cm, tg, st, kp, wobj, tau_all, r0_all):
+        loss, grads = lg(model, x, cm, tg, st, kp, wobj, tau_all, r0_all)
+        grads, _ = optim.clip_grad_norm(grads, max_norm=1.0)
+        opt.update(model, grads)
+        return loss
+
+    rng = np.random.default_rng(0)
+    for i in range(15):
+        if i == 5:
+            mx.eval(state); t0 = time.time()
+        z_t = rng.normal(0.0, 1.0, (U, B, 1, 1)).astype(np.float32)
+        ta = mx.array((1.0 / (1.0 + np.exp(-z_t))).astype(np.float32))
+        r0a = mx.array(rng.normal(0.0, 1.0, (U, B, NO, 12)).astype(np.float32))
+        l = stp(x, cm, tg, st, kp, wobj, ta, r0a)
+        mx.eval(l, state)
+    dt = (time.time() - t0) / 10
+    assert np.isfinite(float(l)), "NaN loss in extkpt_flow"
+    print(f"FLOW_TRAIN_OK: params={n_params:,} loss={float(l):.2f} | {dt*1000:.1f} ms/step (15k steps = {15000*dt/60:.1f} min)", flush=True)
+
+    # 5. K=8 10-step rollout speed test
+    t1 = time.time()
+    x_k = mx.repeat(x[:64], 8, axis=0)
+    st_k = mx.repeat(st[:64], 8, axis=0)
+    kp_k = mx.repeat(kp[:64], 8, axis=0)
+    u_k = mx.repeat(mx.array(d["U"][:64].astype(np.float32)), 8, axis=0)
+    sc_k = model.encode_shape(kp_k, st_k)
+    for t in range(10):
+        x_k = model.step(x_k, st_k, u_k[:, 2 * t:2 * t + 2], kp_k, sc_k, sample_flow=True, n_flow_steps=4)
+    mx.eval(x_k)
+    print(f"FLOW_EVAL_OK: 64x8=512 x 10-step flow rollouts in {(time.time() - t1):.2f} s", flush=True)
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]
     if a[0] == "smoke":
         smoke()
+    elif a[0] == "smoke_flow":
+        smoke_flow()
     elif a[0] == "train":
         train(a[1], a[2], int(a[3]), int(a[4]) if len(a) > 4 else 0)
     elif a[0] == "fit":

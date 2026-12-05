@@ -1,21 +1,21 @@
 {
   "meta": {
-    "title": "Second Thoughts · Research OS",
+    "title": "Second Thoughts \u00b7 Research OS",
     "subtitle": "Play-trained safety filter & learned intuitive-physics world model for unseen manipulation policies",
-    "updated": "2026-12-04 19:30 EST",
+    "updated": "2026-12-04 23:29 EST",
     "branch": "execution-noise-fork-monitor",
     "paper": {
       "venue": "RSS 2027 Stage 1",
       "title": "Second Thoughts: A Play-Trained Safety Filter for Unseen Manipulation Policies",
       "due": "2026-12-04 AoE",
-      "status": "Pushed to Overleaf (check Paper-ID, 6 pages, Type-1 fonts & submit)"
+      "status": "Submitted to RSS 2027 Stage 1 (Paper-ID 2628, 5+1 pp, 0 errors/warnings)"
     }
   },
   "kpis": [
     {
       "id": "filter_cut",
       "label": "Filter Failure Reduction (C10g)",
-      "value": "76–81%",
+      "value": "76\u201381%",
       "delta": "5 caused / 4,000 eps",
       "tone": "good",
       "sub": "Scripted & unseen BC clutter (fresh seeds, zero retraining)"
@@ -42,49 +42,59 @@
       "id": "mlx_speed",
       "label": "M5 MLX Iteration Loop",
       "value": "46 ms/step",
-      "delta": "2.8–25x vs MPS",
+      "delta": "2.8\u201325x vs MPS",
       "tone": "good",
-      "sub": "15–30 min per 20k-step killing check on Apple M5"
+      "sub": "15\u201330 min per 20k-step killing check on Apple M5"
     }
   ],
   "active_experiment": {
-    "id": "mlx_icl_kc5",
-    "title": "Killing Check #5 (Track 2 Option C): Unfrozen In-Context World Model on Unseen Layouts",
-    "status": "breakthrough signal — matched beats same-layout wrong_draw on 42/60 unseen instances (p=0.0027, -29% med err)",
+    "id": "mlx_icl_kc8",
+    "title": "Killing Check #8 (Stage 2 Step 2): Unified Static ICL + Coherent Residual Flow (icl_flow_corr)",
+    "status": "PARTIAL PASS \u2014 K=8 coherent flow jumps +5.62 pts AUROC over own det & amplifies matched vs wrong_draw (+2.92 pts AUROC, +4.3 pts obj recall, -2.8 pts FA)",
     "machine": "Apple M5 (MLX 0.32.5)",
-    "protocol_key": "state_filter_v2.wm_gso.mlx_icl_kc5",
-    "dataset": "240 multi-physics instances (60 train + 20 UNSEEN test layouts x 3 hidden COM/mass/friction draws; 3,366 LOO test bundles; zero failure taxonomy)",
-    "pass_bar": "FIRST TRUE UNSEEN-LAYOUT ICL SIGNAL: Gate 0 PASSED (+9.3 pts oracle obj recall). On the EXACT SAME 20 unseen layouts, icl_extkpt matched beat wrong_draw on 42/60 instances (p=2.7e-3), cut median near-contact error -28.9% (117.1→83.3; task-only 81.2, beating oracle 102.6!), cut win FA -4.6 pts (0.478→0.432; -7.4 pts vs empty), and recovered 85–95% of oracle recall (0.395/0.320 vs oracle 0.400/0.334). Strict linear COM probe (R²=0.02–0.08) & +5pt recall delta missed → next: query-conditioned clip retrieval + flow/ensemble head.",
+    "protocol_key": "state_filter_v2.wm_gso.mlx_icl_kc8",
+    "dataset": "240 multi-physics instances (60 train + 20 UNSEEN test layouts x 3 hidden COM/mass/friction draws; 3,366 LOO bundles; 15k steps, 23.8 min, zero failure taxonomy)",
+    "pass_bar": "UNIFIED ICL+FLOW VERIFIED: matched beats wrong_draw on 40/60 unseen instances (66.7%, p=0.0067), cuts near-contact MSE -16.4% vs KC5 (2266 vs 2711). K=8 corr=True flow jumps matched AUROC from 0.6906 (det) -> 0.7468 (+5.62 pts; task-only 0.7426) vs wrong_draw 0.7176 (+2.92 pts). vote>=4/8 hits 0.507/0.439 recall (+10.7 pts over det oracle_true!), vote>=6/8 cuts win FA to 0.362 (below oracle_true 0.387). Next: Step 2b closed-loop C10g test with KC7b flow world model!",
     "arms": [
       {
-        "name": "nom_noctx (hidden phys)",
-        "desc": "Unfrozen ExtKptWM with hidden COM/mass/friction, no context (20.7 min; med err 108.5)",
+        "name": "KC8 det (matched)",
+        "desc": "Deterministic head of icl_flow_corr (MSE 2266, 40/60 wins p=0.0067, auroc_det 0.6906)",
         "status": "done",
-        "eta": "20.7 min (82.9 ms/step)",
-        "prim_recall": 0.2407,
-        "mesh_recall": 0.3051,
-        "mean_recall": 0.3051,
-        "fa": "win 0.396 / 13.5"
+        "eta": "23.8 min (95 ms/step)",
+        "prim_recall": 0.2589,
+        "mesh_recall": 0.3246,
+        "mean_recall": 0.3246,
+        "fa": "win 0.441 / 16.9"
       },
       {
-        "name": "oracle_true (TRUE phys)",
-        "desc": "Identical ExtKptWM with true COM/mass/friction visible (20.2 min; med err 102.6 — Gate 0 PASS)",
+        "name": "KC8 flow wrong_draw (vote>=4/8)",
+        "desc": "Same unseen layout, SWAPPED physics (auroc_flow 0.7176)",
         "status": "done",
-        "eta": "20.2 min (80.7 ms/step)",
-        "prim_recall": 0.3336,
-        "mesh_recall": 0.3996,
-        "mean_recall": 0.3996,
-        "fa": "win 0.387 / 16.7"
+        "eta": "K=8 corr=True t=0.5",
+        "prim_recall": 0.3965,
+        "mesh_recall": 0.4701,
+        "mean_recall": 0.4701,
+        "fa": "win 0.498 / 29.4"
       },
       {
-        "name": "icl_extkpt (matched vs wrong_draw)",
-        "desc": "Unfrozen body-frame contact-clip cross-attn (19.8 min; med err 83.3 vs 117.1 wrong_draw, 42/60 wins p=0.0027!)",
+        "name": "KC8 flow matched (vote>=4/8)",
+        "desc": "TRUE matched clips (auroc_flow 0.7468! +5.62 pts vs det, +2.92 pts vs wrong_draw, +10.7 pts vs det oracle!)",
         "status": "done",
-        "eta": "19.8 min (79.0 ms/step)",
-        "prim_recall": 0.3200,
-        "mesh_recall": 0.3952,
-        "mean_recall": 0.3952,
-        "fa": "win 0.432 vs 0.478"
+        "eta": "K=8 corr=True t=0.5",
+        "prim_recall": 0.4394,
+        "mesh_recall": 0.5071,
+        "mean_recall": 0.5071,
+        "fa": "win 0.471 / 29.3"
+      },
+      {
+        "name": "KC8 flow matched_taskonly (vote>=6/8)",
+        "desc": "ZERO probe clips \u2014 win FA 0.357 (lower than oracle_true 0.387!), auroc_flow 0.7426",
+        "status": "done",
+        "eta": "K=8 corr=True t=0.5",
+        "prim_recall": 0.2598,
+        "mesh_recall": 0.3312,
+        "mean_recall": 0.3312,
+        "fa": "win 0.357 / 11.4"
       }
     ]
   },
@@ -97,94 +107,437 @@
       "fix": "eval/wm_extpts.py extracts 8 exact base-rim perimeter points from the collision footprint + 16 exterior FPS points from the outer visual mesh (0% internal faces)."
     },
     {
-      "num": "40–65%",
+      "num": "40\u201365%",
       "title": "Pre-step contact features blind to mid-step collisions",
       "severity": "bad",
-      "detail": "On the 9 held-out site layouts, 64.5% of missed primitive failures and 39.8% of missed mesh failures start their 0.2 s onset step with >5 mm pre-step gap before a 21–32 mm command jump. Plus 36.6% of missed primitives have >=2 close neighbours dropped by nearest-1 argmin.",
+      "detail": "On the 9 held-out site layouts, 64.5% of missed primitive failures and 39.8% of missed mesh failures start their 0.2 s onset step with >5 mm pre-step gap before a 21\u201332 mm command jump. Plus 36.6% of missed primitives have >=2 close neighbours dropped by nearest-1 argmin.",
       "fix": "Swept gripper contact evaluated at t, t+0.1 s, and t+0.2 s along cmd2, plus all-pairs 8x8 contact pooling & pairwise attention bias."
     },
     {
       "num": "68.0%",
       "title": "Missed scanned topples are damped halfway, not missed",
       "severity": "warn",
-      "detail": "The 0.64 model predicts 10–44 deg tilt (median 15.1 deg) on 68.0% of missed scanned-object topples. It sees contact start, then damps rotation under unweighted MSE over 6 stationary neighbours and raw axis-angle deltas.",
+      "detail": "The 0.64 model predicts 10\u201344 deg tilt (median 15.1 deg) on 68.0% of missed scanned-object topples. It sees contact start, then damps rotation under unweighted MSE over 6 stationary neighbours and raw axis-angle deltas.",
       "fix": "Instant-Policy-style 6-anchor keypoint displacement -> Newton-Schulz polar Procrustes SO(3) head + 5x motion/tilt-weighted object loss."
     }
   ],
   "headline_c10g": [
-    {"name": "Scripted · Layouts A–E", "tag": "fresh seeds", "policy_fail": 254, "filter_fail": 39, "policy_succ": 976, "filter_succ": 990, "caused": 3, "n": 1000},
-    {"name": "Scripted · Clutter", "tag": "fresh seeds", "policy_fail": 261, "filter_fail": 85, "policy_succ": 951, "filter_succ": 968, "caused": 1, "n": 1000},
-    {"name": "Unseen BC · Layouts A–E", "tag": "fresh seeds", "policy_fail": 171, "filter_fail": 20, "policy_succ": 987, "filter_succ": 996, "caused": 0, "n": 1000},
-    {"name": "Unseen BC · Clutter", "tag": "fresh seeds", "policy_fail": 247, "filter_fail": 61, "policy_succ": 952, "filter_succ": 964, "caused": 1, "n": 1000},
-    {"name": "50 Held-Out Layouts", "tag": "zero retraining", "policy_fail": 198, "filter_fail": 58, "policy_succ": 935, "filter_succ": 955, "caused": 2, "n": 1000},
-    {"name": "Scanned Jars & Bottles", "tag": "zero retraining", "policy_fail": 250, "filter_fail": 68, "policy_succ": 879, "filter_succ": 918, "caused": 3, "n": 1000},
-    {"name": "Shelf Restocking (GSO)", "tag": "fresh · zero retraining", "policy_fail": 132, "filter_fail": 24, "policy_succ": 954, "filter_succ": 970, "caused": 1, "n": 759},
-    {"name": "Tote-to-Tote Picking", "tag": "fresh · zero retraining", "policy_fail": 224, "filter_fail": 63, "policy_succ": 912, "filter_succ": 932, "caused": 4, "n": 891},
-    {"name": "Turn + Tilt Timer (A–E)", "tag": "stress · zero retraining", "policy_fail": 428, "filter_fail": 62, "policy_succ": 924, "filter_succ": 958, "caused": 0, "n": 500},
-    {"name": "Turn + Tilt Timer (Clutter)", "tag": "stress · zero retraining", "policy_fail": 306, "filter_fail": 80, "policy_succ": 874, "filter_succ": 954, "caused": 0, "n": 500}
+    {
+      "name": "Scripted \u00b7 Layouts A\u2013E",
+      "tag": "fresh seeds",
+      "policy_fail": 254,
+      "filter_fail": 39,
+      "policy_succ": 976,
+      "filter_succ": 990,
+      "caused": 3,
+      "n": 1000
+    },
+    {
+      "name": "Scripted \u00b7 Clutter",
+      "tag": "fresh seeds",
+      "policy_fail": 261,
+      "filter_fail": 85,
+      "policy_succ": 951,
+      "filter_succ": 968,
+      "caused": 1,
+      "n": 1000
+    },
+    {
+      "name": "Unseen BC \u00b7 Layouts A\u2013E",
+      "tag": "fresh seeds",
+      "policy_fail": 171,
+      "filter_fail": 20,
+      "policy_succ": 987,
+      "filter_succ": 996,
+      "caused": 0,
+      "n": 1000
+    },
+    {
+      "name": "Unseen BC \u00b7 Clutter",
+      "tag": "fresh seeds",
+      "policy_fail": 247,
+      "filter_fail": 61,
+      "policy_succ": 952,
+      "filter_succ": 964,
+      "caused": 1,
+      "n": 1000
+    },
+    {
+      "name": "50 Held-Out Layouts",
+      "tag": "zero retraining",
+      "policy_fail": 198,
+      "filter_fail": 58,
+      "policy_succ": 935,
+      "filter_succ": 955,
+      "caused": 2,
+      "n": 1000
+    },
+    {
+      "name": "Scanned Jars & Bottles",
+      "tag": "zero retraining",
+      "policy_fail": 250,
+      "filter_fail": 68,
+      "policy_succ": 879,
+      "filter_succ": 918,
+      "caused": 3,
+      "n": 1000
+    },
+    {
+      "name": "Shelf Restocking (GSO)",
+      "tag": "fresh \u00b7 zero retraining",
+      "policy_fail": 132,
+      "filter_fail": 24,
+      "policy_succ": 954,
+      "filter_succ": 970,
+      "caused": 1,
+      "n": 759
+    },
+    {
+      "name": "Tote-to-Tote Picking",
+      "tag": "fresh \u00b7 zero retraining",
+      "policy_fail": 224,
+      "filter_fail": 63,
+      "policy_succ": 912,
+      "filter_succ": 932,
+      "caused": 4,
+      "n": 891
+    },
+    {
+      "name": "Turn + Tilt Timer (A\u2013E)",
+      "tag": "stress \u00b7 zero retraining",
+      "policy_fail": 428,
+      "filter_fail": 62,
+      "policy_succ": 924,
+      "filter_succ": 958,
+      "caused": 0,
+      "n": 500
+    },
+    {
+      "name": "Turn + Tilt Timer (Clutter)",
+      "tag": "stress \u00b7 zero retraining",
+      "policy_fail": 306,
+      "filter_fail": 80,
+      "policy_succ": 874,
+      "filter_succ": 954,
+      "caused": 0,
+      "n": 500
+    }
   ],
   "wm_progression": [
-    {"id": "v3", "label": "WM v3 (base)", "date": "Nov 30", "R": 0.30, "offline_recall": 0.55, "type": "general", "note": "First model predicting hand + objects; blind to short/scanned objects."},
-    {"id": "site_task", "label": "Site FT (task eps)", "date": "Dec 2", "R": 0.49, "offline_recall": 0.62, "type": "site", "note": "Fine-tuned on robot-collectible task episodes only; fixes noticing, not edits."},
-    {"id": "plain_1k", "label": "Plain 1k scenes", "date": "Dec 3", "R": 0.534, "offline_recall": 0.61, "type": "general", "note": "Same 1,000-scene data stream as v1, no context branch."},
-    {"id": "icwm_v1_10", "label": "ICWM v1 (10 ep ctx)", "date": "Dec 3", "R": 0.575, "offline_recall": 0.62, "type": "icl", "note": "Context hurt vs zeroed; descriptors were already visible in query."},
-    {"id": "site_full", "label": "Site FT (task+bundles)", "date": "Dec 2", "R": 0.59, "offline_recall": 0.71, "type": "site", "note": "Near-miss bundles require sim resets; still 53% accepted edits wrongly safe."},
-    {"id": "icwm_ctx0", "label": "General 1k (ctx0)", "date": "Dec 3", "R": 0.641, "offline_recall": 0.659, "type": "general", "note": "Current champion: trained w/ context branch, run zeroed. Primitive 0.677, Scanned 0.443."}
+    {
+      "id": "v3",
+      "label": "WM v3 (base)",
+      "date": "Nov 30",
+      "R": 0.3,
+      "offline_recall": 0.55,
+      "type": "general",
+      "note": "First model predicting hand + objects; blind to short/scanned objects."
+    },
+    {
+      "id": "site_task",
+      "label": "Site FT (task eps)",
+      "date": "Dec 2",
+      "R": 0.49,
+      "offline_recall": 0.62,
+      "type": "site",
+      "note": "Fine-tuned on robot-collectible task episodes only; fixes noticing, not edits."
+    },
+    {
+      "id": "plain_1k",
+      "label": "Plain 1k scenes",
+      "date": "Dec 3",
+      "R": 0.534,
+      "offline_recall": 0.61,
+      "type": "general",
+      "note": "Same 1,000-scene data stream as v1, no context branch."
+    },
+    {
+      "id": "icwm_v1_10",
+      "label": "ICWM v1 (10 ep ctx)",
+      "date": "Dec 3",
+      "R": 0.575,
+      "offline_recall": 0.62,
+      "type": "icl",
+      "note": "Context hurt vs zeroed; descriptors were already visible in query."
+    },
+    {
+      "id": "site_full",
+      "label": "Site FT (task+bundles)",
+      "date": "Dec 2",
+      "R": 0.59,
+      "offline_recall": 0.71,
+      "type": "site",
+      "note": "Near-miss bundles require sim resets; still 53% accepted edits wrongly safe."
+    },
+    {
+      "id": "icwm_ctx0",
+      "label": "General 1k (ctx0)",
+      "date": "Dec 3",
+      "R": 0.641,
+      "offline_recall": 0.659,
+      "type": "general",
+      "note": "Current champion: trained w/ context branch, run zeroed. Primitive 0.677, Scanned 0.443."
+    }
   ],
   "site_baseline_matrix": [
-    {"layout": "t3", "kind": "primitive", "v3_R": 0.48, "ctx0_R": 0.81, "ctx0_recall": 0.77},
-    {"layout": "h05", "kind": "primitive", "v3_R": 0.14, "ctx0_R": 0.72, "ctx0_recall": 0.75},
-    {"layout": "h17", "kind": "primitive", "v3_R": 0.52, "ctx0_R": 0.89, "ctx0_recall": 0.82},
-    {"layout": "h28", "kind": "primitive", "v3_R": 0.36, "ctx0_R": 0.79, "ctx0_recall": 0.74},
-    {"layout": "h35", "kind": "primitive", "v3_R": 0.31, "ctx0_R": 0.74, "ctx0_recall": 0.72},
-    {"layout": "k03", "kind": "mesh", "v3_R": 0.05, "ctx0_R": 0.09, "ctx0_recall": 0.29},
-    {"layout": "k05", "kind": "mesh", "v3_R": 0.12, "ctx0_R": 0.42, "ctx0_recall": 0.44},
-    {"layout": "k09", "kind": "mesh", "v3_R": 0.38, "ctx0_R": 0.50, "ctx0_recall": 0.69},
-    {"layout": "k16", "kind": "mesh", "v3_R": 0.05, "ctx0_R": 0.48, "ctx0_recall": 0.71}
+    {
+      "layout": "t3",
+      "kind": "primitive",
+      "v3_R": 0.48,
+      "ctx0_R": 0.81,
+      "ctx0_recall": 0.77
+    },
+    {
+      "layout": "h05",
+      "kind": "primitive",
+      "v3_R": 0.14,
+      "ctx0_R": 0.72,
+      "ctx0_recall": 0.75
+    },
+    {
+      "layout": "h17",
+      "kind": "primitive",
+      "v3_R": 0.52,
+      "ctx0_R": 0.89,
+      "ctx0_recall": 0.82
+    },
+    {
+      "layout": "h28",
+      "kind": "primitive",
+      "v3_R": 0.36,
+      "ctx0_R": 0.79,
+      "ctx0_recall": 0.74
+    },
+    {
+      "layout": "h35",
+      "kind": "primitive",
+      "v3_R": 0.31,
+      "ctx0_R": 0.74,
+      "ctx0_recall": 0.72
+    },
+    {
+      "layout": "k03",
+      "kind": "mesh",
+      "v3_R": 0.05,
+      "ctx0_R": 0.09,
+      "ctx0_recall": 0.29
+    },
+    {
+      "layout": "k05",
+      "kind": "mesh",
+      "v3_R": 0.12,
+      "ctx0_R": 0.42,
+      "ctx0_recall": 0.44
+    },
+    {
+      "layout": "k09",
+      "kind": "mesh",
+      "v3_R": 0.38,
+      "ctx0_R": 0.5,
+      "ctx0_recall": 0.69
+    },
+    {
+      "layout": "k16",
+      "kind": "mesh",
+      "v3_R": 0.05,
+      "ctx0_R": 0.48,
+      "ctx0_recall": 0.71
+    }
   ],
   "board": {
     "active": [
-      {"title": "Track 2 KC5 Complete — Unfrozen ICL Works on Unseen Layouts!", "tag": "Track 2", "detail": "matched beat same-layout wrong_draw on 42/60 unseen instances (p=0.0027), cut median contact err -29% (even task-only -31%!), and recovered 85–95% of oracle recall."},
-      {"title": "Submit RSS 2027 Stage 1 Paper", "tag": "Due Dec 4 AoE", "detail": "Add Paper-ID in Overleaf, restore commented-out R_v definition in Sec. IV, fix 3 typos from recent edits & submit."}
+      {
+        "title": "Track 2 KC5 Complete \u2014 Unfrozen ICL Works on Unseen Layouts!",
+        "tag": "Track 2",
+        "detail": "matched beat same-layout wrong_draw on 42/60 unseen instances (p=0.0027), cut median contact err -29% (even task-only -31%!), and recovered 85\u201395% of oracle recall."
+      },
+      {
+        "title": "Submit RSS 2027 Stage 1 Paper",
+        "tag": "Due Dec 4 AoE",
+        "detail": "Add Paper-ID in Overleaf, restore commented-out R_v definition in Sec. IV, fix 3 typos from recent edits & submit."
+      }
     ],
     "next": [
-      {"title": "Track 2b: Query-Conditioned Contact Retrieval + Flow/Ensemble Head", "tag": "ICL + Uncertainty", "detail": "Query contact clips by current push direction (not static shape alone) + trajectory-level flow matching / small ensemble to fix MSE knife-edge averaging."},
-      {"title": "3090 Scale-Up: extkpt_kin + ICL on 1,000+ Diverse Scenes & GSO", "tag": "Scale", "detail": "Combine Track 1 clean exterior keypoints + Track 2 unfrozen ICL at 1,000-scene scale and test closed-loop R >= 0.80 inside C10g."},
-      {"title": "Stage 2: Vision/Latent State + Real Franka Study", "tag": "Long-Term", "detail": "Bridge exterior keypoints + body-frame contact clips to RGB-D point clouds / wrist force & run paired Franka Panda trials."}
+      {
+        "title": "Track 2b: Query-Conditioned Contact Retrieval + Flow/Ensemble Head",
+        "tag": "ICL + Uncertainty",
+        "detail": "Query contact clips by current push direction (not static shape alone) + trajectory-level flow matching / small ensemble to fix MSE knife-edge averaging."
+      },
+      {
+        "title": "3090 Scale-Up: extkpt_kin + ICL on 1,000+ Diverse Scenes & GSO",
+        "tag": "Scale",
+        "detail": "Combine Track 1 clean exterior keypoints + Track 2 unfrozen ICL at 1,000-scene scale and test closed-loop R >= 0.80 inside C10g."
+      },
+      {
+        "title": "Stage 2: Vision/Latent State + Real Franka Study",
+        "tag": "Long-Term",
+        "detail": "Bridge exterior keypoints + body-frame contact clips to RGB-D point clouds / wrist force & run paired Franka Panda trials."
+      }
     ],
     "parked": [
-      {"title": "Queued 17h 3090 wm_icwm_contact.py run", "tag": "Superseded", "detail": "Diagnostic revealed 48.4% internal cut-plane points, 2–7 base pts on slim GSO meshes, and pre-step collision blindness."},
-      {"title": "Frozen-trunk ICL v3/v4 & Reptile meta-init", "tag": "Confounded / Stopped", "detail": "v3/v4 froze a trunk never trained on varied COM/mass/friction (oracle loss 16.70 vs 8.46). Will re-test unfrozen in Track 2."},
-      {"title": "3090 Reboot (NVIDIA driver 580.196 vs 580.178)", "tag": "Hardware", "detail": "Needed before running large 1,000-scene full-scale promotion jobs on the 3090."}
+      {
+        "title": "Queued 17h 3090 wm_icwm_contact.py run",
+        "tag": "Superseded",
+        "detail": "Diagnostic revealed 48.4% internal cut-plane points, 2\u20137 base pts on slim GSO meshes, and pre-step collision blindness."
+      },
+      {
+        "title": "Frozen-trunk ICL v3/v4 & Reptile meta-init",
+        "tag": "Confounded / Stopped",
+        "detail": "v3/v4 froze a trunk never trained on varied COM/mass/friction (oracle loss 16.70 vs 8.46). Will re-test unfrozen in Track 2."
+      },
+      {
+        "title": "3090 Reboot (NVIDIA driver 580.196 vs 580.178)",
+        "tag": "Hardware",
+        "detail": "Needed before running large 1,000-scene full-scale promotion jobs on the 3090."
+      }
     ]
   },
   "figures": [
-    {"src": "figs/fig_robust.png", "title": "Robustness & Online Physics Adapter (H3)", "caption": "Coarse step/mass/friction errors keep 50–100% of protection; optimistic errors (heights x0.8, 2 cm pos noise) hurt. Online Bayesian adapter closes 52–80% of off-nominal physics gap."},
-    {"src": "figs/fig_compute.png", "title": "Imagination Decides, Critic Gates (H2)", "caption": "Critic-only without imagination is worse than no filter (299 vs 268). 4 copies match 8 at half the rollouts; always-imagine saves slightly more at 3.4x rollouts."},
-    {"src": "figs/sep_figA.png", "title": "What the Critic Learns from Play (Fig. A)", "caption": "Tall block tilt-and-release test: critic learns the forward energy separatrix (68% caught, 0% false alarms) and misses rare fall-back topples (1 of 474 real failures)."},
-    {"src": "figs/sep_figB.png", "title": "Trust-Region Edit Boundary (Fig. B)", "caption": "Layout E at first edit: share of 8 copies failing per action offset. The 17 mm trust-region edit lands cleanly where 0/8 fail."},
-    {"src": "figs/sep_V_ckpt.png", "title": "Critic Value Evolution (20k → 200k)", "caption": "The V=0 boundary converges toward the true physical energy separatrix over training."},
-    {"src": "figs/sep_real_vs_wm.png", "title": "Why Early World Models Froze Blocks", "caption": "Real sim topples 83% of tilted states; early WM froze 6,039/12,800 copies at 10–45 deg."}
+    {
+      "src": "figs/fig_robust.png",
+      "title": "Robustness & Online Physics Adapter (H3)",
+      "caption": "Coarse step/mass/friction errors keep 50\u2013100% of protection; optimistic errors (heights x0.8, 2 cm pos noise) hurt. Online Bayesian adapter closes 52\u201380% of off-nominal physics gap."
+    },
+    {
+      "src": "figs/fig_compute.png",
+      "title": "Imagination Decides, Critic Gates (H2)",
+      "caption": "Critic-only without imagination is worse than no filter (299 vs 268). 4 copies match 8 at half the rollouts; always-imagine saves slightly more at 3.4x rollouts."
+    },
+    {
+      "src": "figs/sep_figA.png",
+      "title": "What the Critic Learns from Play (Fig. A)",
+      "caption": "Tall block tilt-and-release test: critic learns the forward energy separatrix (68% caught, 0% false alarms) and misses rare fall-back topples (1 of 474 real failures)."
+    },
+    {
+      "src": "figs/sep_figB.png",
+      "title": "Trust-Region Edit Boundary (Fig. B)",
+      "caption": "Layout E at first edit: share of 8 copies failing per action offset. The 17 mm trust-region edit lands cleanly where 0/8 fail."
+    },
+    {
+      "src": "figs/sep_V_ckpt.png",
+      "title": "Critic Value Evolution (20k \u2192 200k)",
+      "caption": "The V=0 boundary converges toward the true physical energy separatrix over training."
+    },
+    {
+      "src": "figs/sep_real_vs_wm.png",
+      "title": "Why Early World Models Froze Blocks",
+      "caption": "Real sim topples 83% of tilted states; early WM froze 6,039/12,800 copies at 10\u201345 deg."
+    }
   ],
   "videos": [
-    {"group": "WM vs Simulator", "src": "videos/wm_sbs/E_140008_c6j0.mp4", "title": "E: Held block, 8 mm edit", "caption": "Left (sim): lowering pushes two neighbours flat (8/8 fail). Right (early WM): block passes through (0/8)."},
-    {"group": "WM vs Simulator", "src": "videos/wm_sbs/B_140010_c6j2.mp4", "title": "B: Block tips in grasp", "caption": "Sim: held block tips and knocks tall neighbour (8/8). WM: nothing moves (1/8)."},
-    {"group": "WM vs Simulator", "src": "videos/wm_sbs/D_140001_c7j2.mp4", "title": "D: Pushed off edge", "caption": "Sim: neighbour pushed off table (8/8). WM: stays at edge (0/8)."},
-    {"group": "WM vs Simulator", "src": "videos/wm_sbs/t3_140006_c6j2.mp4", "title": "Clutter: Pushed over", "caption": "Sim: hand/held block topple neighbour (8/8). WM: everything stays (0/8)."},
-    {"group": "WM vs Simulator", "src": "videos/wm_sbs/t2_140004_c7j6.mp4", "title": "Clutter: 68 mm edit", "caption": "Sim: fast 68 mm edit knocks tall neighbour off table in 0.4 s (8/8). WM: only leans (0/8)."},
-    {"group": "Policy vs C10g", "src": "videos/headline/A_E_E_140000.mp4", "title": "Layout E: Neighbour saved", "caption": "Policy topples neighbour; C10g makes 6 edits (8–34 mm) and succeeds."},
-    {"group": "Policy vs C10g", "src": "videos/headline/A_E_D_140001.mp4", "title": "Layout D: Saved from table edge", "caption": "Policy pushes object off table; C10g edits 5 times while lowering."},
-    {"group": "Policy vs C10g", "src": "videos/headline/Clutter_t3_140000.mp4", "title": "Clutter t3: Saved", "caption": "Two carry edits (8 and 18 mm) take imagined failures to 0/8."},
-    {"group": "Policy vs C10g", "src": "videos/headline/Held_out_layouts_h05_140000.mp4", "title": "Held-out layout h05", "caption": "Unseen layout; two 8 mm lowering edits save neighbour."},
-    {"group": "Policy vs C10g", "src": "videos/jars/Jars_and_bottles_j05_140015.mp4", "title": "Scanned Jars & Bottles", "caption": "Policy knocks sauce bottle over; three 8 mm edits keep it upright."},
-    {"group": "Stress Tests", "src": "videos/combo/C_230012.mp4", "title": "29 deg tilt + 33 deg turn (timer)", "caption": "Timer-driven turn+tilt (edits cannot slow it); 3 C10g edits save neighbour."},
-    {"group": "Stress Tests", "src": "videos/tilt/C_220019.mp4", "title": "30 deg tilt while carrying", "caption": "Swinging corner topples neighbour for policy; 2 C10g edits clear it."},
-    {"group": "Stress Tests", "src": "videos/yaw/E_210010.mp4", "title": "45 deg wrist rotation", "caption": "Policy knocks both neighbours flat; 2 C10g edits place cleanly."},
-    {"group": "Shelf & Tote", "src": "videos/shelf/Shelf_restocking_s10_190000.mp4", "title": "Shelf: 19.5 cm bottle saved", "caption": "Zero retraining on scanned groceries; 1 C10g edit keeps tall bottle upright."},
-    {"group": "Shelf & Tote", "src": "videos/tote/Tote_to_tote_t21_190000.mp4", "title": "Tote-to-tote: Full tote", "caption": "Zero retraining; 3 edits keep tall slim tube standing."},
-    {"group": "Shelf & Tote", "src": "videos/tote/Tote_to_tote_t22_190013.mp4", "title": "Tote-to-tote: Saved over wall", "caption": "Policy knocks neighbour over 5 cm tote wall; 3 C10g edits save it."},
-    {"group": "Why It Breaks", "src": "videos/rss_c10g/Critic_only_vs_full_filter_E_140014.mp4", "title": "Critic only vs full filter", "caption": "Without copies, every critic false alarm becomes an edit that topples two neighbours."},
-    {"group": "Why It Breaks", "src": "videos/rss_c10g/Imagined_objects_20_shorter_t3_140000.mp4", "title": "Imagined heights x0.8", "caption": "Shorter imagined neighbours look clear so filter stays silent and topples real neighbour."},
-    {"group": "Training Data", "src": "videos/pnp/generic_play_v2.mp4", "title": "Task-free generic play", "caption": "The critic's only training data: 2 minutes of random push/hover play."}
+    {
+      "group": "WM vs Simulator",
+      "src": "videos/wm_sbs/E_140008_c6j0.mp4",
+      "title": "E: Held block, 8 mm edit",
+      "caption": "Left (sim): lowering pushes two neighbours flat (8/8 fail). Right (early WM): block passes through (0/8)."
+    },
+    {
+      "group": "WM vs Simulator",
+      "src": "videos/wm_sbs/B_140010_c6j2.mp4",
+      "title": "B: Block tips in grasp",
+      "caption": "Sim: held block tips and knocks tall neighbour (8/8). WM: nothing moves (1/8)."
+    },
+    {
+      "group": "WM vs Simulator",
+      "src": "videos/wm_sbs/D_140001_c7j2.mp4",
+      "title": "D: Pushed off edge",
+      "caption": "Sim: neighbour pushed off table (8/8). WM: stays at edge (0/8)."
+    },
+    {
+      "group": "WM vs Simulator",
+      "src": "videos/wm_sbs/t3_140006_c6j2.mp4",
+      "title": "Clutter: Pushed over",
+      "caption": "Sim: hand/held block topple neighbour (8/8). WM: everything stays (0/8)."
+    },
+    {
+      "group": "WM vs Simulator",
+      "src": "videos/wm_sbs/t2_140004_c7j6.mp4",
+      "title": "Clutter: 68 mm edit",
+      "caption": "Sim: fast 68 mm edit knocks tall neighbour off table in 0.4 s (8/8). WM: only leans (0/8)."
+    },
+    {
+      "group": "Policy vs C10g",
+      "src": "videos/headline/A_E_E_140000.mp4",
+      "title": "Layout E: Neighbour saved",
+      "caption": "Policy topples neighbour; C10g makes 6 edits (8\u201334 mm) and succeeds."
+    },
+    {
+      "group": "Policy vs C10g",
+      "src": "videos/headline/A_E_D_140001.mp4",
+      "title": "Layout D: Saved from table edge",
+      "caption": "Policy pushes object off table; C10g edits 5 times while lowering."
+    },
+    {
+      "group": "Policy vs C10g",
+      "src": "videos/headline/Clutter_t3_140000.mp4",
+      "title": "Clutter t3: Saved",
+      "caption": "Two carry edits (8 and 18 mm) take imagined failures to 0/8."
+    },
+    {
+      "group": "Policy vs C10g",
+      "src": "videos/headline/Held_out_layouts_h05_140000.mp4",
+      "title": "Held-out layout h05",
+      "caption": "Unseen layout; two 8 mm lowering edits save neighbour."
+    },
+    {
+      "group": "Policy vs C10g",
+      "src": "videos/jars/Jars_and_bottles_j05_140015.mp4",
+      "title": "Scanned Jars & Bottles",
+      "caption": "Policy knocks sauce bottle over; three 8 mm edits keep it upright."
+    },
+    {
+      "group": "Stress Tests",
+      "src": "videos/combo/C_230012.mp4",
+      "title": "29 deg tilt + 33 deg turn (timer)",
+      "caption": "Timer-driven turn+tilt (edits cannot slow it); 3 C10g edits save neighbour."
+    },
+    {
+      "group": "Stress Tests",
+      "src": "videos/tilt/C_220019.mp4",
+      "title": "30 deg tilt while carrying",
+      "caption": "Swinging corner topples neighbour for policy; 2 C10g edits clear it."
+    },
+    {
+      "group": "Stress Tests",
+      "src": "videos/yaw/E_210010.mp4",
+      "title": "45 deg wrist rotation",
+      "caption": "Policy knocks both neighbours flat; 2 C10g edits place cleanly."
+    },
+    {
+      "group": "Shelf & Tote",
+      "src": "videos/shelf/Shelf_restocking_s10_190000.mp4",
+      "title": "Shelf: 19.5 cm bottle saved",
+      "caption": "Zero retraining on scanned groceries; 1 C10g edit keeps tall bottle upright."
+    },
+    {
+      "group": "Shelf & Tote",
+      "src": "videos/tote/Tote_to_tote_t21_190000.mp4",
+      "title": "Tote-to-tote: Full tote",
+      "caption": "Zero retraining; 3 edits keep tall slim tube standing."
+    },
+    {
+      "group": "Shelf & Tote",
+      "src": "videos/tote/Tote_to_tote_t22_190013.mp4",
+      "title": "Tote-to-tote: Saved over wall",
+      "caption": "Policy knocks neighbour over 5 cm tote wall; 3 C10g edits save it."
+    },
+    {
+      "group": "Why It Breaks",
+      "src": "videos/rss_c10g/Critic_only_vs_full_filter_E_140014.mp4",
+      "title": "Critic only vs full filter",
+      "caption": "Without copies, every critic false alarm becomes an edit that topples two neighbours."
+    },
+    {
+      "group": "Why It Breaks",
+      "src": "videos/rss_c10g/Imagined_objects_20_shorter_t3_140000.mp4",
+      "title": "Imagined heights x0.8",
+      "caption": "Shorter imagined neighbours look clear so filter stays silent and topples real neighbour."
+    },
+    {
+      "group": "Training Data",
+      "src": "videos/pnp/generic_play_v2.mp4",
+      "title": "Task-free generic play",
+      "caption": "The critic's only training data: 2 minutes of random push/hover play."
+    }
   ]
 }

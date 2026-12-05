@@ -301,7 +301,7 @@ class ICLData:
                     mask[b, i] = True
         return clips, mask
 
-    def sample_batch(self, rng, need_ctx=True):
+    def sample_batch(self, rng, need_ctx=True, drop_prob=P_DROP):
         """Purely kinematic regime-balanced batch (80 play + 48 bundle = 128; ZERO failure taxonomy)."""
         ip_u = rng.integers(len(self.pw), size=16)
         ip_a = self.pw_active[rng.integers(len(self.pw_active), size=32)]
@@ -349,7 +349,7 @@ class ICLData:
         if need_ctx:
             # Mix full (task+probe, 70%) and task-only (30%) so model works with or without probe!
             mode = "full" if rng.random() < 0.7 else "task"
-            clips, cmask = self.gather_ctx(rng, sc_all, ep_all, mode=mode, drop_prob=P_DROP)
+            clips, cmask = self.gather_ctx(rng, sc_all, ep_all, mode=mode, drop_prob=drop_prob)
         else:
             clips = np.zeros((B, NO, K_CTX, CLIP_DIM), dtype=np.float32)
             cmask = np.zeros((B, NO, K_CTX), dtype=bool)
@@ -419,12 +419,16 @@ class ICLExtKptWM(nn.Module):
     When q_cond=True (Track 2b), cross-attention queries contact clips at each step using the current body-frame
     push/contact vector + object token (direct cause->effect matching)."""
 
-    def __init__(self, d=128, layers=4, use_ctx=True, q_cond=False):
+    def __init__(self, d=128, layers=4, use_ctx=True, q_cond=False, zero_gate=False, use_flow=False):
         super().__init__()
         self.d = d
         self.use_ctx = use_ctx
         self.q_cond = q_cond
+        self.zero_gate = zero_gate
+        self.use_flow = use_flow
         self.trunk = WM.ExtKptWM(d=d, layers=layers, use_aa=True)
+        if use_flow:
+            self.flow_head = WM.ResidualFlowHead(d=d)
         if use_ctx:
             self.c1 = nn.Linear(CLIP_DIM, d)
             self.c2 = nn.Linear(d, d)
@@ -472,9 +476,12 @@ class ICLExtKptWM(nn.Module):
         y = y.transpose(0, 2, 1, 3).reshape(B, NO, self.d)
         y = self.o_proj(y)
         z = self.f2(nn.gelu(self.f1(y))) * st[..., 12:13]
+        if self.zero_gate:
+            has_ctx = mx.any(cmask, axis=-1, keepdims=True).astype(mx.float32)
+            z = z * has_ctx
         return z
 
-    def step(self, x, st, cmd2, kpts, shape_code, ctx_emb):
+    def _backbone(self, x, st, cmd2, kpts, shape_code, ctx_emb):
         tr = self.trunk
         B = x.shape[0]
         o = x[:, :NO * 13].reshape(B, NO, 13)
@@ -524,12 +531,20 @@ class ICLExtKptWM(nn.Module):
         bias = mx.concatenate([zeros_col, mx.concatenate([zeros_row, eb], axis=2)], axis=3)
         pad = mx.concatenate([mx.zeros((B, 1), dtype=mx.bool_), st[..., 12] < 0.5], axis=1)
         bias = mx.where(pad[:, None, None, :], -1e9, bias)
+        obj_pad = st[..., 12] < 0.5
+        obj_bias = mx.where(obj_pad[:, None, None, :], -1e9, eb)
 
         for blk in tr.blocks:
             h = blk(h, bias)
-        out = tr.ho2(nn.gelu(tr.ho1(h[:, 1:])))
+        h_obj = h[:, 1:]
+        out = tr.ho2(nn.gelu(tr.ho1(h_obj)))
         oh = tr.hh2(nn.gelu(tr.hh1(h[:, 0])))
+        return out, oh, h_obj, obj_bias
 
+    def _apply_step(self, x, st, cmd2, out, oh):
+        B = x.shape[0]
+        o = x[:, :NO * 13].reshape(B, NO, 13)
+        hp, hq, fg = x[:, D1:D1 + 3], x[:, D1 + 3:D1 + 7], x[:, D1 + 10:D1 + 11]
         pos = o[..., :3] + out[..., 0:3] * 0.01
         q = WM.quat_mul(WM.aa_to_quat(out[..., 3:6] * 0.1), o[..., 3:7])
         q = q / mx.maximum(mx.sqrt(mx.sum(q * q, axis=-1, keepdims=True)), 1e-8)
@@ -546,6 +561,21 @@ class ICLExtKptWM(nn.Module):
         fg2 = mx.clip(fg + oh[:, 9:10] * 0.01, 0.0, 0.085)
         return mx.concatenate([o2.reshape(B, NO * 13), cmd2[:, -1, :3], cmd2[:, -1, 3:4], hp2, hq2, hv2, fg2], axis=1)
 
+    def step(self, x, st, cmd2, kpts, shape_code, ctx_emb, sample_flow=False, n_flow_steps=4, r_init=None, temp=0.5):
+        out_det, oh, h_obj, obj_bias = self._backbone(x, st, cmd2, kpts, shape_code, ctx_emb)
+        if sample_flow and self.use_flow:
+            ex = st[..., 12:13]
+            r = self.flow_head.sample_residual(h_obj, out_det, obj_bias, ex, n_steps=n_flow_steps, r_init=r_init, temp=temp)
+            out = out_det + r
+        else:
+            out = out_det
+        return self._apply_step(x, st, cmd2, out, oh)
+
+    def step_with_aux(self, x, st, cmd2, kpts, shape_code, ctx_emb):
+        out_det, oh, h_obj, obj_bias = self._backbone(x, st, cmd2, kpts, shape_code, ctx_emb)
+        x_next = self._apply_step(x, st, cmd2, out_det, oh)
+        return x_next, out_det, h_obj, obj_bias
+
 
 def build_arm(arm):
     if arm in ("nom_noctx", "oracle_true"):
@@ -554,6 +584,8 @@ def build_arm(arm):
         return ICLExtKptWM(d=128, layers=4, use_ctx=True, q_cond=False)
     if arm == "icl_qcond":
         return ICLExtKptWM(d=128, layers=4, use_ctx=True, q_cond=True)
+    if arm == "icl_flow_corr":
+        return ICLExtKptWM(d=128, layers=4, use_ctx=True, q_cond=False, zero_gate=True, use_flow=True)
     raise ValueError(f"unknown arm: {arm}")
 
 
@@ -562,50 +594,98 @@ def train(arm, out_path, steps, every=0, sc_dir=ICL_SC):
     mx.random.seed(0)
     rng = np.random.default_rng(0)
     use_true = (arm == "oracle_true")
-    use_ctx = arm in ("icl_extkpt", "icl_qcond")
+    use_ctx = arm in ("icl_extkpt", "icl_qcond", "icl_flow_corr")
+    use_flow = (arm == "icl_flow_corr")
+    drop_prob = 0.35 if arm == "icl_flow_corr" else P_DROP
     D = ICLData(sc_dir, split="train", use_true_phys=use_true)
     model = build_arm(arm)
     mx.eval(model.parameters())
     n_params = sum(p.size for _, p in nn.utils.tree_flatten(model.parameters()))
     print(f"wm_icl_mlx train arm={arm} inst={len(D.names)} play_win={len(D.pw)} bundle_win={len(D.BX)} "
           f"pw_act={len(D.pw_active)} pw_rich={len(D.pw_rich)} b_rich={len(D.b_rich)} "
-          f"params={n_params:,} steps={steps} use_true={use_true} use_ctx={use_ctx}", flush=True)
+          f"params={n_params:,} steps={steps} use_true={use_true} use_ctx={use_ctx} use_flow={use_flow} p_drop={drop_prob}", flush=True)
 
     schedule = optim.cosine_decay(3e-4, max(steps, 1))
     opt = optim.AdamW(learning_rate=schedule, weight_decay=1e-4)
 
-    def loss_fn(model, x, cm, tg, st, kp, wobj, clips, cmask):
-        sc = model.trunk.encode_shape(kp, st)
-        ctx = model.encode_ctx(clips, cmask, sc, st)
-        lo = mx.array(0.0)
-        lh = mx.array(0.0)
-        for u in range(U):
-            x = model.step(x, st, cm[:, 2 * u:2 * u + 2], kp, sc, ctx)
-            wu = 1.0 if u == 0 else 0.5
-            lo = lo + mx.mean(mx.sum(WM.state_err_per_obj(x, tg[:, u]) * wobj, axis=1)) * wu
-            lh = lh + mx.mean(WM.hand_err(x, tg[:, u])) * wu
-        return lo + lh, (lo, lh)
+    if use_flow:
+        def loss_fn(model, x, cm, tg, st, kp, wobj, clips, cmask, tau_all, r0_all):
+            ex = st[..., 12]
+            ex_norm = ex / mx.maximum(mx.sum(ex, axis=1, keepdims=True), 1.0)
+            ex_1 = st[..., 12:13]
+            sc = model.trunk.encode_shape(kp, st)
+            ctx = model.encode_ctx(clips, cmask, sc, st)
+            lo = mx.array(0.0)
+            lh = mx.array(0.0)
+            lfm = mx.array(0.0)
+            for u in range(U):
+                x_prev = x
+                x, out_det, h_obj, obj_bias = model.step_with_aux(x_prev, st, cm[:, 2 * u:2 * u + 2], kp, sc, ctx)
+                wu = 1.0 if u == 0 else 0.5
+                lo = lo + mx.mean(mx.sum(WM.state_err_per_obj(x, tg[:, u]) * wobj, axis=1)) * wu
+                lh = lh + mx.mean(WM.hand_err(x, tg[:, u])) * wu
+                r1 = mx.clip(mx.stop_gradient(WM.target_delta_norm(x_prev, tg[:, u]) - out_det), -15.0, 15.0) * ex_1
+                tau = tau_all[u]
+                r0 = r0_all[u] * ex_1
+                r_tau = (1.0 - tau) * r0 + tau * r1
+                r1_hat = model.flow_head(r_tau, tau, mx.stop_gradient(h_obj), mx.stop_gradient(out_det), mx.stop_gradient(obj_bias), ex_1)
+                fm_per_obj = mx.sum(((r1_hat - r1) ** 2) * WM.FM_WEIGHTS[None, None, :], axis=-1)
+                lfm = lfm + mx.mean(mx.sum(fm_per_obj * ex_norm, axis=1)) * wu
+            return lo + lh + WM.FM_LAMBDA * lfm, (lo, lh, lfm)
 
-    loss_and_grad = nn.value_and_grad(model, loss_fn)
-    state = [model.state, opt.state]
+        loss_and_grad = nn.value_and_grad(model, loss_fn)
+        state = [model.state, opt.state]
 
-    @partial(mx.compile, inputs=state, outputs=state)
-    def step(x, cm, tg, st, kp, wobj, clips, cmask):
-        (loss, (lo, lh)), grads = loss_and_grad(model, x, cm, tg, st, kp, wobj, clips, cmask)
-        grads, _ = optim.clip_grad_norm(grads, max_norm=1.0)
-        opt.update(model, grads)
-        return loss, lo, lh
+        @partial(mx.compile, inputs=state, outputs=state)
+        def step(x, cm, tg, st, kp, wobj, clips, cmask, tau_all, r0_all):
+            (loss, (lo, lh, lfm)), grads = loss_and_grad(model, x, cm, tg, st, kp, wobj, clips, cmask, tau_all, r0_all)
+            grads, _ = optim.clip_grad_norm(grads, max_norm=1.0)
+            opt.update(model, grads)
+            return loss, lo, lh, lfm
+    else:
+        def loss_fn(model, x, cm, tg, st, kp, wobj, clips, cmask):
+            sc = model.trunk.encode_shape(kp, st)
+            ctx = model.encode_ctx(clips, cmask, sc, st)
+            lo = mx.array(0.0)
+            lh = mx.array(0.0)
+            for u in range(U):
+                x = model.step(x, st, cm[:, 2 * u:2 * u + 2], kp, sc, ctx)
+                wu = 1.0 if u == 0 else 0.5
+                lo = lo + mx.mean(mx.sum(WM.state_err_per_obj(x, tg[:, u]) * wobj, axis=1)) * wu
+                lh = lh + mx.mean(WM.hand_err(x, tg[:, u])) * wu
+            return lo + lh, (lo, lh)
+
+        loss_and_grad = nn.value_and_grad(model, loss_fn)
+        state = [model.state, opt.state]
+
+        @partial(mx.compile, inputs=state, outputs=state)
+        def step(x, cm, tg, st, kp, wobj, clips, cmask):
+            (loss, (lo, lh)), grads = loss_and_grad(model, x, cm, tg, st, kp, wobj, clips, cmask)
+            grads, _ = optim.clip_grad_norm(grads, max_norm=1.0)
+            opt.update(model, grads)
+            return loss, lo, lh
 
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     for it in range(steps):
-        batch = D.sample_batch(rng, need_ctx=use_ctx)
-        loss, lo, lh = step(*batch)
-        mx.eval(loss, lo, lh, state)
+        batch = D.sample_batch(rng, need_ctx=use_ctx, drop_prob=drop_prob)
+        if use_flow:
+            B_cur = batch[0].shape[0]
+            z_tau = rng.normal(0.0, 1.0, (1, B_cur, 1, 1)).astype(np.float32)
+            tau_all = mx.array(np.broadcast_to(1.0 / (1.0 + np.exp(-z_tau)), (U, B_cur, 1, 1)).copy().astype(np.float32))
+            r0_one = rng.normal(0.0, 1.0, (1, B_cur, NO, 12)).astype(np.float32)
+            r0_all = mx.array(np.broadcast_to(r0_one, (U, B_cur, NO, 12)).copy().astype(np.float32))
+            loss, lo, lh, lfm = step(*batch, tau_all, r0_all)
+            mx.eval(loss, lo, lh, lfm, state)
+        else:
+            loss, lo, lh = step(*batch)
+            lfm = mx.array(0.0)
+            mx.eval(loss, lo, lh, state)
         if it % 1000 == 0 or it == steps - 1:
             el = time.time() - t0
             ms = 1000.0 * el / max(it + 1, 1)
-            print(f"step {it:5d}/{steps} loss={float(loss):.3f} obj={float(lo):.3f} hand={float(lh):.3f} "
+            extra = f" fm={float(lfm):.3f}" if use_flow else ""
+            print(f"step {it:5d}/{steps} loss={float(loss):.3f} obj={float(lo):.3f} hand={float(lh):.3f}{extra} "
                   f"ms/step={ms:.1f} wall_s={el:.0f}", flush=True)
         if every and (it + 1) % every == 0 and it + 1 < steps:
             ck = str(Path(out_path).with_name(f"{Path(out_path).stem}_s{it + 1}.safetensors"))
@@ -667,7 +747,8 @@ def _ridge_probe(model, D_tr, D_te):
 
 def eval_icl(arm, model_path, out_json, sc_dir=ICL_SC):
     use_true = (arm == "oracle_true")
-    use_ctx = arm in ("icl_extkpt", "icl_qcond")
+    use_ctx = arm in ("icl_extkpt", "icl_qcond", "icl_flow_corr")
+    use_flow = (arm == "icl_flow_corr")
     D_te = ICLData(sc_dir, split="test", use_true_phys=use_true)
     model = build_arm(arm)
     model.load_weights(str(model_path))
@@ -703,7 +784,7 @@ def eval_icl(arm, model_path, out_json, sc_dir=ICL_SC):
     f_win = tf.any(axis=1)
     moved_gt = ((np.linalg.norm(o1t[..., :3] - o0[..., :3], axis=-1) > 0.002) | (np.abs(tt - t0) > 2.0)) & ex
 
-    per_inst_mse = {}
+    per_inst_mse, per_inst_med = {}, {}
     N_inst = len(D_te.names)
     for mode in modes:
         rng = np.random.default_rng(20261204)
@@ -733,7 +814,7 @@ def eval_icl(arm, model_path, out_json, sc_dir=ICL_SC):
             sc = model.trunk.encode_shape(kp, st)
             ctx = model.encode_ctx(cb, mb, sc, st)
             for t in range(X.shape[1] - 1):
-                x = model.step(x, st, u_b[:, 2 * t:2 * t + 2], kp, sc, ctx)
+                x = model.step(x, st, u_b[:, 2 * t:2 * t + 2], kp, sc, ctx, sample_flow=False)
             e_obj = WM.state_err_per_obj(x, mx.array(X[sl, -1]))
             mx.eval(x, e_obj)
             preds.append(np.asarray(x))
@@ -742,8 +823,12 @@ def eval_icl(arm, model_path, out_json, sc_dir=ICL_SC):
         xn = np.concatenate(preds, axis=0)
         eobj = np.concatenate(errs_per_obj, axis=0)
         o1p = xn[:, :NO * 13].reshape(-1, NO, 13)
-        pf = nf(o1p, WM._tilt_np(o1p))
+        tp = WM._tilt_np(o1p)
+        pf = nf(o1p, tp)
         pw = pf.any(axis=1)
+        drop_p = (o1p[..., 2] < TABLE_Z - 0.02) & (o0[..., 2] >= TABLE_Z - 0.02) & ex
+        eff_det = np.where((t0 < TOPPLE_DEG) & ex, np.where(drop_p, 90.0, tp), 0.0)
+        auroc_det = WM._auroc_np(f_win, eff_det.max(axis=1))
 
         nc_mse = float(eobj[moved_gt].mean()) if moved_gt.any() else 0.0
         nc_med = float(np.median(eobj[moved_gt])) if moved_gt.any() else 0.0
@@ -752,17 +837,20 @@ def eval_icl(arm, model_path, out_json, sc_dir=ICL_SC):
         obj_rec = float((tf & pf).sum() / max(tf.sum(), 1))
         obj_fa1k = float(1000.0 * (~tf & pf).sum() / max(ex.sum(), 1))
 
-        # Per-instance near-contact MSE for paired layout win-rate (matched vs wrong_draw)
-        imse = {}
+        # Per-instance near-contact MSE & median for paired layout win-rate (matched vs wrong_draw)
+        imse, imed = {}, {}
         for j in range(N_inst):
             mj = (sc_ids == j)[:, None] & moved_gt
             if mj.any():
                 imse[j] = float(eobj[mj].mean())
+                imed[j] = float(np.median(eobj[mj]))
         per_inst_mse[mode] = imse
+        per_inst_med[mode] = imed
 
-        out["modes"][mode] = {
+        m_entry = {
             "near_contact_mse": round(nc_mse, 3),
             "near_contact_med": round(nc_med, 3),
+            "auroc_det": round(auroc_det, 4) if auroc_det is not None else None,
             "win_recall": round(win_rec, 4),
             "win_fa": round(win_fa, 4),
             "obj_recall": round(obj_rec, 4),
@@ -771,10 +859,56 @@ def eval_icl(arm, model_path, out_json, sc_dir=ICL_SC):
             "caught": int((tf & pf).sum()),
         }
 
+        if use_flow:
+            # K=8 trajectory-coherent flow rollouts (corr=True, temp=0.5)
+            mx.random.seed(42)
+            k_copies = 8
+            preds_k = []
+            for i0 in range(0, len(X), 64):
+                sl = slice(i0, min(len(X), i0 + 64))
+                bs = sl.stop - sl.start
+                x = mx.repeat(mx.array(X[sl, 0]), k_copies, axis=0)
+                st = mx.repeat(mx.array(st_all[sl]), k_copies, axis=0)
+                kp = mx.repeat(mx.array(kp_all[sl]), k_copies, axis=0)
+                u_b = mx.repeat(mx.array(U_cmd[sl]), k_copies, axis=0)
+                cb = mx.repeat(mx.array(c_tbl[sc_ids[sl], ep_ids[sl]]), k_copies, axis=0)
+                mb = mx.repeat(mx.array(m_tbl[sc_ids[sl], ep_ids[sl]]), k_copies, axis=0)
+                sc = model.trunk.encode_shape(kp, st)
+                ctx = model.encode_ctx(cb, mb, sc, st)
+                z_fixed = mx.random.normal((bs * k_copies, NO, 12)) * 0.5
+                for t in range(X.shape[1] - 1):
+                    x = model.step(x, st, u_b[:, 2 * t:2 * t + 2], kp, sc, ctx,
+                                   sample_flow=True, n_flow_steps=4, r_init=z_fixed, temp=0.5)
+                mx.eval(x)
+                preds_k.append(np.asarray(x).reshape(bs, k_copies, -1))
+            xn_k = np.concatenate(preds_k, axis=0)
+            o1_k = xn_k[..., :NO * 13].reshape(-1, k_copies, NO, 13)
+            t_k = WM._tilt_np(o1_k)
+            pf_k = (((t_k >= TOPPLE_DEG) & (t0[:, None, :] < TOPPLE_DEG))
+                    | ((o1_k[..., 2] < TABLE_Z - 0.02) & (o0[:, None, :, 2] >= TABLE_Z - 0.02))) & ex[:, None, :]
+            n_win = pf_k.any(2).sum(1)
+            n_obj = pf_k.sum(1)
+            auroc_fl = WM._auroc_np(f_win, n_win / float(k_copies))
+            fl_res = {"auroc_flow": round(auroc_fl, 4) if auroc_fl is not None else None}
+            for v in (2, 4, 6):
+                pw_v = n_win >= v
+                pf_v = n_obj >= v
+                fl_res[f"vote_{v}"] = {
+                    "win_recall": round(float(pw_v[f_win].mean()), 4),
+                    "win_fa": round(float((~f_win[pw_v]).mean()), 4) if pw_v.any() else None,
+                    "obj_recall": round(float((tf & pf_v).sum() / max(tf.sum(), 1)), 4),
+                    "obj_fa_per_1k": round(float(1000.0 * (~tf & pf_v).sum() / max(ex.sum(), 1)), 2),
+                }
+            m_entry["flow_k8_t05"] = fl_res
+
+        out["modes"][mode] = m_entry
+
     if "matched" in per_inst_mse and "wrong_draw" in per_inst_mse:
         common = sorted(set(per_inst_mse["matched"]) & set(per_inst_mse["wrong_draw"]))
-        wins = sum(1 for j in common if per_inst_mse["matched"][j] < per_inst_mse["wrong_draw"][j])
-        out["matched_beats_wrong_draw_instances"] = f"{wins}/{len(common)} ({100.0 * wins / max(len(common), 1):.1f}%)"
+        wins_mse = sum(1 for j in common if per_inst_mse["matched"][j] < per_inst_mse["wrong_draw"][j])
+        wins_med = sum(1 for j in common if per_inst_med["matched"][j] < per_inst_med["wrong_draw"][j])
+        out["matched_beats_wrong_draw_mse"] = f"{wins_mse}/{len(common)} ({100.0 * wins_mse / max(len(common), 1):.1f}%)"
+        out["matched_beats_wrong_draw_med"] = f"{wins_med}/{len(common)} ({100.0 * wins_med / max(len(common), 1):.1f}%)"
 
     if use_ctx:
         D_tr = ICLData(sc_dir, split="train", use_true_phys=False)
