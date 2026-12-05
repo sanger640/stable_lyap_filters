@@ -2,7 +2,7 @@
   "meta": {
     "title": "Second Thoughts \u00b7 Research OS",
     "subtitle": "Play-trained safety filter & learned intuitive-physics world model for unseen manipulation policies",
-    "updated": "2026-12-05 02:45 EST",
+    "updated": "2026-12-05 07:07 EST",
     "branch": "execution-noise-fork-monitor",
     "paper": {
       "venue": "RSS 2027 Stage 1",
@@ -48,53 +48,53 @@
     }
   ],
   "active_experiment": {
-    "id": "mlx_extkpt_1k_scale",
-    "title": "Stage 2 Step 3: 1,000-Scene Scale-Up of ExtKptFlowWM on Apple M5",
-    "status": "STRONG SCALING WIN \u2014 Project-best AUROC 0.8810, win FA 0.2223, +11.4 pts det mesh recall, +15.8 pts k-layout over 600k-step 3090 model (ZERO failure labels!)",
-    "machine": "Apple M5 (MLX 0.32.5)",
-    "protocol_key": "state_filter_v2.wm_gso.mlx_extkpt_1k_scale",
-    "dataset": "1,000 scenes (500 primitive + 500 scanned GSO; 130,676 play + 49,242 bundle windows; 40k steps = 57.2 min, zero failure taxonomy)",
-    "pass_bar": "5x scene scaling cleanly broke the 200-scene ceiling: det K=1 @30k jumped +11.4 pts mesh (0.247->0.361) & +13.1 pts k-layout (0.314->0.444), matching 3090 champion on prim (0.683 vs 0.677). K=8 coherent flow @40k hit project-best AUROC 0.8810 (+3.36 pts over own det), vote>=4/8 cut win FA to 0.2223 (below 3090 champion 0.2256!) with 0.615 mean / 0.498 k-layout, and vote>=2/8 hit 0.777 mean / 0.559 mesh (@30k) / 0.690 k-layout (@30k) at 0.341 FA. Next: closed-loop C10g evaluation of extkpt_flow_1k to beat ctx0 R=0.641!",
+    "id": "mlx_extkpt_1k_c10g",
+    "title": "Killing Check #10 (Stage 2 Step 3b): Closed-Loop C10g Test of 1,000-Scene extkpt_flow_1k",
+    "status": "FAIL on pooled fails (30\u201332/60 vs KC9 25/60 & 3090 ctx0 21/60) \u2014 standout t3 flow win (4/20 = MuJoCo copies!) & 93.3% succ; isolates 40k-step / 2.5-ep/scene under-training vs ctx0's 600k steps / 20 eps/scene",
+    "machine": "Apple M5 (MLX 0.32.5 + CPU C10g critic)",
+    "protocol_key": "state_filter_v2.wm_gso.mlx_extkpt_1k_c10g",
+    "dataset": "60 paired closed-loop C10g episodes (t3, h05, k05 x 20; seeds 140000..140019; zero MuJoCo physics inside copies)",
+    "pass_bar": "FAIL (30-32/60 vs bar <=20/60): despite superior offline AUROC (0.881) and t3 flow matching exact MuJoCo copies (4/20 fails, 20/20 succ), 1k_scale trained only 40k steps on 2,500 eps (2.5x less per-scene exposure than KC9, 8x fewer eps & 15x fewer steps than 3090 ctx0's 20,000 eps / 600k steps), causing under-editing on h05 (2.65 vs 4.85 edits/ep) and boosting success to 93.3% at the cost of failures. Next: train ExtKptFlowWM on full 20k-ep cluster data (200k+ steps) or longer M5 run!",
     "arms": [
       {
-        "name": "KC7b 200-sc flow (vote>=4/8)",
-        "desc": "200-scene baseline (AUROC 0.8644, win FA 0.269)",
+        "name": "scale1k_det (1k sc, 40k M5)",
+        "desc": "t3 9/20, h05 15/20, k05 8/20 \u2014 56/60 (93.3%) succ, under-edits on h05 (2.65/ep)",
         "status": "done",
-        "eta": "29 min",
-        "prim_recall": 0.6167,
-        "mesh_recall": 0.3333,
-        "mean_recall": 0.5945,
-        "fa": "win 0.269 / mesh 6.79"
+        "eta": "60 paired eps",
+        "prim_recall": 0.467,
+        "mesh_recall": 0.6,
+        "mean_recall": 0.467,
+        "fa": "32/60 fail | 56/60 succ"
       },
       {
-        "name": "Step 3 1k-sc det @30k (K=1)",
-        "desc": "+11.4 pts mesh & +13.1 pts k-layout vs KC7b det; beats 3090 on prim (0.683)!",
+        "name": "scale1k_flow_any (1k sc, 40k M5)",
+        "desc": "t3 4/20 (matches MuJoCo copies!), h05 15/20, k05 11/20 \u2014 55/60 (91.7%) succ",
         "status": "done",
-        "eta": "43 min",
-        "prim_recall": 0.6832,
-        "mesh_recall": 0.3607,
-        "mean_recall": 0.5918,
-        "fa": "win 0.270 / mesh 8.31"
+        "eta": "60 paired eps",
+        "prim_recall": 0.5,
+        "mesh_recall": 0.45,
+        "mean_recall": 0.5,
+        "fa": "30/60 fail | 55/60 succ"
       },
       {
-        "name": "Step 3 1k-sc flow @40k (vote>=4/8)",
-        "desc": "Project-best AUROC 0.8810! Lower win FA (0.222) than KC4 & 3090 champion!",
+        "name": "KC9 200-sc det (200 sc, 20k M5)",
+        "desc": "t3 5/20, h05 13/20, k05 7/20 \u2014 53/60 succ (100 steps/scene vs 40)",
         "status": "done",
-        "eta": "57 min (85.9 ms/step)",
-        "prim_recall": 0.609,
-        "mesh_recall": 0.3562,
-        "mean_recall": 0.6154,
-        "fa": "win 0.222 / mesh 7.43"
+        "eta": "same 60 eps",
+        "prim_recall": 0.583,
+        "mesh_recall": 0.65,
+        "mean_recall": 0.583,
+        "fa": "25/60 fail | 53/60 succ"
       },
       {
-        "name": "Step 3 1k-sc flow @30k/40k (vote>=2/8)",
-        "desc": "0.777 mean, 0.559 mesh (@30k), 0.690 k-layout (@30k) \u2014 +11-16 pts over 600k-step 3090!",
+        "name": "Ref: ctx0 champion (1k sc, 600k 3090)",
+        "desc": "t3 7/20, h05 9/20, k05 5/20 \u2014 51/60 succ (20,000 eps, 600k steps)",
         "status": "done",
-        "eta": "57 min",
-        "prim_recall": 0.762,
-        "mesh_recall": 0.5297,
-        "mean_recall": 0.7774,
-        "fa": "win 0.341 / mesh 24.54"
+        "eta": "same 60 eps",
+        "prim_recall": 0.65,
+        "mesh_recall": 0.75,
+        "mean_recall": 0.65,
+        "fa": "21/60 fail | 51/60 succ"
       }
     ]
   },
