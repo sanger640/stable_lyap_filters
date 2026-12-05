@@ -358,20 +358,81 @@ class ICLData:
 
 
 # ------------------------------------------------------------------------------------------------ Unfrozen ICL Model
-class ICLExtKptWM(nn.Module):
-    """Unfrozen ExtKptWM(use_aa=True) + per-object body-frame contact-clip 4-head cross-attention."""
+def _query_cause_body_frame(x, st, cmd2):
+    """Exact 28-dim body-frame 'cause' vector matching clips[..., :28] so cross-attention can directly match
+    the current push direction/height/neighbour against past contact clips in object i's own body frame."""
+    x = mx.stop_gradient(x)
+    B = x.shape[0]
+    o = x[:, :NO * 13].reshape(B, NO, 13)
+    ex = st[..., 12] > 0.5
+    p0, q0, lv0, av0 = o[..., :3], o[..., 3:7], o[..., 7:10], o[..., 10:13]
+    R0 = WM.quat_to_mat(q0)                                                 # (B, NO, 3, 3)
+    RiT = R0.swapaxes(-1, -2)                                               # (B, NO, 3, 3)
+    rot = lambda v: mx.einsum("bnij,bnj->bni", RiT, v)
 
-    def __init__(self, d=128, layers=4, use_ctx=True):
+    g_loc = RiT[..., :, 2]                                                  # R0^T @ e_z (B, NO, 3)
+    lv0_l = rot(lv0) / 0.1
+    av0_l = rot(av0) / 2.0
+
+    hp0 = x[:, D1:D1 + 3]
+    hp1 = cmd2[:, 0, :3]
+    hp2 = cmd2[:, 1, :3]
+    fg0 = x[:, D1 + 10:D1 + 11]
+    fg1 = mx.where(cmd2[:, 0:1, 3] > 0.9, mx.maximum(fg0 - 0.015, 0.0),
+                   mx.where(cmd2[:, 0:1, 3] < -0.9, mx.minimum(fg0 + 0.015, 0.08), fg0))
+    fg2 = mx.where(cmd2[:, 1:2, 3] > 0.9, mx.maximum(fg1 - 0.015, 0.0),
+                   mx.where(cmd2[:, 1:2, 3] < -0.9, mx.minimum(fg1 + 0.015, 0.08), fg1))
+    h0_l = rot(hp0[:, None, :] - p0) / 0.1
+    h1_l = rot(hp1[:, None, :] - p0) / 0.1
+    h2_l = rot(hp2[:, None, :] - p0) / 0.1
+    d0 = mx.sqrt(mx.sum((hp0[:, None, :] - p0) ** 2, axis=-1) + 1e-10)
+    d1 = mx.sqrt(mx.sum((hp1[:, None, :] - p0) ** 2, axis=-1) + 1e-10)
+    d2 = mx.sqrt(mx.sum((hp2[:, None, :] - p0) ** 2, axis=-1) + 1e-10)
+    dh = mx.minimum(mx.minimum(d0, d1), d2)[..., None] / 0.05
+    fg0_b = mx.broadcast_to((fg0 / 0.04)[:, None, :], (B, NO, 1))
+    fg2_b = mx.broadcast_to((fg2 / 0.04)[:, None, :], (B, NO, 1))
+
+    # Nearest neighbour in body frame (using current velocity * 0.4s as expected motion proxy)
+    diff_oo = p0[:, :, None, :] - p0[:, None, :, :]
+    dd = mx.sqrt(mx.sum(diff_oo * diff_oo, axis=-1) + 1e-10)
+    bad = (~ex[:, None, :]) | mx.eye(NO, dtype=mx.bool_)[None, :, :]
+    dd_m = mx.where(bad, 10.0, dd)
+    nb_j = mx.argmin(dd_m, axis=-1)                                         # (B, NO)
+    nb_d = mx.min(dd_m, axis=-1)                                            # (B, NO)
+    pnb = mx.take_along_axis(p0, nb_j[:, :, None], axis=1)
+    vnb = mx.take_along_axis(lv0, nb_j[:, :, None], axis=1)
+    has_nb = (nb_d < 5.0).astype(mx.float32)[..., None]
+    nb_rel = rot(pnb - p0) / 0.05 * has_nb
+    nb_dist = mx.clip(nb_d[..., None] / 0.05, 0.0, 5.0)
+    nb_mv = rot(vnb * 0.4) / 0.01 * has_nb
+
+    q_cause = mx.concatenate([
+        g_loc, lv0_l, av0_l,                                                # 9
+        h0_l, h1_l, h2_l, dh, fg0_b, fg2_b,                                 # 12
+        nb_rel, nb_dist, nb_mv,                                             # 7
+    ], axis=-1)                                                             # 28
+    return mx.clip(q_cause, -10.0, 10.0) * ex.astype(mx.float32)[..., None]
+
+
+class ICLExtKptWM(nn.Module):
+    """Unfrozen ExtKptWM(use_aa=True) + per-object body-frame contact-clip 4-head cross-attention.
+    When q_cond=True (Track 2b), cross-attention queries contact clips at each step using the current body-frame
+    push/contact vector + object token (direct cause->effect matching)."""
+
+    def __init__(self, d=128, layers=4, use_ctx=True, q_cond=False):
         super().__init__()
         self.d = d
         self.use_ctx = use_ctx
+        self.q_cond = q_cond
         self.trunk = WM.ExtKptWM(d=d, layers=layers, use_aa=True)
         if use_ctx:
             self.c1 = nn.Linear(CLIP_DIM, d)
             self.c2 = nn.Linear(d, d)
             self.cn = nn.LayerNorm(d)
             self.null_tok = mx.zeros((1, 1, 1, d))
-            self.q_proj = nn.Linear(64, d)                 # query from object's exterior shape code
+            # Key encoder emphasizes the 28-dim body-frame cause when q_cond=True
+            self.k_cause = nn.Linear(28, d) if q_cond else None
+            self.q_proj = nn.Linear(d + 28 if q_cond else 64, d)
             self.k_proj = nn.Linear(d, d)
             self.v_proj = nn.Linear(d, d)
             self.o_proj = nn.Linear(d, d)
@@ -384,25 +445,34 @@ class ICLExtKptWM(nn.Module):
             self.scale = (d // 4) ** -0.5
 
     def encode_ctx(self, clips, cmask, shape_code, st):
-        """Per-object 4-head cross-attention over [null_tok, clip_1..clip_K] -> (B, NO, d)."""
+        """If q_cond=False: returns static ctx_emb (B, NO, d).
+        If q_cond=True: pre-encodes clip K, V, mask once per rollout -> tuple (K_h, V_h, mb, static_pool)."""
         B = clips.shape[0]
         if not self.use_ctx:
             return mx.zeros((B, NO, self.d), dtype=mx.float32)
         hc = self.cn(self.c2(nn.gelu(self.c1(clips))))                                 # (B, NO, K, d)
         null = mx.broadcast_to(self.null_tok, (B, NO, 1, self.d))
         kv = mx.concatenate([null, hc], axis=2)                                        # (B, NO, K+1, d)
-        # Flatten (B*NO) for fast SDPA
         BN = B * NO
+        valid = mx.concatenate([mx.ones((B, NO, 1), dtype=mx.bool_), cmask], axis=2)   # (B, NO, K+1)
+        mb = mx.where(valid.reshape(BN, 1, 1, K_CTX + 1), 0.0, -1e9)
+        if self.q_cond:
+            kc = nn.gelu(self.k_cause(clips[..., :28]))                                # (B, NO, K, d) body-frame cause
+            k_in = mx.concatenate([null, hc + kc], axis=2)
+            k = self.k_proj(k_in).reshape(BN, K_CTX + 1, self.heads, self.d // self.heads).transpose(0, 2, 1, 3)
+            v = self.v_proj(kv).reshape(BN, K_CTX + 1, self.heads, self.d // self.heads).transpose(0, 2, 1, 3)
+            # Also return masked mean of encoded clips for post-hoc ridge probe inspection
+            mf = cmask.astype(mx.float32)[..., None]
+            pool = (mx.sum(hc * mf, axis=2) / mx.maximum(mx.sum(mf, axis=2), 1.0)) * st[..., 12:13]
+            return (k, v, mb, pool)
         q = self.q_proj(shape_code).reshape(BN, 1, self.heads, self.d // self.heads).transpose(0, 2, 1, 3)
         k = self.k_proj(kv).reshape(BN, K_CTX + 1, self.heads, self.d // self.heads).transpose(0, 2, 1, 3)
         v = self.v_proj(kv).reshape(BN, K_CTX + 1, self.heads, self.d // self.heads).transpose(0, 2, 1, 3)
-        valid = mx.concatenate([mx.ones((B, NO, 1), dtype=mx.bool_), cmask], axis=2)   # (B, NO, K+1)
-        mb = mx.where(valid.reshape(BN, 1, 1, K_CTX + 1), 0.0, -1e9)
         y = mx.fast.scaled_dot_product_attention(q, k, v, scale=self.scale, mask=mb)
         y = y.transpose(0, 2, 1, 3).reshape(B, NO, self.d)
         y = self.o_proj(y)
         z = self.f2(nn.gelu(self.f1(y))) * st[..., 12:13]
-        return z                                                                        # (B, NO, d)
+        return z
 
     def step(self, x, st, cmd2, kpts, shape_code, ctx_emb):
         tr = self.trunk
@@ -433,7 +503,18 @@ class ICLExtKptWM(nn.Module):
             ((cmd2[..., :3] - hp[:, None]) / 0.04).reshape(B, 6),
             cmd2[..., 3],
         ], axis=-1)
-        ho = tr.eo2(nn.gelu(tr.eo1(tok))) + ctx_emb
+        ho_base = tr.eo2(nn.gelu(tr.eo1(tok)))
+        if self.q_cond and self.use_ctx:
+            k_h, v_h, mb, _ = ctx_emb
+            q_cause = _query_cause_body_frame(x, st, cmd2)                          # (B, NO, 28)
+            q_in = mx.concatenate([ho_base, q_cause], axis=-1)                      # (B, NO, d+28)
+            q = self.q_proj(q_in).reshape(B * NO, 1, self.heads, self.d // self.heads).transpose(0, 2, 1, 3)
+            y = mx.fast.scaled_dot_product_attention(q, k_h, v_h, scale=self.scale, mask=mb)
+            y = y.transpose(0, 2, 1, 3).reshape(B, NO, self.d)
+            ctx_step = self.f2(nn.gelu(self.f1(self.o_proj(y)))) * st[..., 12:13]
+            ho = ho_base + ctx_step
+        else:
+            ho = ho_base + ctx_emb
         hr = tr.er2(nn.gelu(tr.er1(rob)))
         h = mx.concatenate([hr[:, None, :], ho], axis=1)
 
@@ -470,7 +551,9 @@ def build_arm(arm):
     if arm in ("nom_noctx", "oracle_true"):
         return ICLExtKptWM(d=128, layers=4, use_ctx=False)
     if arm == "icl_extkpt":
-        return ICLExtKptWM(d=128, layers=4, use_ctx=True)
+        return ICLExtKptWM(d=128, layers=4, use_ctx=True, q_cond=False)
+    if arm == "icl_qcond":
+        return ICLExtKptWM(d=128, layers=4, use_ctx=True, q_cond=True)
     raise ValueError(f"unknown arm: {arm}")
 
 
@@ -479,7 +562,7 @@ def train(arm, out_path, steps, every=0, sc_dir=ICL_SC):
     mx.random.seed(0)
     rng = np.random.default_rng(0)
     use_true = (arm == "oracle_true")
-    use_ctx = (arm == "icl_extkpt")
+    use_ctx = arm in ("icl_extkpt", "icl_qcond")
     D = ICLData(sc_dir, split="train", use_true_phys=use_true)
     model = build_arm(arm)
     mx.eval(model.parameters())
@@ -546,6 +629,8 @@ def _ridge_probe(model, D_tr, D_te):
         kp = mx.array(D.KP)
         sc = model.trunk.encode_shape(kp, st)
         z = model.encode_ctx(mx.array(clips), mx.array(cmask), sc, st)
+        if isinstance(z, tuple):
+            z = z[-1]
         mx.eval(z)
         Z = np.asarray(z)                                           # (N, NO, d)
         ex = (D.ST_true[..., 12] > 0.5) & cmask.any(axis=-1)        # only existing objects with >=1 context clip
@@ -582,7 +667,7 @@ def _ridge_probe(model, D_tr, D_te):
 
 def eval_icl(arm, model_path, out_json, sc_dir=ICL_SC):
     use_true = (arm == "oracle_true")
-    use_ctx = (arm == "icl_extkpt")
+    use_ctx = arm in ("icl_extkpt", "icl_qcond")
     D_te = ICLData(sc_dir, split="test", use_true_phys=use_true)
     model = build_arm(arm)
     model.load_weights(str(model_path))
