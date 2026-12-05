@@ -2,7 +2,7 @@
   "meta": {
     "title": "Second Thoughts \u00b7 Research OS",
     "subtitle": "Play-trained safety filter & learned intuitive-physics world model for unseen manipulation policies",
-    "updated": "2026-12-04 23:29 EST",
+    "updated": "2026-12-05 00:41 EST",
     "branch": "execution-noise-fork-monitor",
     "paper": {
       "venue": "RSS 2027 Stage 1",
@@ -48,53 +48,43 @@
     }
   ],
   "active_experiment": {
-    "id": "mlx_icl_kc8",
-    "title": "Killing Check #8 (Stage 2 Step 2): Unified Static ICL + Coherent Residual Flow (icl_flow_corr)",
-    "status": "PARTIAL PASS \u2014 K=8 coherent flow jumps +5.62 pts AUROC over own det & amplifies matched vs wrong_draw (+2.92 pts AUROC, +4.3 pts obj recall, -2.8 pts FA)",
-    "machine": "Apple M5 (MLX 0.32.5)",
-    "protocol_key": "state_filter_v2.wm_gso.mlx_icl_kc8",
-    "dataset": "240 multi-physics instances (60 train + 20 UNSEEN test layouts x 3 hidden COM/mass/friction draws; 3,366 LOO bundles; 15k steps, 23.8 min, zero failure taxonomy)",
-    "pass_bar": "UNIFIED ICL+FLOW VERIFIED: matched beats wrong_draw on 40/60 unseen instances (66.7%, p=0.0067), cuts near-contact MSE -16.4% vs KC5 (2266 vs 2711). K=8 corr=True flow jumps matched AUROC from 0.6906 (det) -> 0.7468 (+5.62 pts; task-only 0.7426) vs wrong_draw 0.7176 (+2.92 pts). vote>=4/8 hits 0.507/0.439 recall (+10.7 pts over det oracle_true!), vote>=6/8 cuts win FA to 0.362 (below oracle_true 0.387). Next: Step 2b closed-loop C10g test with KC7b flow world model!",
+    "id": "mlx_extkpt_kc9_c10g",
+    "title": "Killing Check #9 (Stage 2 Step 2b): Closed-Loop C10g Reality Check with 200-Scene KC7b ExtKptFlowWM",
+    "status": "flow ties det pooled (25/60 vs 25/60; flow wins h05+k05 9W/6L) \u2014 200-scene M5 ExtKptWM already within 4 fails of 1,000-scene 3090 ctx0 champion (+2 succ)!",
+    "machine": "Apple M5 (MLX 0.32.5 + CPU C10g critic)",
+    "protocol_key": "state_filter_v2.wm_gso.mlx_extkpt_kc9_c10g",
+    "dataset": "60 paired closed-loop C10g episodes (t3, h05, k05 x 20; seeds 140000..140019; zero MuJoCo physics inside imagined copies; zero failure taxonomy in training)",
+    "pass_bar": "Flow-vs-det bar (-15% fails) MISSED pooled (25/60 vs 25/60, 11W/11L; flow won h05 11 vs 13 & k05 6 vs 7, lost t3 8 vs 5), BUT closed-loop validation is a huge win for ExtKptWM: trained on only 200 scenes in 29 min on M5, it already hits 25/60 fails & 53/60 succ vs the 1,000-scene 600k-step 3090 champion ctx0 (21/60 fails, 51/60 succ) and BEATS ctx0 on t3 (5 vs 7 fails). Next: Step 3 scale-up to 1,000+ diverse scenes!",
     "arms": [
       {
-        "name": "KC8 det (matched)",
-        "desc": "Deterministic head of icl_flow_corr (MSE 2266, 40/60 wins p=0.0067, auroc_det 0.6906)",
+        "name": "kc7b_det (200 sc, M5)",
+        "desc": "t3 5/20 (beats ctx0!), h05 13/20, k05 7/20 \u2014 53/60 succ (+2 over ctx0!)",
         "status": "done",
-        "eta": "23.8 min (95 ms/step)",
-        "prim_recall": 0.2589,
-        "mesh_recall": 0.3246,
-        "mean_recall": 0.3246,
-        "fa": "win 0.441 / 16.9"
+        "eta": "60 paired eps",
+        "prim_recall": 0.583,
+        "mesh_recall": 0.65,
+        "mean_recall": 0.583,
+        "fa": "25/60 fail | 53/60 succ"
       },
       {
-        "name": "KC8 flow wrong_draw (vote>=4/8)",
-        "desc": "Same unseen layout, SWAPPED physics (auroc_flow 0.7176)",
+        "name": "kc7b_flow_any (200 sc, M5)",
+        "desc": "t3 8/20, h05 11/20 (beats det!), k05 6/20 (beats det!) \u2014 52/60 succ",
         "status": "done",
-        "eta": "K=8 corr=True t=0.5",
-        "prim_recall": 0.3965,
-        "mesh_recall": 0.4701,
-        "mean_recall": 0.4701,
-        "fa": "win 0.498 / 29.4"
+        "eta": "60 paired eps",
+        "prim_recall": 0.583,
+        "mesh_recall": 0.7,
+        "mean_recall": 0.583,
+        "fa": "25/60 fail | 52/60 succ"
       },
       {
-        "name": "KC8 flow matched (vote>=4/8)",
-        "desc": "TRUE matched clips (auroc_flow 0.7468! +5.62 pts vs det, +2.92 pts vs wrong_draw, +10.7 pts vs det oracle!)",
+        "name": "Ref: ctx0 champion (1,000 sc, 3090)",
+        "desc": "t3 7/20, h05 9/20, k05 5/20 \u2014 51/60 succ (5x more scenes, 30x more steps)",
         "status": "done",
-        "eta": "K=8 corr=True t=0.5",
-        "prim_recall": 0.4394,
-        "mesh_recall": 0.5071,
-        "mean_recall": 0.5071,
-        "fa": "win 0.471 / 29.3"
-      },
-      {
-        "name": "KC8 flow matched_taskonly (vote>=6/8)",
-        "desc": "ZERO probe clips \u2014 win FA 0.357 (lower than oracle_true 0.387!), auroc_flow 0.7426",
-        "status": "done",
-        "eta": "K=8 corr=True t=0.5",
-        "prim_recall": 0.2598,
-        "mesh_recall": 0.3312,
-        "mean_recall": 0.3312,
-        "fa": "win 0.357 / 11.4"
+        "eta": "same 60 eps",
+        "prim_recall": 0.65,
+        "mesh_recall": 0.75,
+        "mean_recall": 0.65,
+        "fa": "21/60 fail | 51/60 succ"
       }
     ]
   },
