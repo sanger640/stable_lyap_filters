@@ -2,7 +2,7 @@
   "meta": {
     "title": "Second Thoughts · Research OS",
     "subtitle": "Play-trained safety filter & learned intuitive-physics world model for unseen manipulation policies",
-    "updated": "2026-12-04 16:46 EST",
+    "updated": "2026-12-04 18:53 EST",
     "branch": "execution-noise-fork-monitor",
     "paper": {
       "venue": "RSS 2027 Stage 1",
@@ -48,43 +48,43 @@
     }
   ],
   "active_experiment": {
-    "id": "mlx_extkpt_kc4",
-    "title": "Killing Check #4: Purely Kinematic Regime-Balanced Sampling (Zero Failure Taxonomy)",
-    "status": "done — saturates by 10k (+10 pts mean, 2x k-layout vs KC3), ready for Track 2 ICL",
+    "id": "mlx_icl_kc5",
+    "title": "Killing Check #5 (Track 2 Option C): Unfrozen In-Context World Model on Unseen Layouts",
+    "status": "breakthrough signal — matched beats same-layout wrong_draw on 42/60 unseen instances (p=0.0027, -29% med err)",
     "machine": "Apple M5 (MLX 0.32.5)",
-    "protocol_key": "state_filter_v2.wm_gso.mlx_extkpt_kc4",
-    "dataset": "200 dev scenes (kinematic regime-balanced 80 play + 48 bundle = B=128, enrich_fail=False; 20k steps)",
-    "pass_bar": "CLEAN ISOLATION: Replacing empty-air play windows with purely kinematic active/rich contact regimes lifted own-train topple tilt from 35→72 deg (g) & 29→42 deg (m) and boosted held-out mean recall +9.5 pts (0.349→0.444; 0.448 @ 10k) & k-layout recall nearly 2x (0.154→0.262) at low mesh FA (4.24/1k) — ZERO failure labels! Complete plateau from 10k→20k with a 22–27 pt train→held-out gap proves 200-scene unseen-object generalization is now the ceiling → ready for Track 2 Unfrozen ICL.",
+    "protocol_key": "state_filter_v2.wm_gso.mlx_icl_kc5",
+    "dataset": "240 multi-physics instances (60 train + 20 UNSEEN test layouts x 3 hidden COM/mass/friction draws; 3,366 LOO test bundles; zero failure taxonomy)",
+    "pass_bar": "FIRST TRUE UNSEEN-LAYOUT ICL SIGNAL: Gate 0 PASSED (+9.3 pts oracle obj recall). On the EXACT SAME 20 unseen layouts, icl_extkpt matched beat wrong_draw on 42/60 instances (p=2.7e-3), cut median near-contact error -28.9% (117.1→83.3; task-only 81.2, beating oracle 102.6!), cut win FA -4.6 pts (0.478→0.432; -7.4 pts vs empty), and recovered 85–95% of oracle recall (0.395/0.320 vs oracle 0.400/0.334). Strict linear COM probe (R²=0.02–0.08) & +5pt recall delta missed → next: query-conditioned clip retrieval + flow/ensemble head.",
     "arms": [
       {
-        "name": "extkpt_clean (KC3 uniform)",
-        "desc": "Pure uniform 80 play + 48 bundle (zero failure taxonomy; 52% empty-air play)",
+        "name": "nom_noctx (hidden phys)",
+        "desc": "Unfrozen ExtKptWM with hidden COM/mass/friction, no context (20.7 min; med err 108.5)",
         "status": "done",
-        "eta": "31.3 min (94.0 ms/step)",
-        "prim_recall": 0.4513,
-        "mesh_recall": 0.1324,
-        "mean_recall": 0.3487,
-        "fa": "16.26 / 1.84"
+        "eta": "20.7 min (82.9 ms/step)",
+        "prim_recall": 0.2407,
+        "mesh_recall": 0.3051,
+        "mean_recall": 0.3051,
+        "fa": "win 0.396 / 13.5"
       },
       {
-        "name": "extkpt_kin @ 10k (KC4 peak)",
-        "desc": "Purely kinematic regime-balanced sampling (zero failure taxonomy; window FA 0.192)",
+        "name": "oracle_true (TRUE phys)",
+        "desc": "Identical ExtKptWM with true COM/mass/friction visible (20.2 min; med err 102.6 — Gate 0 PASS)",
         "status": "done",
-        "eta": "21.5 min (129.1 ms/step)",
-        "prim_recall": 0.4776,
-        "mesh_recall": 0.1941,
-        "mean_recall": 0.4478,
-        "fa": "13.99 / 3.92"
+        "eta": "20.2 min (80.7 ms/step)",
+        "prim_recall": 0.3336,
+        "mesh_recall": 0.3996,
+        "mean_recall": 0.3996,
+        "fa": "win 0.387 / 16.7"
       },
       {
-        "name": "extkpt_kin @ 20k (KC4 final)",
-        "desc": "Plateaued 10k→20k (train_g 0.694 / train_m 0.459 vs held 0.475 / 0.192; window FA 0.239)",
+        "name": "icl_extkpt (matched vs wrong_draw)",
+        "desc": "Unfrozen body-frame contact-clip cross-attn (19.8 min; med err 83.3 vs 117.1 wrong_draw, 42/60 wins p=0.0027!)",
         "status": "done",
-        "eta": "41.6 min (124.9 ms/step)",
-        "prim_recall": 0.4745,
-        "mesh_recall": 0.1918,
-        "mean_recall": 0.4436,
-        "fa": "12.65 / 4.24"
+        "eta": "19.8 min (79.0 ms/step)",
+        "prim_recall": 0.3200,
+        "mesh_recall": 0.3952,
+        "mean_recall": 0.3952,
+        "fa": "win 0.432 vs 0.478"
       }
     ]
   },
@@ -144,13 +144,13 @@
   ],
   "board": {
     "active": [
-      {"title": "Killing Checks #1–#4 Complete (MLX on M5)", "tag": "Track 1", "detail": "Proved exterior FPS kpts + swept contact + aa_to_quat + kinematic sampling (zero failure labels) learn real 3D contact physics and saturate 200 dev scenes by 10k steps."},
-      {"title": "Submit RSS 2027 Stage 1 Paper", "tag": "Due Dec 4 AoE", "detail": "Add Paper-ID in Overleaf, verify 6-page limit & Type-1 fonts, submit on OpenReview."}
+      {"title": "Track 2 KC5 Complete — Unfrozen ICL Works on Unseen Layouts!", "tag": "Track 2", "detail": "matched beat same-layout wrong_draw on 42/60 unseen instances (p=0.0027), cut median contact err -29% (even task-only -31%!), and recovered 85–95% of oracle recall."},
+      {"title": "Submit RSS 2027 Stage 1 Paper", "tag": "Due Dec 4 AoE", "detail": "Add Paper-ID in Overleaf, restore commented-out R_v definition in Sec. IV, fix 3 typos from recent edits & submit."}
     ],
     "next": [
-      {"title": "Track 2: Unfrozen Machenta-Style In-Context WM", "tag": "ICL + Scaling", "detail": "Hide physical descriptors (COM/mass/friction) on top of extkpt_kin + relational cross-attention over past contact clips to close the 22–27 pt unseen-object generalization gap."},
-      {"title": "3090 Scale-Up: extkpt_kin on 1,000+ Scenes", "tag": "Data Diversity", "detail": "KC4 saturated 200 dev scenes by step 10k; running the exact zero-failure-label extkpt_kin recipe on 1,000+ diverse scenes removes the 34-shape training ceiling."},
-      {"title": "Stage 2: Vision/Latent State + Real Franka Study", "tag": "Long-Term", "detail": "Bridge exterior keypoints to RGB-D point clouds / latent state; 20–50 paired Franka Panda trials."}
+      {"title": "Track 2b: Query-Conditioned Contact Retrieval + Flow/Ensemble Head", "tag": "ICL + Uncertainty", "detail": "Query contact clips by current push direction (not static shape alone) + trajectory-level flow matching / small ensemble to fix MSE knife-edge averaging."},
+      {"title": "3090 Scale-Up: extkpt_kin + ICL on 1,000+ Diverse Scenes & GSO", "tag": "Scale", "detail": "Combine Track 1 clean exterior keypoints + Track 2 unfrozen ICL at 1,000-scene scale and test closed-loop R >= 0.80 inside C10g."},
+      {"title": "Stage 2: Vision/Latent State + Real Franka Study", "tag": "Long-Term", "detail": "Bridge exterior keypoints + body-frame contact clips to RGB-D point clouds / wrist force & run paired Franka Panda trials."}
     ],
     "parked": [
       {"title": "Queued 17h 3090 wm_icwm_contact.py run", "tag": "Superseded", "detail": "Diagnostic revealed 48.4% internal cut-plane points, 2–7 base pts on slim GSO meshes, and pre-step collision blindness."},
